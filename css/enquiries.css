@@ -8,7 +8,7 @@
 .enq-list{background:#fff;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
 .enq-row{border-bottom:1px solid var(--rule)}
 .enq-row:last-child{border-bottom:0}
-.enq-head{display:grid;grid-template-columns:1.4fr 1.2fr 1.6fr auto;gap:14px;align-items:center;padding:14px 16px;cursor:pointer;width:100%;background:none;border:0;text-align:left;font:inherit;color:inherit}
+.enq-head{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.5fr) minmax(0,1.4fr) 150px;gap:18px;align-items:center;padding:14px 16px;cursor:pointer;width:100%;background:none;border:0;text-align:left;font:inherit;color:inherit}
 .enq-head:hover{background:#fafbfd}
 .enq-who b{display:block;font-size:1rem}
 .enq-who small{color:var(--muted);font-size:.8rem;word-break:break-all}
@@ -62,3 +62,10 @@
 .enq-wait{margin:0 0 10px;color:var(--warn);font-weight:700;font-size:.9rem}
 .enq-wait:empty{display:none}
 .pill.Not-a-lead{background:#f2f2f2;color:#888}
+
+.enq-head > div:last-child{justify-content:flex-end}
+.enq-svc .enq-topic{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.enq-next small{display:block;font-weight:400;color:var(--muted);font-size:.78rem;margin-top:2px}
+.enq-who b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.enq-bubble .enq-text{white-space:pre-wrap;line-height:1.5}
+@media (max-width:860px){.enq-head{grid-template-columns:1fr auto}}

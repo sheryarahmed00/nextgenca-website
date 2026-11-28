@@ -89,6 +89,13 @@
       ] : el("p", { class: "muted" }, "No emails with this client."));
   }
 
+  // what the enquiry is about: the service from the form, otherwise the subject of the latest email
+  function topic(e) {
+    if (e.service) return e.service;
+    const said = (t(e.fiza_last_at) > t(e.sheryar_last_at) ? e.fiza_said : e.sheryar_said) || e.fiza_said || e.sheryar_said || "";
+    return said.split(" – ")[0].replace(/^((re|fwd?):\s*)+/i, "").trim().slice(0, 90);
+  }
+
   function row(e) {
     const [cls, text] = nextStep(e);
     const st = el("select", { "aria-label": "Status" }, statuses.map(s => el("option", { value: s, selected: s === e.status }, s)));
@@ -112,8 +119,8 @@
       head.setAttribute("aria-expanded", open ? "true" : "false");
     } },
       el("div", { class: "enq-who" }, el("b", {}, e.name || e.email.split("@")[0]), el("small", {}, e.email)),
-      el("div", { class: "enq-svc" }, e.service || el("span", { class: "muted" }, "Service not given"), steps(e)),
-      el("div", { class: "enq-next " + cls }, text),
+      el("div", { class: "enq-svc" }, el("span", { class: "enq-topic", title: topic(e) }, topic(e) || el("span", { class: "muted", style: "font-weight:400" }, "No subject")), steps(e)),
+      el("div", { class: "enq-next " + cls }, text, lastMail(e) ? el("small", {}, "Last email " + dayTime(lastMail(e).at)) : ""),
       el("div", { style: "display:flex;gap:10px;align-items:center" }, pill(e.status), el("span", { class: "enq-arrow", "aria-hidden": "true" }, "›")));
 
     // ----- details: three tabs -----
@@ -149,7 +156,7 @@
       try {
         const r = await api("/api/admin/enquiries/" + e.id + "/messages");
         if (!r.items.length) {
-          mailPane.replaceChildren(el("p", { class: "muted" }, "No emails saved yet. They appear after the next update (every 5 minutes)."));
+          mailPane.replaceChildren(el("p", { class: "muted" }, "No emails saved yet. They appear after the next update (about a minute)."));
           return;
         }
         let lastSubject = "";
@@ -234,7 +241,7 @@
       const r = await api("/api/admin/enquiries");
       statuses = r.statuses; items = r.items;
       $("enqSync").textContent = r.lastSync
-        ? "Updated " + ago(r.lastSync) + " from Sheryar's and Fiza's Gmail and calendar (every 5 minutes). Tap a client to see the details."
+        ? "Updated " + ago(r.lastSync) + " from Sheryar's and Fiza's Gmail and calendar (new emails are picked up within about a minute). Tap a client to see the details."
         : "Waiting for the first update from Gmail.";
       render();
     } catch (err) { msg($("enqBox"), err.message); }

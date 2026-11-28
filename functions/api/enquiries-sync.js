@@ -116,6 +116,15 @@ export async function onRequestPost({ request, env }) {
         }
       }
       for (let j = 0; j < msgStmts.length; j += 80) await env.DB.batch(msgStmts.slice(j, j + 80));
+      // what Gmail no longer has in that period (an unsent draft, a deleted email) is removed here too
+      const gone = [];
+      for (const r of chunk) {
+        if (!r.messages.length) continue;
+        const from = r.messages.reduce((a, m) => (m.at < a ? m.at : a), r.messages[0].at);
+        gone.push(env.DB.prepare(`DELETE FROM enquiry_messages WHERE email = ? AND mailbox = ? AND at >= ? AND msg_id NOT IN (${r.messages.map(() => "?").join(",")})`)
+          .bind(r.email, b.mailbox, from, ...r.messages.map(m => m.id)));
+      }
+      for (let j = 0; j < gone.length; j += 40) await env.DB.batch(gone.slice(j, j + 40));
     }
     await maybeRunReminders(env, request);
     return json({ ok: true, saved, outbox });

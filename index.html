@@ -1058,6 +1058,8 @@ document.getElementById("enquiry").addEventListener("submit", e => {
   }
   btn.disabled = true;
   note.textContent = "Sending your enquiry.";
+  // save a copy straight into our own system as well, so nothing depends on the email arriving
+  try { fetch("/api/enquiry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(form))), keepalive: true }).catch(() => {}); } catch (err) {}
   fetch("https://formsubmit.co/ajax/info@nextgenca.co.uk", { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(form))) })
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(d => { if (String(d.success) !== "true") throw new Error("not sent"); form.reset(); updateEnquirySource(); note.innerHTML = 'Thank you. Your enquiry has been sent. Now pick a time for your free 15-minute call:<br><a class="btn btn-navy" style="margin-top:12px" href="/book" target="_blank" rel="noopener">Pick a time for your call</a><br><span style="display:inline-block;margin-top:10px">Prefer not to book now? We reply within 1 hour, Monday to Saturday, 9am to 7pm.</span>'; })

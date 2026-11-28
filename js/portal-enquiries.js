@@ -160,7 +160,7 @@
         const r = await api("/api/admin/enquiries/" + e.id + "/messages");
         // the website form is where the conversation starts, so it is shown first
         const formBubble = e.form_at ? el("div", { class: "enq-bubble client form" },
-          el("div", { class: "enq-meta" }, el("b", {}, e.name || "Client"), " · " + dayTime(e.form_at) + " · Website form"),
+          el("div", { class: "enq-meta" }, el("span", { class: "enq-num" }, "1"), el("b", {}, e.name || "Client"), " · " + dayTime(e.form_at) + " · Website form"),
           el("div", { class: "enq-subj" }, "Enquiry form" + (e.service ? ": " + e.service : "")),
           e.phone ? el("div", { class: "enq-meta" }, "Phone: " + e.phone) : "",
           el("div", { class: "enq-text" }, e.query || "(no message written)")) : null;
@@ -172,12 +172,13 @@
         mailPane.replaceChildren(
           el("p", { class: "muted" }, (formBubble ? "Website form first, then " : "") + r.items.length + (r.items.length === 1 ? " email" : " emails") + ", oldest first. Exact wording, without the quoted older replies."),
           ...(formBubble ? [formBubble] : []),
-          ...r.items.map(x => {
+          ...r.items.map((x, i) => {
+            const num = i + 1 + (formBubble ? 1 : 0);
             const us = x.side !== "Client";
             const showSubject = x.subject && x.subject.replace(/^(re|fwd?):\s*/i, "") !== lastSubject.replace(/^(re|fwd?):\s*/i, "");
             lastSubject = x.subject || lastSubject;
             return el("div", { class: "enq-bubble " + (us ? "us" : "client") },
-              el("div", { class: "enq-meta" },
+              el("div", { class: "enq-meta" }, el("span", { class: "enq-num" }, String(num)),
                 el("b", {}, us ? (x.mailbox === "Fiza" ? "Fiza (NextGen)" : "Sheryar (NextGen)") : (e.name || "Client")),
                 " · " + dayTime(x.at)),
               showSubject ? el("div", { class: "enq-subj" }, "Subject: " + x.subject) : "",

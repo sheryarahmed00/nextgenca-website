@@ -77,3 +77,4 @@
 .enq-pstep.done{border-top-color:var(--ok);color:var(--ok)}.enq-pstep.done i{background:var(--ok);color:#fff}
 .enq-pstep.now{border-top-color:var(--gold);color:var(--navy)}.enq-pstep.now i{background:var(--gold);color:#fff}
 .enq-pstep:hover{background:#fafbfd}
+.enq-num{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--navy);color:#fff;font-size:.7rem;font-weight:700;margin-right:8px}

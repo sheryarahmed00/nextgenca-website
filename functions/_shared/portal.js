@@ -68,7 +68,7 @@ UK law requires us to verify your identity before we act for you. We may need to
 We keep your information confidential and process it under UK GDPR, as set out in our privacy notice at https://nextgenca.co.uk/privacy. We keep records for at least 5 years after our work ends.
 
 7. Complaints
-If you are unhappy with our service, please tell us first (https://nextgenca.co.uk/complaints). You may also complain to the ICAEW.
+If you are unhappy with our service, please tell us. Email info@nextgenca.co.uk with the subject "Complaint" or call +44 7591 246395. We will acknowledge your complaint within 5 working days and send you a written response, normally within 4 weeks. Our complaints procedure is at https://nextgenca.co.uk/complaints.
 
 8. Ending the engagement
 Either of us can end this engagement in writing. Fees for work already done remain payable.

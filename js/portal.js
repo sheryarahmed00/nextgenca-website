@@ -252,9 +252,9 @@
     };
     const payMsg = el("div", { role: "status" });
     const tiles = [];
-    const apple = !!window.ApplePaySession;
+    const apple = !!window.ApplePaySession; // Stripe shows Apple Pay only on Apple devices in Safari, Google Pay elsewhere
     if (bank.stripe_card) {
-      tiles.push(apple ? tile("applepay", "Apple Pay", "Pay with your iPhone or Mac", { onclick: go("card") }) : tile("googlepay", "Google Pay", "Pay with your phone or Chrome", { onclick: go("card") }));
+      tiles.push(tile(apple ? ["applepay", "googlepay"] : ["googlepay", "applepay"], "Apple Pay or Google Pay", apple ? "Apple Pay works on this device" : "Apple Pay works on iPhone or Mac (Safari)", { onclick: go("card") }));
       tiles.push(tile(["visa", "mastercard", "americanexpress"], "Debit or credit card", "Visa, Mastercard, Amex", { onclick: go("card") }));
     } else if (bank.pay_link) tiles.push(tile(["applepay", "googlepay", "visa"], "Card, Apple Pay or Google Pay", "Opens our payment page", { href: bank.pay_link, target: "_blank", rel: "noopener" }));
     if (bank.stripe_dd) tiles.push(tile("dd", "Direct Debit", "Pay from your bank account", { onclick: go("dd") }));

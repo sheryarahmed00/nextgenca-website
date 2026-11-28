@@ -27,6 +27,13 @@
     try { await Promise.all([loadClients(), loadOrders(), loadAudit(), loadSignups(), loadQuotes()]); if (currentId) await openClient(currentId); } catch (e) {}
     b.textContent = "✓ Updated"; setTimeout(() => { b.textContent = "↻ Refresh"; b.disabled = false; }, 1200);
   });
+  // Keep the lists fresh on their own: every 60 seconds while this tab is on screen.
+  // (The open client is left alone so nothing being typed is lost; use Refresh for that.)
+  setInterval(() => {
+    if (document.hidden || $("app").classList.contains("hide")) return;
+    document.dispatchEvent(new Event("admin-refresh"));
+    Promise.all([loadClients(), loadOrders(), loadSignups(), loadQuotes()]).catch(() => {});
+  }, 60000);
   async function loadClients() {
     const r = await api("/api/admin/clients?q=" + encodeURIComponent($("search").value));
     $("clientList").replaceChildren(...(r.items.length ? r.items.map(c => el("button", {

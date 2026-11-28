@@ -27,7 +27,8 @@ export async function onRequest(context) {
     }
     if (route === "services-list" && m === "GET") return json({ services: SERVICES });
     if (route === "config" && m === "GET" && new URL(request.url).searchParams.get("check") === "1")
-      return json({ idCheck: (await rateLimit(env, "didit-ping", 10, 60 * 60 * 1000)) ? await diditPing(env) : "try_later", payCheck: await stripePing(env) });
+      { const okNow = await rateLimit(env, "didit-ping", 10, 60 * 60 * 1000);
+      return json({ idCheck: okNow ? await diditPing(env) : "try_later", payCheck: okNow ? await stripePing(env) : "try_later" }); }
     if (route === "config" && m === "GET") return json({ turnstileSiteKey: env.TURNSTILE_SITE_KEY || "", idCheck: diditState(env) });
     if (route === "signup" && m === "POST") return await signup(env, request);
     let qm;

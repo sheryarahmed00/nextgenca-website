@@ -29,7 +29,7 @@ export const SERVICES = [
   "Accounting software setup", "Part-time Finance Director", "Pricing and margin review",
   "Outsourcing for accountancy firms", "Other",
 ];
-export const SERVICE_STATUSES = ["Not started", "Waiting for client", "In progress", "Submitted", "Completed"];
+export const SERVICE_STATUSES = ["Not started", "Waiting for client", "Under review", "In progress", "Submitted", "Completed"];
 export const ORDER_STATUSES = ["New", "Accepted", "In progress", "Completed", "Cancelled"];
 
 const ALLOWED_EXT = {

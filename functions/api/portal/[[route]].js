@@ -54,6 +54,7 @@ export async function onRequest(context) {
     if (!st || st.stage !== "active") return bad("Please finish the steps above first.", 403);
     if (route === "orders" && m === "POST") return await placeOrder(env, request, s);
     if (route === "upload" && m === "POST") return await upload(env, request, s);
+    if (route === "documents/submit" && m === "POST") return await submitDocuments(env, request, s);
     const dl = route.match(/^documents\/(\d+)\/download$/);
     if (dl && m === "GET") return await download(env, request, s, Number(dl[1]));
     return bad("Not found.", 404);
@@ -143,7 +144,7 @@ async function dashboard(env, s) {
   const id = s.client_id;
   const [client, services, documents, orders, engagements, invoices, checklist] = await env.DB.batch([
     env.DB.prepare("SELECT name, company, email, phone, stage, wanted_service, reject_reason FROM clients WHERE id = ?").bind(id),
-    env.DB.prepare("SELECT id, service, period, notes, status, start_date, completed_date, fee FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),
+    env.DB.prepare("SELECT id, service, period, notes, status, start_date, completed_date, fee, updated_at FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),
     env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, service, details, status, firm_note, created_at, updated_at FROM orders WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, service, period, fee_pence, letter_text, status, signed_name, signed_at, created_at FROM engagements WHERE client_id = ? ORDER BY id DESC").bind(id),
@@ -265,6 +266,27 @@ async function placeOrder(env, request, s) {
   return json({ ok: true, id: r.meta.last_row_id });
 }
 
+// Client says "I have sent my documents": the work appears in their portal as "Under review" and staff are told.
+async function submitDocuments(env, request, s) {
+  const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(s.client_id).first();
+  const eng = await env.DB.prepare("SELECT service, period, fee_pence FROM engagements WHERE client_id = ? AND status = 'signed' ORDER BY id DESC LIMIT 1").bind(c.id).first();
+  const service = (eng && eng.service) || c.wanted_service || "Accountancy work";
+  const period = (eng && eng.period) || null;
+  const docs = await env.DB.prepare("SELECT COUNT(*) AS n FROM documents WHERE client_id = ? AND uploaded_by = 'client' AND category NOT LIKE 'kyc%' AND category != 'payment_proof'").bind(c.id).first();
+  if (!docs.n) return bad("Please upload at least one document first.");
+  const missing = await env.DB.prepare("SELECT label FROM checklist WHERE client_id = ? AND done_at IS NULL").bind(c.id).all();
+  const now = nowIso(); const today = now.slice(0, 10);
+  const open = await env.DB.prepare("SELECT id FROM services WHERE client_id = ? AND service = ? AND status NOT IN ('Completed','Submitted') ORDER BY id DESC LIMIT 1").bind(c.id, service).first();
+  if (open) await env.DB.prepare("UPDATE services SET status = 'Under review', updated_at = ? WHERE id = ?").bind(now, open.id).run();
+  else await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, fee, created_at, updated_at) VALUES (?, ?, ?, ?, 'Under review', ?, ?, ?, ?)")
+    .bind(c.id, service, period, "We are checking the documents you sent.", today, eng && eng.fee_pence ? gbp(eng.fee_pence) : null, now, now).run();
+  await audit(env, request, s.email, "documents_submitted", `${service} ${docs.n} docs${missing.results.length ? ", missing: " + missing.results.map(x => x.label).join(", ") : ""}`.slice(0, 500));
+  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Documents submitted: ${c.name}`,
+    `${c.name} <${c.email}> has submitted ${docs.n} document(s) for ${service}${period ? " (" + period + ")" : ""}.${missing.results.length ? "\n\nStill missing from the checklist: " + missing.results.map(x => x.label).join(", ") : "\n\nEverything on the checklist was uploaded."}\n\nThe work now shows to the client as "Under review". Update the status as you go: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+  await sendEmail(env, c.email, "We have your documents", `Dear ${c.name},\n\nThank you, we have received your documents for ${service}. We are now reviewing them and will keep the status updated in your portal (Under review, In progress, Completed).\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
+  return json({ ok: true });
+}
+
 async function upload(env, request, s) {
   files(env);
   if (!(await rateLimit(env, "up:" + s.client_id, 40, 24 * 60 * 60 * 1000))) return bad("Upload limit reached for today. Please email us the rest.", 429);
@@ -277,7 +299,7 @@ async function upload(env, request, s) {
   if (!(await sniffOk(file, chk.ext))) return bad("This file does not look like a real " + chk.ext.toUpperCase() + " file.");
   const other = form.get("other") === "1";
   const what = cleanText(form.get("title"), 120);
-  if (other && what.length < 3) return bad("Please write what this document is, e.g. 'Mortgage statement 2025'.");
+  if (!form.get("checklist_id") && what.length < 3) return bad("Please write what this document is, e.g. 'Mortgage statement 2025'.");
   const title = other ? "Other: " + what : (what || chk.name);
   let serviceId = Number(form.get("service_id")) || null;
   if (serviceId) {

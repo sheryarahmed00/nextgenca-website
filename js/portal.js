@@ -321,12 +321,24 @@
       if (oWhat.value.trim().length < 3) { msg(oBox, "Please write what this document is first."); oWhat.focus(); return; }
       if (!oFile.files[0]) { msg(oBox, "Choose a file or take a photo first."); return; }
       busy(oForm, true);
-      try { await api("/api/portal/upload", { method: "POST", body: new FormData(oForm) }); oForm.reset(); msg(oBox, "Uploaded, thank you. You can add more.", true); busy(oForm, false); }
+      try { await api("/api/portal/upload", { method: "POST", body: new FormData(oForm) }); await loadDash(); }
       catch (err) { msg(oBox, err.message); busy(oForm, false); }
     });
-    rows.push(el("div", { class: "todo" }, el("b", {}, "Other documents"), el("small", { class: "muted" }, "Anything else we should see. Tell us what it is, then add the file. You can upload as many as you need."), oForm, oBox));
+    const others = (data.documents || []).filter(d => d.uploaded_by !== "firm" && /^Other: /.test(d.title));
+    rows.push(el("div", { class: "todo" }, el("b", {}, "Other documents"), el("small", { class: "muted" }, "Anything else we should see. Tell us what it is, then add the file. You can upload as many as you need."),
+      others.length ? el("ul", { class: "otherlist" }, others.map(d => el("li", {}, "✓ " + d.title.replace(/^Other: /, "") + " · " + d.filename + " · " + date(d.created_at)))) : null, oForm, oBox));
+    // Done uploading: send everything to NextGen and open the full portal.
+    const missing = items.filter(x => !x.done_at).length;
+    const sBox = el("div", { role: "status" });
+    const sBtn = el("button", { class: "btn gold wide", type: "button", onclick: async () => {
+      if (missing && !confirm(missing + " item(s) on the list are not uploaded yet. Submit what you have now? You can still send the rest later from the Documents tab.")) return;
+      sBtn.disabled = true;
+      try { await api("/api/portal/documents/submit", { method: "POST", body: {} }); window.__justSubmitted = true; await loadDash(); window.scrollTo(0, 0); }
+      catch (err) { msg(sBox, err.message); sBtn.disabled = false; }
+    } }, "I have uploaded my documents – submit");
     return el("div", { class: "card action" }, el("h2", {}, "Send us your documents"),
-      el("p", { class: "muted" }, "Take a photo or choose a file for each item. You can come back and finish later."), rows);
+      el("p", { class: "muted" }, "Take a photo or choose a file for each item. You can come back and finish later."), rows,
+      el("div", { class: "submitbox" }, el("p", { class: "muted", style: "margin:0 0 8px" }, missing ? missing + " of " + items.length + " items still to upload. When you are done, press submit and we will start reviewing." : "All items uploaded. Press submit and we will start reviewing."), sBtn, sBox));
   }
 
   let data = null;
@@ -343,10 +355,11 @@
     const unpaid = data.invoices.filter(i => i.status === "unpaid");
     const signedUnpaid = unpaid.filter(i => { const e = data.engagements.find(x => x.id === i.engagement_id); return (!e || e.status === "signed") && !i.proof; });
     const todo = data.checklist.filter(x => !x.done_at);
+    const submitted = data.services.length > 0;
     // now = the step the client is on (2 to 4); 5 = everything done
     let now = 5;
     if (c.stage === "kyc") now = 2; else if (c.stage === "review") now = 3;
-    else if (openEng || signedUnpaid.length) now = 3; else if (todo.length) now = 4;
+    else if (openEng || signedUnpaid.length) now = 3; else if (!submitted && (todo.length || data.checklist.length || c.wanted_service)) now = 4;
     const onboarding = !!c.wanted_service && now < 5;
     $("steps").classList.toggle("hide", !onboarding);
     [...$("steps").children].forEach((li, i) => { const n = i + 1; li.className = n < now ? "done" : n === now ? "now" : ""; });
@@ -369,7 +382,8 @@
     const cards = [];
     if (openEng) cards.push(agreementCard(openEng, unpaid.find(i => i.engagement_id === openEng.id)));
     signedUnpaid.forEach(i => cards.push(payCard(i, data.bank || {})));
-    if (todo.length || (c.stage === "active" && !openEng && !signedUnpaid.length)) cards.push(checklistCard(data.checklist));
+    if (c.stage === "active" && !openEng && !signedUnpaid.length && !submitted) cards.push(checklistCard(data.checklist));
+    if (submitted && new URLSearchParams(location.search).get("submitted") === null && window.__justSubmitted) cards.push(el("div", { class: "card action" }, el("h2", {}, "Thank you, we have your documents"), el("p", { class: "muted" }, "Your work is now under review. Follow the status below.")));
     // Back from Stripe: wait for the confirmation to arrive (webhook) and refresh
     const paidParam = Number(new URLSearchParams(location.search).get("paid"));
     if (paidParam) {
@@ -381,22 +395,24 @@
     }
     $("actionBox").replaceChildren(...cards);
 
-    const done = data.services.filter(s => s.status === "Completed" || s.status === "Submitted").length;
-    const open = data.orders.filter(o => ["New", "Accepted", "In progress"].includes(o.status)).length;
+    const cnt = st => data.services.filter(s => st.includes(s.status)).length;
+    const openOrders = data.orders.filter(o => ["New", "Accepted", "In progress"].includes(o.status)).length;
+    const stat = (n, label, tab) => el("button", { class: "stat", type: "button", onclick: () => { const b = document.querySelector('[data-tab="' + tab + '"]'); if (b) { b.click(); b.scrollIntoView({ behavior: "smooth" }); } } }, el("b", {}, n), el("span", {}, label));
     $("stats").replaceChildren(
-      el("div", { class: "stat" }, el("b", {}, data.services.length), el("span", {}, "Services")),
-      el("div", { class: "stat" }, el("b", {}, done), el("span", {}, "Completed")),
-      el("div", { class: "stat" }, el("b", {}, data.documents.length), el("span", {}, "Documents")),
-      el("div", { class: "stat" }, el("b", {}, open), el("span", {}, "Open orders")));
-
+      stat(cnt(["Under review", "Not started", "Waiting for client"]), "Under review", "tServices"),
+      stat(cnt(["In progress"]), "Working on it", "tServices"),
+      stat(cnt(["Completed", "Submitted"]), "Completed", "tServices"),
+      stat(data.documents.length, "Documents", "tDocs"),
+      stat(data.orders.length, "Orders" + (openOrders ? " (" + openOrders + " open)" : ""), "tOrders"));
     const svcName = id => (data.services.find(s => s.id === id) || {}).service || "";
     $("servicesBox").replaceChildren(table([
       ["Service", s => el("span", {}, el("b", {}, s.service), s.period ? el("small", { class: "muted" }, " · " + s.period) : null, s.notes ? el("div", { class: "muted" }, s.notes) : null)],
-      ["Status", s => pill(s.status)],
+      ["Status", s => pill(s.status === "In progress" ? "In progress" : s.status)],
+      ["Updated", s => date(s.updated_at || s.start_date)],
       ["Started", s => date(s.start_date)],
       ["Completed", s => date(s.completed_date)],
       ["Fee", s => s.fee || ""],
-    ], data.services, "Nothing here yet. Once we start work for you, it will show here."));
+    ], data.services, "Nothing here yet. Once you submit your documents, your work will show here with its status."));
 
     $("docsBox").replaceChildren(table([
       ["Document", d => el("span", {}, el("b", {}, d.title), el("div", { class: "muted" }, d.filename + " · " + size(d.size)))],
@@ -447,6 +463,7 @@
     const file = $("upFile").files[0];
     if (!file) { msg($("upMsg"), "Choose a file first."); return; }
     if (file.size > 20 * 1024 * 1024) { msg($("upMsg"), "Files must be 20 MB or smaller."); return; }
+    if ($("upTitle").value.trim().length < 3) { msg($("upMsg"), "Please write what this document is."); $("upTitle").focus(); return; }
     busy(f, true);
     try {
       await api("/api/portal/upload", { method: "POST", body: new FormData(f) });

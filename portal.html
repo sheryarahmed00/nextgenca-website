@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261128f">
+<link rel="stylesheet" href="/css/portal.css?v=20261128g">
 </head>
 <body>
 <header class="top"><div class="in">
@@ -179,14 +179,15 @@
 
     <div class="stats" id="stats"></div>
     <div class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-tab="tServices">Our work for you</button>
+      <button role="tab" aria-selected="true" data-tab="tServices">Your work &amp; status</button>
       <button role="tab" aria-selected="false" data-tab="tDocs">Documents</button>
       <button role="tab" aria-selected="false" data-tab="tOrders">My orders</button>
       <button role="tab" aria-selected="false" data-tab="tNew">Order a service</button>
     </div>
 
     <div class="card tab" id="tServices">
-      <h2>Services we have done for you</h2>
+      <h2>Your work and its status</h2>
+      <p class="muted" style="margin-top:-6px">Under review → In progress → Completed. We update this as we go and email you when it changes.</p>
       <div id="servicesBox"></div>
     </div>
 
@@ -198,7 +199,7 @@
       <form id="upForm" novalidate>
         <div class="grid2">
           <div><label for="upFile">File</label><input id="upFile" name="file" type="file" required accept="image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt"></div>
-          <div><label for="upTitle">What is it? (optional)</label><input id="upTitle" name="title" maxlength="120" placeholder="e.g. Barclays statements April to June"></div>
+          <div><label for="upTitle">What is it? *</label><input id="upTitle" name="title" maxlength="120" required placeholder="e.g. Barclays statements April to June"></div>
         </div>
         <p style="margin-top:14px"><button class="btn" type="submit">Upload securely</button></p>
         <div id="upMsg" role="status" aria-live="polite"></div>
@@ -226,6 +227,6 @@
 </main>
 <script src="/js/vendor/qrcode.js?v=1"></script>
 <script src="/js/portal-common.js?v=20261128d"></script>
-<script src="/js/portal.js?v=20261128l"></script>
+<script src="/js/portal.js?v=20261128m"></script>
 </body>
 </html>

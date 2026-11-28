@@ -47,9 +47,9 @@
   const STAGES = [
     ["active", "Active", active],
     ["noreply", "No reply", noReply],
-    ["won", "Closed – won", won],
+    ["won", "In progress", won],
     ["done", "Completed", completed],
-    ["lost", "Closed – lost", lost],
+    ["lost", "Lost", lost],
     ["notlead", "Not a lead", notLead],
     ["all", "All", () => true],
   ];
@@ -57,7 +57,7 @@
   // One plain sentence: what to do next
   function nextStep(e) {
     if (e.status === "Not a lead") return ["calm", "Not a lead"];
-    if (e.status === "Lost") return ["calm", "Closed – lost"];
+    if (e.status === "Lost") return ["calm", "Lost"];
     if (e.status === "Completed") return ["ok", "Completed"];
     if (callUpcoming(e)) return ["ok", "Call " + dayTime(e.call_at) + (e.call_with ? " with " + e.call_with : "")];
     const m = lastMail(e);

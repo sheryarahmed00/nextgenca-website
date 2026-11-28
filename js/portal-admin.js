@@ -166,6 +166,15 @@
   }
 
   function approveForm(c, q) {
+    if (q && q.kind === "invite") {
+      const box = el("div", { class: "m" });
+      return el("div", {}, el("p", { class: "msg ok" }, "Portal invite " + q.number + " (no fee). Approving the ID opens the client's portal and adds their document checklist."),
+        el("button", { class: "btn gold", type: "button", onclick: async ev => {
+          ev.target.disabled = true;
+          try { await api("/api/admin/clients/" + c.id + "/approve", { method: "POST", body: {} }); alert("ID approved. The client's portal is open and they have been emailed."); openClient(c.id); loadSignups(); }
+          catch (e) { msg(box, e.message); ev.target.disabled = false; }
+        } }, "Approve ID and open portal"), box);
+    }
     const svc = (q && q.service) || c.wanted_service || meta.services[0];
     let qck = null; try { qck = q ? JSON.parse(q.checklist || "[]") : null; } catch (e) {}
     const ck = el("textarea", { name: "checklist", style: "min-height:90px" }, ((qck && qck.length) ? qck : (meta.checklists[svc] || [])).join("\n"));
@@ -223,6 +232,13 @@
     meta.services.forEach(x => sel.append(el("option", { value: x }, x)));
     const fillCk = () => { $("qChecklist").value = (meta.checklists[sel.value] || []).join("\n"); };
     sel.addEventListener("change", fillCk); fillCk();
+    const setKind = () => {
+      const inv = $("qKind").value === "invite";
+      $("qFeeBox").classList.toggle("hide", inv); $("qPaidBox").classList.toggle("hide", inv);
+      $("qSubmit").textContent = inv ? "Create and email portal invite" : "Create and email quote";
+      $("qCkLabel").textContent = inv ? "Documents the client should upload once the portal opens (one per line)" : "Documents the client must upload after paying (one per line)";
+    };
+    $("qKind").addEventListener("change", setKind); setKind();
     $("newQuoteBtn").addEventListener("click", () => $("newQuote").classList.toggle("hide"));
     $("quoteFilter").addEventListener("change", loadQuotes);
     $("newQuoteForm").addEventListener("submit", async ev => {
@@ -231,7 +247,7 @@
       fd.checklist = String(fd.checklist || "").split("\n"); fd.paid = fd.paid === "1";
       try {
         const r = await api("/api/admin/quotes", { method: "POST", body: fd });
-        f.reset(); fillCk(); msg(box, "Quote " + r.number + " created and emailed to the client.", true);
+        const wasInvite = fd.kind === "invite"; f.reset(); fillCk(); setKind(); msg(box, (wasInvite ? "Portal invite " : "Quote ") + r.number + " created and emailed to the client.", true);
         loadQuotes(); openQuote(r.id);
       } catch (e) { msg(box, e.message); }
       busy(f, false);
@@ -245,8 +261,8 @@
     $("quotesBox").replaceChildren(table([
       ["Quote", q => el("span", {}, el("b", {}, q.number), el("div", { class: "muted" }, date(q.created_at)))],
       ["Client", q => el("span", {}, el("b", {}, q.name), el("div", { class: "muted" }, q.email))],
-      ["Service", q => q.service], ["Fee", q => el("span", {}, gbp(q.fee_pence), q.prepaid ? el("div", { class: "muted" }, "Already paid") : null)],
-      ["Status", q => el("span", {}, pill(QSTATUS[q.status] || q.status), q.invoice_number ? el("div", { class: "muted" }, q.invoice_number) : null)],
+      ["Service", q => q.service], ["Fee", q => q.kind === "invite" ? el("span", { class: "muted" }, "Invite only") : el("span", {}, gbp(q.fee_pence), q.prepaid ? el("div", { class: "muted" }, "Already paid") : null)],
+      ["Status", q => el("span", {}, pill(q.kind === "invite" && q.status === "invoiced" ? "Closed – portal open" : QSTATUS[q.status] || q.status), q.invoice_number ? el("div", { class: "muted" }, q.invoice_number) : null)],
       ["", q => el("button", { class: "btn line small", type: "button", onclick: () => openQuote(q.id) }, "Open")],
     ], r.items, "No quotes yet."));
   }
@@ -263,13 +279,14 @@
       await api("/api/admin/quotes/" + id + "/withdraw", { method: "POST" }); openQuote(id); loadQuotes();
     } }, "Withdraw"));
     $("quoteView").replaceChildren(el("div", { class: "card" },
-      el("h2", {}, q.number + " · " + (QSTATUS[q.status] || q.status)),
+      el("h2", {}, q.number + " · " + (q.kind === "invite" && q.status === "invoiced" ? "Closed – portal open" : QSTATUS[q.status] || q.status)),
       el("div", { class: "bank" },
         el("div", {}, el("span", {}, "Client"), el("span", {}, q.name + " <" + q.email + ">")),
         q.company ? el("div", {}, el("span", {}, "Company"), el("span", {}, q.company)) : null,
         el("div", {}, el("span", {}, "Service"), el("b", {}, q.service + (q.period ? " (" + q.period + ")" : ""))),
-        el("div", {}, el("span", {}, "Fee"), el("b", {}, gbp(q.fee_pence))),
-        el("div", {}, el("span", {}, "Payment"), el("span", {}, q.prepaid ? "Already paid (no payment step for the client)" : "To pay in the portal after signing")),
+        el("div", {}, el("span", {}, "Type"), el("span", {}, q.kind === "invite" ? "Portal invite only (ID check, no fee)" : "Quote")),
+        q.kind === "invite" ? null : el("div", {}, el("span", {}, "Fee"), el("b", {}, gbp(q.fee_pence))),
+        q.kind === "invite" ? null : el("div", {}, el("span", {}, "Payment"), el("span", {}, q.prepaid ? "Already paid (no payment step for the client)" : "To pay in the portal after signing")),
         el("div", {}, el("span", {}, "Valid until"), el("span", {}, date(q.valid_until))),
         el("div", {}, el("span", {}, "Created by"), el("span", {}, q.created_by)),
         d.invoice ? el("div", {}, el("span", {}, "Invoice"), el("span", {}, d.invoice.number + " · " + gbp(d.invoice.amount_pence) + " · " + (d.invoice.status === "paid" ? "Paid " + date(d.invoice.paid_at) + " (" + (d.invoice.paid_method || "") + ")" : d.invoice.status))) : null),

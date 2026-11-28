@@ -370,7 +370,7 @@ async function findQuote(env, token) {
 }
 function publicQuote(q) {
   return { number: q.number, name: q.name, email: q.email, service: q.service, period: q.period, scope: q.scope,
-    fee: gbp(q.fee_pence), status: q.status, valid_until: q.valid_until, paid: !!q.prepaid };
+    fee: gbp(q.fee_pence), status: q.status, valid_until: q.valid_until, paid: !!q.prepaid, invite: q.kind === "invite" };
 }
 async function viewQuote(env, request, token) {
   if (!(await rateLimit(env, "qview:" + clientIp(request), 60, 60 * 60 * 1000))) return bad("Too many requests.", 429);
@@ -411,13 +411,13 @@ async function acceptQuote(env, request, token) {
       const fresh = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(q.id).first();
       await invoiceFromQuote(env, request, c, fresh, "client-accepted-quote", false);
     } else if (env.NOTIFY_EMAIL) {
-      await sendEmail(env, env.NOTIFY_EMAIL, `Quote accepted: ${q.number}`, `${q.name} <${q.email}> accepted quote ${q.number} (${q.service}, ${gbp(q.fee_pence)}). The agreement and invoice will be sent automatically once their ID check passes.`);
+      await sendEmail(env, env.NOTIFY_EMAIL, q.kind === "invite" ? `Invite opened: ${q.number}` : `Quote accepted: ${q.number}`, q.kind === "invite" ? `${q.name} <${q.email}> started their portal set-up (${q.number}, ${q.service}). Their portal opens automatically once the ID check passes.` : `${q.name} <${q.email}> accepted quote ${q.number} (${q.service}, ${gbp(q.fee_pence)}). The agreement and invoice will be sent automatically once their ID check passes.`);
     }
   }
   // Next: log in. Clients with a password + authenticator use those; others get a one-time code by email.
   let secured = null;
   try { secured = await env.DB.prepare("SELECT enabled FROM client_auth WHERE client_id = ? AND enabled = 1").bind(c.id).first(); } catch (e) {}
-  if (secured) return json({ ok: true, email: q.email, next: "password", message: "Thank you, your quote is accepted. Log in with your password and authenticator code to continue." });
+  if (secured) return json({ ok: true, email: q.email, next: "password", message: (q.kind === "invite" ? "Thank you." : "Thank you, your quote is accepted.") + " Log in with your password and authenticator code to continue." });
   const res = await loginRequest(env, request, q.email);
   if (res.status !== 200) return res;
   return json({ ok: true, email: q.email, message: "Thank you. We have emailed a 6-digit code to " + q.email + " to open your portal. If you already set a password, log in with it instead." });

@@ -40,6 +40,13 @@
         $("qFee").textContent = q.fee + (q.paid ? " (already paid, thank you)" : "");
         $("qValid").textContent = date(q.valid_until);
         if (q.scope) { $("qScope").textContent = q.scope; $("qScopeBox").classList.remove("hide"); }
+        if (q.invite) {
+          $("qNumber").textContent = "Invitation " + q.number;
+          $("qTitle").textContent = "Set up your client portal";
+          $("qFeeRow").classList.add("hide");
+          $("qHow").textContent = "Next: a quick ID check (UK law requires accountants to check who their clients are), then your secure portal opens and you can upload your documents. About 3 minutes on your phone.";
+          $("qBtn").textContent = "Get started";
+        }
         show("stepQuote");
         return true;
       }

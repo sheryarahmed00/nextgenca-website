@@ -153,14 +153,16 @@ export async function ensureQuoteTables(env) {
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_quotes_email ON quotes(email)`),
   ]);
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN prepaid INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }
+  // kind: 'quote' (fee, letter, invoice) or 'invite' (ID check and portal only, no fee)
+  try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN kind TEXT NOT NULL DEFAULT 'quote'").run(); } catch (e) { /* column already there */ }
 }
 export async function quoteEvent(env, quoteId, event, detail = "") {
   await env.DB.prepare("INSERT INTO quote_events (quote_id, at, event, detail) VALUES (?, ?, ?, ?)").bind(quoteId, nowIso(), event, String(detail).slice(0, 500)).run();
 }
-export async function nextQuoteNumber(env) {
+export async function nextQuoteNumber(env, prefix = "NGCA-Q") {
   const year = new Date().getUTCFullYear();
-  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM quotes WHERE number LIKE ?").bind(`NGCA-Q-${year}-%`).first();
-  return `NGCA-Q-${year}-${String((r.n || 0) + 1).padStart(4, "0")}`;
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM quotes WHERE number LIKE ?").bind(`${prefix}-${year}-%`).first();
+  return `${prefix}-${year}-${String((r.n || 0) + 1).padStart(4, "0")}`;
 }
 // Marks old open quotes as expired. Cheap; called when quotes are listed or opened.
 export async function expireQuotes(env) {
@@ -180,8 +182,27 @@ export async function closeQuote(env, quoteId, invoiceNumber, actor) {
   await env.DB.prepare("UPDATE quotes SET status = 'invoiced', invoice_number = ?, closed_at = ? WHERE id = ? AND status = 'accepted'").bind(invoiceNumber, nowIso(), quoteId).run();
   await quoteEvent(env, quoteId, "invoiced", `${invoiceNumber} by ${actor}`);
 }
+// Invite (no quote): once the ID check is done, open the portal, add the document checklist and close the invite.
+export async function activateFromInvite(env, request, c, q, actor, idChecked) {
+  let items = [];
+  try { items = JSON.parse(q.checklist || "[]"); } catch (e) {}
+  items = items.map(x => String(x).trim().slice(0, 150)).filter(Boolean).slice(0, 30);
+  const now = nowIso();
+  if (items.length) await env.DB.batch(items.map(label => env.DB.prepare("INSERT INTO checklist (client_id, engagement_id, label, created_at) VALUES (?, NULL, ?, ?)").bind(c.id, label, now)));
+  await env.DB.prepare("UPDATE clients SET stage = 'active', active = 1 WHERE id = ?").bind(c.id).run();
+  await env.DB.prepare("UPDATE quotes SET status = 'invoiced', closed_at = ? WHERE id = ? AND status = 'accepted'").bind(now, q.id).run();
+  await quoteEvent(env, q.id, "portal_opened", `by ${actor}`);
+  await audit(env, request, actor, "invite_completed", `client#${c.id} ${q.number}${idChecked ? " id checked" : ""}`);
+  const site = env.SITE_URL || "https://nextgenca.co.uk";
+  await sendEmail(env, c.email, "Your NextGen client portal is ready",
+    `Dear ${c.name},\n\n${idChecked ? "Thank you, your ID has been checked. " : ""}Your client portal is now open.${items.length ? "\n\nNext step: please upload the documents on your checklist so we can start." : " We will keep you updated there as we work."}\n\n${site}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
+  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Portal ready: ${c.name} (${q.number})`, `${c.name} <${c.email}> finished the invite ${q.number}${idChecked ? " and passed the ID check" : ""}. Their portal is open${items.length ? " and they have " + items.length + " documents to upload" : ""}. You can start the work.`);
+  return { ok: true };
+}
+
 // Turns an accepted quote into the engagement letter + invoice + checklist, then closes the quote.
 export async function invoiceFromQuote(env, request, c, q, actor, idChecked) {
+  if (q.kind === "invite") return activateFromInvite(env, request, c, q, actor, idChecked);
   let checklist = [];
   try { checklist = JSON.parse(q.checklist || "[]"); } catch (e) {}
   const r = await sendAgreementAndInvoice(env, request, c, {

@@ -81,25 +81,30 @@
       <div class="card">
         <div class="row" style="justify-content:space-between"><h2>Quotes</h2>
           <span class="row"><select id="quoteFilter" style="width:auto"><option value="">All</option><option value="open">Open (sent / viewed)</option><option value="accepted">Accepted, waiting for ID</option><option value="closed">Closed – invoiced</option><option value="ended">Expired / withdrawn / replaced</option></select>
-          <button class="btn gold small" id="newQuoteBtn" type="button">+ New quote</button></span></div>
+          <button class="btn gold small" id="newQuoteBtn" type="button">+ New quote or invite</button></span></div>
         <div id="newQuote" class="hide" style="margin-top:14px">
           <form id="newQuoteForm" novalidate>
+            <label>What to send</label>
+            <select name="kind" id="qKind">
+              <option value="quote">Quote – fee, engagement letter and invoice</option>
+              <option value="invite">Portal invite only – ID check, then portal opens (no quote, no fee)</option>
+            </select>
             <div class="grid2">
               <div><label>Client name *</label><input name="name" required maxlength="120"></div>
               <div><label>Email *</label><input name="email" type="email" required></div>
               <div><label>Company</label><input name="company" maxlength="150"></div>
               <div><label>Mobile</label><input name="phone" maxlength="40"></div>
               <div><label>Service *</label><select name="service" id="qService"></select></div>
-              <div><label>Fee (£) *</label><input name="fee" inputmode="decimal" placeholder="150"></div>
+              <div id="qFeeBox"><label>Fee (£) *</label><input name="fee" inputmode="decimal" placeholder="150"></div>
               <div><label>Period / year</label><input name="period" placeholder="e.g. 2025/26"></div>
               <div><label>Valid for (days)</label><input name="valid_days" type="number" min="1" max="90" value="30"></div>
             </div>
             <label>What is included (shown on the quote and in the engagement letter)</label>
             <textarea name="scope" style="min-height:90px" placeholder="e.g. Preparing and filing your 2025/26 Self Assessment tax return, including one rental property."></textarea>
-            <label>Documents the client must upload after paying (one per line)</label>
+            <label id="qCkLabel">Documents the client must upload after paying (one per line)</label>
             <textarea name="checklist" id="qChecklist" style="min-height:90px"></textarea>
-            <label class="row" style="font-weight:600;margin-top:12px"><input type="checkbox" name="paid" value="1" style="width:auto"> Client has already paid this fee (no payment step: after the ID check they only sign the engagement letter, then upload documents)</label>
-            <p style="margin-top:12px"><button class="btn" type="submit">Create and email quote</button></p>
+            <label class="row" id="qPaidBox" style="font-weight:600;margin-top:12px"><input type="checkbox" name="paid" value="1" style="width:auto"> Client has already paid this fee (no payment step: after the ID check they only sign the engagement letter, then upload documents)</label>
+            <p style="margin-top:12px"><button class="btn" type="submit" id="qSubmit">Create and email quote</button></p>
             <div class="m" role="status"></div>
           </form>
         </div>
@@ -140,7 +145,7 @@
   </section>
 </main>
 <script src="/js/portal-common.js?v=20261128d"></script>
-<script src="/js/portal-admin.js?v=20261128r"></script>
+<script src="/js/portal-admin.js?v=20261128s"></script>
 <script src="/js/portal-enquiries.js?v=20261128d"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>
 </body>

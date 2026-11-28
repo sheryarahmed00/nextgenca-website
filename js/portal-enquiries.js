@@ -149,7 +149,7 @@
       try {
         const r = await api("/api/admin/enquiries/" + e.id + "/messages");
         if (!r.items.length) {
-          mailPane.replaceChildren(el("p", { class: "muted" }, "No emails saved yet. They appear after the next update (every 15 minutes)."));
+          mailPane.replaceChildren(el("p", { class: "muted" }, "No emails saved yet. They appear after the next update (every 5 minutes)."));
           return;
         }
         let lastSubject = "";
@@ -234,7 +234,7 @@
       const r = await api("/api/admin/enquiries");
       statuses = r.statuses; items = r.items;
       $("enqSync").textContent = r.lastSync
-        ? "Updated " + ago(r.lastSync) + " from Sheryar's and Fiza's Gmail and calendar (every 15 minutes). Tap a client to see the details."
+        ? "Updated " + ago(r.lastSync) + " from Sheryar's and Fiza's Gmail and calendar (every 5 minutes). Tap a client to see the details."
         : "Waiting for the first update from Gmail.";
       render();
     } catch (err) { msg($("enqBox"), err.message); }

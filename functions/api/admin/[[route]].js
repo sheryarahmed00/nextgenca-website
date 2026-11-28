@@ -6,7 +6,7 @@ import {
   getSettings, renderLetter, sha256, nextInvoiceNumber, parsePence, gbp,
   SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, DEFAULT_LETTER, files, randomToken, hmac, FIRM_DOC_TYPES, ensureDocExtras, nextCertRef,
 } from "../../_shared/portal.js";
-import { activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
+import { backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
 
 export async function onRequest(context) {
@@ -55,7 +55,7 @@ export async function onRequest(context) {
     if (route === "clients" && m === "GET") return await listClients(env, request);
     if (route === "clients" && m === "POST") return await createClient(env, request, s);
     if ((x = route.match(/^clients\/(\d+)$/))) {
-      if (m === "GET") return await getClient(env, Number(x[1]));
+      if (m === "GET") return await getClient(env, Number(x[1]), request);
       if (m === "PUT") return await updateClient(env, request, s, Number(x[1]));
       if (m === "DELETE") return await deleteClient(env, request, s, Number(x[1]));
     }
@@ -116,8 +116,9 @@ async function createClient(env, request, s) {
   return json({ ok: true, id: r.meta.last_row_id });
 }
 
-async function getClient(env, id) {
+async function getClient(env, id, request) {
   await ensureDocExtras(env);
+  try { await backfillKyc(env, request, id); } catch (e) { console.log("kyc backfill failed", e && e.message); }
   await ensureDueSchema(env);
   const [c, sv, d, o, en, inv, cl] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(id),

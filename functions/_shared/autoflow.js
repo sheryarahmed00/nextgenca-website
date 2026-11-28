@@ -146,6 +146,18 @@ async function saveKycMedia(env, request, k, decision, status) {
   if (saved) await audit(env, request, "didit", "kyc_records_saved", `client#${k.client_id} ${saved} image(s) copied to the portal`);
 }
 
+// For checks finished before records were kept (or when Didit's links could not be read): fetch them once when staff open the client.
+export async function backfillKyc(env, request, clientId) {
+  if (diditState(env) !== "ok") return;
+  await ensureKycTable(env);
+  const k = await env.DB.prepare("SELECT * FROM kyc_checks WHERE client_id = ? AND provider = 'didit' AND media_saved = 0 AND status IN ('Approved','Declined','In Review') ORDER BY id DESC LIMIT 1").bind(clientId).first();
+  if (!k) return;
+  const d = await diditDecision(env, k.session_id);
+  if (d) await saveKycMedia(env, request, k, d, k.status);
+  // do not keep retrying a check that has nothing more to give
+  await env.DB.prepare("UPDATE kyc_checks SET media_saved = CASE WHEN media_saved = 0 THEN 2 ELSE media_saved END WHERE id = ?").bind(k.id).run();
+}
+
 export async function diditApply(env, request, sessionId, status, decision, actor) {
   await ensureKycTable(env);
   const k = await env.DB.prepare("SELECT * FROM kyc_checks WHERE session_id = ?").bind(sessionId).first();

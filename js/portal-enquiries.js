@@ -37,12 +37,17 @@
   const WON = ["Paid", "Draft shared", "Draft approved", "Completed"];
   const completed = e => e.status === "Completed";
   const won = e => WON.includes(e.status) && !completed(e);
-  const lost = e => e.status === "Lost";
+  // Quiet enquiries move on by themselves: 15 days with no email either way = "No reply", 30 days = "Lost".
+  // A new email (or a booked call) brings the client straight back to Active.
+  const lastTouch = e => { const m = lastMail(e); return Math.max(m ? t(m.at) : 0, t(e.form_at) || 0, e.call_at && t(e.call_at) <= now() ? t(e.call_at) : 0); };
+  const quietDays = e => { const x = lastTouch(e); return x ? (now() - x) / 864e5 : 0; };
+  const early = e => !WON.includes(e.status) && e.status !== "Not a lead";
+  const autoLost = e => e.status !== "Lost" && early(e) && !callUpcoming(e) && quietDays(e) > 30;
+  const lost = e => e.status === "Lost" || autoLost(e);
   const notLead = e => e.status === "Not a lead";
   const closed = e => won(e) || completed(e) || lost(e) || notLead(e);
   const waiting = e => { const m = lastMail(e); return !closed(e) && m && m.from === "Client"; };
-  // we wrote last, more than 3 days ago, no call coming up
-  const noReply = e => { const m = lastMail(e); return !closed(e) && !callUpcoming(e) && m && m.from !== "Client" && now() - t(m.at) > 3 * 864e5; };
+  const noReply = e => !closed(e) && !callUpcoming(e) && quietDays(e) > 15;
   const active = e => !closed(e) && !noReply(e);
   const STAGES = [
     ["all", "All", () => true],
@@ -57,15 +62,16 @@
   function nextStep(e) {
     if (e.status === "Not a lead") return ["calm", "Not a lead"];
     if (e.status === "Lost") return ["calm", "Lost"];
+    if (autoLost(e)) return ["calm", "Lost – no contact for over 30 days (comes back if they email)"];
     if (e.status === "Completed") return ["ok", "Completed"];
     if (callUpcoming(e)) return ["ok", "Call " + dayTime(e.call_at) + (e.call_with ? " with " + e.call_with : "")];
     const m = lastMail(e);
+    if (noReply(e)) return ["warn", m && m.from === "Client" ? "We have not replied since " + day(m.at) + " (over 15 days)" : "No reply from client for over 15 days" + (m ? " (since " + day(m.at) + ")" : "") + " – follow up?"];
     if (waiting(e)) return ["warn", "Client is waiting for a reply (" + ago(m.at) + ")"];
     if (e.status === "Paid") return ["ok", "Paid – start the work"];
     if (e.status === "Draft shared") return ["calm", "Draft shared – waiting for the client to approve"];
     if (e.status === "Draft approved") return ["ok", "Draft approved – file it"];
     if (e.status === "Quote sent" || e.status === "Engagement sent") return ["calm", e.status + " – waiting for client"];
-    if (noReply(e)) return ["warn", "No reply from client since " + day(m.at) + " – follow up?"];
     if (m) return ["calm", "We replied " + ago(m.at)];
     if (e.form_at) return ["warn", "New enquiry – not answered yet"];
     return ["calm", "No action needed"];

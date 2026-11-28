@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261128h">
+<link rel="stylesheet" href="/css/portal.css?v=20261128i">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261128d">
 </head>
 <body>
@@ -18,7 +18,7 @@
   <div class="who"><span id="whoEmail"></span><button class="btn line small" id="logoutBtn" type="button">Log out</button></div>
 </div></header>
 <main>
-  <div id="gate" class="card hide"><p>Please <a href="/staff-login">log in with your username</a>, or <a href="/portal">with your email code</a>.</p></div>
+  <div id="gate" class="card hide"><p>Please <a href="/staff-login">log in with your username</a>, or with a code sent to your staff email on the same page.</p></div>
   <section id="app" class="hide">
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="tClients">Clients</button>
@@ -28,6 +28,8 @@
       <button role="tab" aria-selected="false" data-tab="tEnquiries">Enquiries &amp; Calls <span id="enqCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tAudit">Activity log</button>
       <button role="tab" aria-selected="false" data-tab="tSettings">Settings</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn line small refresh-btn" id="refreshBtn" title="Load the latest data">↻ Refresh</button>
     </div>
 
     <div class="tab" id="tClients">
@@ -145,8 +147,8 @@
   </section>
 </main>
 <script src="/js/portal-common.js?v=20261128d"></script>
-<script src="/js/portal-admin.js?v=20261128v"></script>
-<script src="/js/portal-enquiries.js?v=20261128d"></script>
+<script src="/js/portal-admin.js?v=20261128w"></script>
+<script src="/js/portal-enquiries.js?v=20261128r"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>
 </body>
 </html>

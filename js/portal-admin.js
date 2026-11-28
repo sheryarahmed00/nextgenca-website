@@ -20,6 +20,13 @@
   // ----- clients list -----
   let t;
   $("search").addEventListener("input", () => { clearTimeout(t); t = setTimeout(loadClients, 250); });
+  // Refresh button: reload every list (and the open client) without reloading the page
+  $("refreshBtn").addEventListener("click", async ev => {
+    const b = ev.currentTarget; b.disabled = true; b.textContent = "↻ Refreshing…";
+    document.dispatchEvent(new Event("admin-refresh"));
+    try { await Promise.all([loadClients(), loadOrders(), loadAudit(), loadSignups(), loadQuotes()]); if (currentId) await openClient(currentId); } catch (e) {}
+    b.textContent = "✓ Updated"; setTimeout(() => { b.textContent = "↻ Refresh"; b.disabled = false; }, 1200);
+  });
   async function loadClients() {
     const r = await api("/api/admin/clients?q=" + encodeURIComponent($("search").value));
     $("clientList").replaceChildren(...(r.items.length ? r.items.map(c => el("button", {

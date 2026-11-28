@@ -243,6 +243,7 @@
     } catch (err) { msg($("enqBox"), err.message); }
   }
 
+  document.addEventListener("admin-refresh", () => { loaded = true; load(); });
   let tm;
   $("enqSearch").addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(render, 150); });
   document.querySelector('[data-tab="tEnquiries"]').addEventListener("click", () => { if (!loaded) { loaded = true; load(); } });

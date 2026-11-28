@@ -3,7 +3,7 @@
 // Fiza's Google accounts (POST /api/enquiries-sync). Status and notes are typed
 // by the team in the admin page and are never overwritten by the sync.
 
-export const ENQ_STATUSES = ["New", "Call booked", "Quote sent", "Engagement sent", "Paid", "Draft shared", "Draft approved", "Work done", "Lost", "Not a lead"];
+export const ENQ_STATUSES = ["New", "Call booked", "Quote sent", "Engagement sent", "Paid", "Draft shared", "Draft approved", "Completed", "Lost", "Not a lead"];
 export const MAILBOXES = { Sheryar: "sheryar", Fiza: "fiza" };
 
 let ready = false;
@@ -26,6 +26,7 @@ export async function ensureEnquirySchema(env) {
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_enqmsg_email ON enquiry_messages(email, at)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS sync_senders (email TEXT PRIMARY KEY, aud TEXT NOT NULL, created_at TEXT NOT NULL)`),
   ]);
+  try { await env.DB.prepare("UPDATE enquiries SET status = 'Completed' WHERE status = 'Work done'").run(); } catch (e) {}
   ready = true;
 }
 
@@ -77,7 +78,7 @@ export async function linkPortalToEnquiries(env) {
     FROM clients c WHERE c.stage != 'rejected'`).all();
   for (const r of c.results) {
     const service = r.eng || r.wanted_service;
-    if (r.done && !r.open) put(r.email, "Work done", r.name, service);
+    if (r.done && !r.open) put(r.email, "Completed", r.name, service);
     else if (r.approved) put(r.email, "Draft approved", r.name, service);
     else if (r.drafts) put(r.email, "Draft shared", r.name, service);
     else if (r.paid) put(r.email, "Paid", r.name, service);

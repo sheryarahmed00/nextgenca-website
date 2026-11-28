@@ -32,7 +32,7 @@
 .enq-save textarea{flex:1;min-width:220px;min-height:60px}
 .pill.Call-booked{background:#eef3fb;color:var(--navy)}
 .pill.Quote-sent,.pill.Engagement-sent{background:#f3eefb;color:#5b3c99}
-.pill.Paid,.pill.Work-done,.pill.Draft-approved{background:#e8f5ee;color:var(--ok)}
+.pill.Paid,.pill.Work-done,.pill.Completed,.pill.Draft-approved{background:#e8f5ee;color:var(--ok)}
 .pill.Lost{background:#f2f2f2;color:#666}
 @media (max-width:760px){
   .enq-sum{grid-template-columns:1fr 1fr}

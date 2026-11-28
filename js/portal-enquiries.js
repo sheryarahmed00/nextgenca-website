@@ -34,11 +34,12 @@
       : { at: e.fiza_last_at, from: e.fiza_last_from, who: "Fiza" };
   }
   const callUpcoming = e => e.call_at && t(e.call_at) > now();
-  const WON = ["Paid", "Draft shared", "Draft approved", "Work done"];
-  const won = e => WON.includes(e.status);
+  const WON = ["Paid", "Draft shared", "Draft approved", "Completed"];
+  const completed = e => e.status === "Completed";
+  const won = e => WON.includes(e.status) && !completed(e);
   const lost = e => e.status === "Lost";
   const notLead = e => e.status === "Not a lead";
-  const closed = e => won(e) || lost(e) || notLead(e);
+  const closed = e => won(e) || completed(e) || lost(e) || notLead(e);
   const waiting = e => { const m = lastMail(e); return !closed(e) && m && m.from === "Client"; };
   // we wrote last, more than 3 days ago, no call coming up
   const noReply = e => { const m = lastMail(e); return !closed(e) && !callUpcoming(e) && m && m.from !== "Client" && now() - t(m.at) > 3 * 864e5; };
@@ -47,6 +48,7 @@
     ["active", "Active", active],
     ["noreply", "No reply", noReply],
     ["won", "Closed – won", won],
+    ["done", "Completed", completed],
     ["lost", "Closed – lost", lost],
     ["notlead", "Not a lead", notLead],
     ["all", "All", () => true],
@@ -56,7 +58,7 @@
   function nextStep(e) {
     if (e.status === "Not a lead") return ["calm", "Not a lead"];
     if (e.status === "Lost") return ["calm", "Closed – lost"];
-    if (e.status === "Work done") return ["ok", "Closed – work done"];
+    if (e.status === "Completed") return ["ok", "Completed"];
     if (callUpcoming(e)) return ["ok", "Call " + dayTime(e.call_at) + (e.call_with ? " with " + e.call_with : "")];
     const m = lastMail(e);
     if (waiting(e)) return ["warn", "Client is waiting for a reply (" + ago(m.at) + ")"];
@@ -211,9 +213,9 @@
       el("div", { class: "enq-tabs", role: "tablist" }, tabBtns),
       panes);
 
-    // won clients: progress Paid → Draft shared → Draft approved → Work done. Tap a step to set it by hand.
+    // won clients: progress Paid → Draft shared → Draft approved → Completed. Tap a step to set it by hand.
     let prog = "";
-    if (won(e)) {
+    if (won(e) || completed(e)) {
       const at = WON.indexOf(e.status);
       prog = el("div", { class: "enq-prog", role: "group", "aria-label": "Progress" }, WON.map((label, i) =>
         el("button", { type: "button", class: "enq-pstep" + (i < at || (i === at && at === WON.length - 1) ? " done" : i === at ? " now" : ""), title: "Set to " + label, onclick: async ev => {

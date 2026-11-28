@@ -363,13 +363,18 @@ async function updateInvoice(env, request, s, id) {
 async function sendQuoteEmail(env, q, token) {
   const site = env.SITE_URL || "https://nextgenca.co.uk";
   const until = new Date(q.valid_until).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const sign = "Kind regards,\nSheryar Ahmed ACA FCCA\nNextGen Chartered Accountant";
+  const idStep = "ID check: a quick photo of your ID and a selfie (UK law requires accountants to check who their clients are)";
+  const list = a => a.map((x, i) => `${i + 1}. ${x}`).join("\n");
   if (q.kind === "invite") {
     await sendEmail(env, q.email, "Set up your NextGen client portal",
-      `Dear ${q.name},\n\nThank you for choosing NextGen Chartered Accountant. We have set up your secure client portal for ${q.service}${q.period ? " (" + q.period + ")" : ""}.\n${q.scope ? "\n" + q.scope + "\n" : ""}\nTo get started, open this link:\n${site}/portal?quote=${token}\n\nIt takes a few minutes on your phone: a quick ID check (UK law requires accountants to check who their clients are), then you can upload your documents securely.\n\nThis link works until ${until}.\n\nKind regards,\nNextGen Chartered Accountant`);
+      `Dear ${q.name},\n\nThank you for choosing NextGen Chartered Accountant. We have set up your secure client portal for ${q.service}${q.period ? " (" + q.period + ")" : ""}.\n${q.scope ? "\n" + q.scope + "\n" : ""}\nTo get started, open this link:\n${site}/portal?quote=${token}\n\nIt takes a few minutes on your phone, in two steps:\n${list([idStep, "Documents: upload your documents securely in the portal"])}\n\nThis link works until ${until}.\n\n${sign}`);
     return;
   }
+  const steps = ["Form: confirm your details and accept the quote", idStep, "Engagement letter: read and sign it online"];
+  if (!q.prepaid) steps.push("Payment: pay securely by card, Apple Pay, Google Pay or bank transfer");
   await sendEmail(env, q.email, `Your quote from NextGen Chartered Accountant (${q.number})`,
-    `Dear ${q.name},\n\nThank you for speaking with us. Here is your quote:\n\nService: ${q.service}${q.period ? " (" + q.period + ")" : ""}\nFee: ${gbp(q.fee_pence)} (NextGen is not VAT registered, so no VAT is added)${q.prepaid ? "\nPayment: already received, thank you" : ""}\n${q.scope ? "\nWhat is included:\n" + q.scope + "\n" : ""}\nValid until: ${until}\n\nTo accept and get started, open this link:\n${site}/portal?quote=${token}\n\nIt takes a few minutes on your phone: accept the quote, check your ID${q.prepaid ? " and sign the engagement letter" : ", sign the engagement letter and pay"}. Then you can upload your documents securely.\n\nKind regards,\nNextGen Chartered Accountant`);
+    `Dear ${q.name},\n\nThank you for speaking with us. Here is your quote:\n\nService: ${q.service}${q.period ? " (" + q.period + ")" : ""}\nFee: ${gbp(q.fee_pence)} (NextGen is not VAT registered, so no VAT is added)${q.prepaid ? "\nPayment: already received, thank you" : ""}\n${q.scope ? "\nWhat is included:\n" + q.scope + "\n" : ""}\nValid until: ${until}\n\nTo get started, open this link:\n${site}/portal?quote=${token}\n\nIt takes a few minutes on your phone, in ${steps.length === 4 ? "four" : "three"} steps:\n${list(steps)}\n\nAfter that you can upload your documents securely in the portal.\n\n${sign}`);
 }
 
 async function listQuotes(env, request) {

@@ -235,8 +235,9 @@
     const box = el("div", { role: "status" });
     const opts = [];
     // One tile per way to pay. Apple Pay shows on Apple devices, Google Pay elsewhere; both open the same secure Stripe page.
+    const logo = (n, w) => el("img", { src: "/img/pay/" + n + ".svg", alt: "", width: w || 30, height: 30 });
     const tile = (icon, title, sub, attrs) => el(attrs.href ? "a" : "button", Object.assign({ class: "paytile", type: attrs.href ? null : "button" }, attrs),
-      el("img", { src: "/img/pay/" + icon + ".svg", alt: "", width: 30, height: 30 }), el("span", {}, el("b", {}, title), el("small", {}, sub)));
+      el("span", { class: "paylogos" }, [].concat(icon).map(n => logo(n))), el("span", {}, el("b", {}, title), el("small", {}, sub)));
     const go = kind => async ev => {
       const t = ev.currentTarget; t.disabled = true; msg(payMsg, "Opening the secure payment page…", true);
       try { const r = await api("/api/portal/invoices/" + inv.id + "/checkout", { method: "POST", body: { kind } }); location.href = r.url; }
@@ -246,9 +247,9 @@
     const tiles = [];
     const apple = !!window.ApplePaySession;
     if (bank.stripe_card) {
-      tiles.push(apple ? tile("phone", "Apple Pay", "Pay with your iPhone or Mac", { onclick: go("card") }) : tile("phone", "Google Pay", "Pay with your phone or Chrome", { onclick: go("card") }));
-      tiles.push(tile("card", "Debit or credit card", "Visa, Mastercard, Amex", { onclick: go("card") }));
-    } else if (bank.pay_link) tiles.push(tile("card", "Card, Apple Pay or Google Pay", "Opens our payment page", { href: bank.pay_link, target: "_blank", rel: "noopener" }));
+      tiles.push(apple ? tile("applepay", "Apple Pay", "Pay with your iPhone or Mac", { onclick: go("card") }) : tile("googlepay", "Google Pay", "Pay with your phone or Chrome", { onclick: go("card") }));
+      tiles.push(tile(["visa", "mastercard", "americanexpress"], "Debit or credit card", "Visa, Mastercard, Amex", { onclick: go("card") }));
+    } else if (bank.pay_link) tiles.push(tile(["applepay", "googlepay", "visa"], "Card, Apple Pay or Google Pay", "Opens our payment page", { href: bank.pay_link, target: "_blank", rel: "noopener" }));
     if (bank.stripe_dd) tiles.push(tile("dd", "Direct Debit", "Pay from your bank account", { onclick: go("dd") }));
     else if (bank.dd_link) tiles.push(tile("dd", "Direct Debit", "Pay from your bank account", { href: bank.dd_link, target: "_blank", rel: "noopener" }));
     if (bank.account_number) tiles.push(tile("bank", "Bank transfer", "Use the details below", { onclick: () => { const d = document.getElementById("bankDetails" + inv.id); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); } }));

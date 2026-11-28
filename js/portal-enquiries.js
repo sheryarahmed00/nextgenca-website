@@ -34,7 +34,8 @@
       : { at: e.fiza_last_at, from: e.fiza_last_from, who: "Fiza" };
   }
   const callUpcoming = e => e.call_at && t(e.call_at) > now();
-  const won = e => ["Paid", "Work done"].includes(e.status);
+  const WON = ["Paid", "Draft shared", "Draft approved", "Work done"];
+  const won = e => WON.includes(e.status);
   const lost = e => e.status === "Lost";
   const notLead = e => e.status === "Not a lead";
   const closed = e => won(e) || lost(e) || notLead(e);
@@ -60,6 +61,8 @@
     const m = lastMail(e);
     if (waiting(e)) return ["warn", "Client is waiting for a reply (" + ago(m.at) + ")"];
     if (e.status === "Paid") return ["ok", "Paid – start the work"];
+    if (e.status === "Draft shared") return ["calm", "Draft shared – waiting for the client to approve"];
+    if (e.status === "Draft approved") return ["ok", "Draft approved – file it"];
     if (e.status === "Quote sent" || e.status === "Engagement sent") return ["calm", e.status + " – waiting for client"];
     if (noReply(e)) return ["warn", "No reply from client since " + day(m.at) + " – follow up?"];
     if (m) return ["calm", "We replied " + ago(m.at)];
@@ -207,7 +210,19 @@
       el("div", { class: "enq-tabs", role: "tablist" }, tabBtns),
       panes);
 
-    wrap.append(head, body);
+    // won clients: progress Paid → Draft shared → Draft approved → Work done. Tap a step to set it by hand.
+    let prog = "";
+    if (won(e)) {
+      const at = WON.indexOf(e.status);
+      prog = el("div", { class: "enq-prog", role: "group", "aria-label": "Progress" }, WON.map((label, i) =>
+        el("button", { type: "button", class: "enq-pstep" + (i < at || (i === at && at === WON.length - 1) ? " done" : i === at ? " now" : ""), title: "Set to " + label, onclick: async ev => {
+          if (i === at) return;
+          ev.currentTarget.disabled = true;
+          try { await api("/api/admin/enquiries/" + e.id, { method: "PUT", body: { status: label, notes: e.notes || "" } }); e.status = label; render(); }
+          catch (err) { alert(err.message); }
+        } }, el("i", {}, i < at || (i === at && at === WON.length - 1) ? "✓" : String(i + 1)), label)));
+    }
+    wrap.append(head, prog, body);
     return wrap;
   }
 

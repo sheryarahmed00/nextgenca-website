@@ -3,7 +3,7 @@
 // Fiza's Google accounts (POST /api/enquiries-sync). Status and notes are typed
 // by the team in the admin page and are never overwritten by the sync.
 
-export const ENQ_STATUSES = ["New", "Call booked", "Quote sent", "Engagement sent", "Paid", "Work done", "Lost", "Not a lead"];
+export const ENQ_STATUSES = ["New", "Call booked", "Quote sent", "Engagement sent", "Paid", "Draft shared", "Draft approved", "Work done", "Lost", "Not a lead"];
 export const MAILBOXES = { Sheryar: "sheryar", Fiza: "fiza" };
 
 let ready = false;
@@ -71,11 +71,15 @@ export async function linkPortalToEnquiries(env) {
       (SELECT e.service FROM engagements e WHERE e.client_id = c.id ORDER BY e.id DESC LIMIT 1) AS eng,
       (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid') AS paid,
       (SELECT COUNT(*) FROM services s WHERE s.client_id = c.id AND s.status IN ('Submitted','Completed')) AS done,
+      (SELECT COUNT(*) FROM documents d WHERE d.client_id = c.id AND d.category = 'draft') AS drafts,
+      (SELECT COUNT(*) FROM documents d WHERE d.client_id = c.id AND d.category = 'draft' AND d.approved_at IS NOT NULL) AS approved,
       (SELECT COUNT(*) FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed')) AS open
     FROM clients c WHERE c.stage != 'rejected'`).all();
   for (const r of c.results) {
     const service = r.eng || r.wanted_service;
     if (r.done && !r.open) put(r.email, "Work done", r.name, service);
+    else if (r.approved) put(r.email, "Draft approved", r.name, service);
+    else if (r.drafts) put(r.email, "Draft shared", r.name, service);
     else if (r.paid) put(r.email, "Paid", r.name, service);
     else if (r.eng) put(r.email, "Engagement sent", r.name, service);
   }

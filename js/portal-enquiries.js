@@ -204,12 +204,9 @@
       if (q && ![e.name, e.email, e.service, e.phone].join(" ").toLowerCase().includes(q)) return false;
       return stage[2](e);
     }).sort((a, b) => {
-      // waiting clients first, then upcoming calls (soonest first), then newest activity
-      const rank = e => waiting(e) ? 0 : callUpcoming(e) ? 1 : 2;
-      if (rank(a) !== rank(b)) return rank(a) - rank(b);
-      if (rank(a) === 1) return t(a.call_at) - t(b.call_at);
-      const latest = e => Math.max(t(e.form_at), t(e.call_booked_at), t(e.sheryar_last_at), t(e.fiza_last_at));
-      return latest(b) - latest(a);
+      // newest email first (from either inbox, or the website form), then newest call booking
+      const latest = e => Math.max(t(e.sheryar_last_at), t(e.fiza_last_at), t(e.form_at));
+      return (latest(b) - latest(a)) || (t(b.call_booked_at) - t(a.call_booked_at));
     });
   }
 

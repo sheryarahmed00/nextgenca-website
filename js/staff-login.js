@@ -16,4 +16,30 @@
       busy(f, false);
     }
   });
+
+  // Email-code login that stays on the staff side
+  const cf = document.getElementById("codeLogin"), cm = cf.querySelector(".m");
+  let sent = false;
+  document.getElementById("showCode").addEventListener("click", e => { e.preventDefault(); cf.classList.remove("hide"); cf.email.focus(); });
+  cf.addEventListener("submit", async e => {
+    e.preventDefault(); msg(cm, "");
+    const email = cf.email.value.trim();
+    if (!email) { msg(cm, "Enter your staff email."); return; }
+    busy(cf, true);
+    try {
+      if (!sent) {
+        await api("/api/portal/login/request", { method: "POST", body: { email } });
+        sent = true; cf.email.readOnly = true;
+        document.getElementById("sCodeBox").classList.remove("hide"); document.getElementById("sCodeBtn").textContent = "Log in";
+        msg(cm, "If this is a staff email, a 6-digit code is on its way. It expires in 10 minutes.", true);
+        cf.code.focus();
+      } else {
+        const r = await api("/api/portal/login/verify", { method: "POST", body: { email, code: cf.code.value.trim() } });
+        if (r.role === "admin") { location.replace("/portal-admin"); return; }
+        try { await api("/api/portal/logout", { method: "POST" }); } catch (x) {}
+        msg(cm, "This email is not a staff account. Clients log in at nextgenca.co.uk/portal.");
+      }
+    } catch (err) { msg(cm, err.message); }
+    busy(cf, false);
+  });
 })();

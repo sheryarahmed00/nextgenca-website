@@ -26,10 +26,20 @@
       <p style="margin-top:14px"><button class="btn" type="submit">Log in</button></p>
       <div class="m" role="status"></div>
     </form>
-    <p class="muted" style="margin-top:16px">First time? <a href="/portal">Log in with your email code</a>, then set your username and password under Settings.</p>
+    <p class="muted" style="margin-top:16px">First time? <a href="#" id="showCode">Log in with a code sent to your staff email</a>, then set your username and password under Settings.</p>
+    <form id="codeLogin" class="hide" novalidate style="margin-top:10px;border-top:1px solid #e3e8f0;padding-top:14px">
+      <label for="sEmail">Staff email</label>
+      <input id="sEmail" name="email" type="email" autocomplete="email" required>
+      <div id="sCodeBox" class="hide">
+        <label for="sCode">6-digit code from the email</label>
+        <input id="sCode" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+      </div>
+      <p style="margin-top:14px"><button class="btn" type="submit" id="sCodeBtn">Email me a code</button></p>
+      <div class="m" role="status"></div>
+    </form>
   </div>
 </main>
 <script src="/js/portal-common.js?v=20261128c"></script>
-<script src="/js/staff-login.js"></script>
+<script src="/js/staff-login.js?v=20261128b"></script>
 </body>
 </html>

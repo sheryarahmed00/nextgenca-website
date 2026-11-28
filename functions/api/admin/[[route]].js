@@ -51,6 +51,7 @@ export async function onRequest(context) {
     if ((x = route.match(/^clients\/(\d+)$/))) {
       if (m === "GET") return await getClient(env, Number(x[1]));
       if (m === "PUT") return await updateClient(env, request, s, Number(x[1]));
+      if (m === "DELETE") return await deleteClient(env, request, s, Number(x[1]));
     }
     if ((x = route.match(/^clients\/(\d+)\/services$/)) && m === "POST") return await saveService(env, request, s, Number(x[1]), null);
     if ((x = route.match(/^services\/(\d+)$/))) {
@@ -422,5 +423,30 @@ async function resendQuote(env, request, s, id) {
   await env.DB.prepare("UPDATE quotes SET token_hash = ? WHERE id = ?").bind(await hmac(env, "q:" + token), id).run();
   await sendQuoteEmail(env, q, token);
   await quoteEvent(env, id, "emailed_again", s.email);
+  return json({ ok: true });
+}
+
+// Permanently deletes a client, their files and records. The staff member must type the client's email to confirm.
+// The activity log keeps a line saying who deleted whom (no documents).
+async function deleteClient(env, request, s, id) {
+  const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(id).first();
+  if (!c) return bad("Client not found.", 404);
+  const b = await body(request);
+  if (cleanEmail(b.confirm) !== c.email) return bad("Type the client's email exactly to confirm.");
+  const docs = await env.DB.prepare("SELECT r2_key FROM documents WHERE client_id = ?").bind(id).all();
+  const store = files(env);
+  for (const d of docs.results) { try { await store.del(d.r2_key); } catch (e) {} }
+  const paid = await env.DB.prepare("SELECT COUNT(*) AS n FROM invoices WHERE client_id = ? AND status = 'paid'").bind(id).first();
+  const opt = sql => env.DB.prepare(sql).bind(id);
+  const stmts = [
+    opt("DELETE FROM checklist WHERE client_id = ?"), opt("DELETE FROM documents WHERE client_id = ?"), opt("DELETE FROM services WHERE client_id = ?"),
+    opt("DELETE FROM orders WHERE client_id = ?"), opt("DELETE FROM invoices WHERE client_id = ?"), opt("DELETE FROM engagements WHERE client_id = ?"),
+    opt("DELETE FROM sessions WHERE client_id = ?"), env.DB.prepare("DELETE FROM otps WHERE email = ? OR email = ?").bind(c.email, "reset:" + c.email),
+    opt("DELETE FROM clients WHERE id = ?"),
+  ];
+  await env.DB.batch(stmts);
+  for (const t of ["client_auth", "kyc_checks"]) { try { await env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(id).run(); } catch (e) {} }
+  try { await env.DB.prepare("UPDATE quotes SET client_id = NULL WHERE client_id = ?").bind(id).run(); } catch (e) {}
+  await audit(env, request, s.email, "client_deleted", `#${id} ${c.name} <${c.email}> · ${docs.results.length} files${paid.n ? " · had " + paid.n + " paid invoice(s)" : ""}`);
   return json({ ok: true });
 }

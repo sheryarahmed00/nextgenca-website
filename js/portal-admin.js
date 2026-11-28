@@ -85,7 +85,13 @@
         el("div", {}, el("label", {}, "Company"), el("input", { name: "company", value: c.company || "" })),
         el("div", {}, el("label", {}, "Phone"), el("input", { name: "phone", value: c.phone || "" }))),
       el("label", { class: "row", style: "font-weight:600" }, el("input", { type: "checkbox", name: "active", checked: !!c.active, style: "width:auto" }), " Portal access on"),
-      el("p", { style: "margin-top:10px" }, el("button", { class: "btn small", type: "submit" }, "Save details")), el("div", { class: "m" }));
+      el("p", { class: "row", style: "margin-top:10px;justify-content:space-between" }, el("button", { class: "btn small", type: "submit" }, "Save details"),
+        el("button", { class: "btn danger small", type: "button", onclick: async () => {
+          const typed = prompt("Delete " + c.name + " permanently?\n\nThis removes the client, their portal login, documents, invoices, agreements and orders. It cannot be undone.\n\nKeep records of real clients for 5 years for anti-money laundering rules. Download anything you need first.\n\nType the client's email to confirm:\n" + c.email);
+          if (typed === null) return;
+          try { await api("/api/admin/clients/" + id, { method: "DELETE", body: { confirm: typed } }); alert(c.name + " has been deleted."); currentId = null; $("clientView").replaceChildren(el("div", { class: "card" }, el("p", { class: "muted" }, "Client deleted. Choose a client on the left, or add a new one."))); loadClients(); loadSignups(); }
+          catch (e) { alert(e.message); }
+        } }, "Delete client")), el("div", { class: "m" }));
     details.addEventListener("submit", async ev => {
       ev.preventDefault(); const fd = new FormData(details);
       try {

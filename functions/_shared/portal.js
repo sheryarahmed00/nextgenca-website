@@ -17,7 +17,7 @@ export const OTP_MAX_ATTEMPTS = 5;
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;         // 20 MB
 
 export const SERVICES = [
-  "Limited company accounts and corporation tax", "Corporation tax return (CT600)", "Dormant company accounts",
+  "Limited company accounts and corporation tax", "Annual accounts for Companies House", "Corporation tax return (CT600)", "Dormant company accounts",
   "Sole trader and partnership accounts", "Self Assessment tax return", "Landlord tax return",
   "Capital gains tax and 60-day property return", "UK tax for non-residents", "Bookkeeping",
   "Catch-up bookkeeping", "VAT registration", "VAT returns", "Making Tax Digital", "Payroll",
@@ -77,6 +77,7 @@ By signing below you confirm that you have read and agree to these terms.`;
 export const DEFAULT_CHECKLIST = {
   "Self Assessment tax return": ["P60 or payslips", "Bank interest statements", "Details of any other income", "Pension contributions"],
   "Landlord tax return": ["Rent received statements", "Mortgage interest statement", "Letting agent statements", "Repair and running cost receipts"],
+  "Annual accounts for Companies House": ["Business bank statements for the year", "Payment provider reports (e.g. Stripe)", "Business expense details", "Loans and director loan details"],
   "Limited company accounts and corporation tax": ["Business bank statements for the year", "Sales and purchase invoices", "Previous year accounts (if any)", "Loans and director loan details"],
   "VAT returns": ["Sales invoices for the quarter", "Purchase receipts for the quarter", "Bank statements for the quarter"],
   "Payroll": ["Employee list with start dates", "P45s for new starters", "Hours or salary for each employee"],

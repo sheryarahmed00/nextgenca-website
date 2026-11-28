@@ -3,7 +3,7 @@
   const { api, el, msg, pill } = window.P;
   const $ = id => document.getElementById(id);
   if (!$("tEnquiries")) return;
-  let loaded = false, statuses = [], items = [], view = "active";
+  let loaded = false, statuses = [], items = [], view = "all";
 
   const now = () => Date.now();
   const t = v => (v ? new Date(v).getTime() : 0);
@@ -45,15 +45,14 @@
   const noReply = e => { const m = lastMail(e); return !closed(e) && !callUpcoming(e) && m && m.from !== "Client" && now() - t(m.at) > 3 * 864e5; };
   const active = e => !closed(e) && !noReply(e);
   const STAGES = [
+    ["all", "All", () => true],
     ["active", "Active", active],
-    ["noreply", "No reply", noReply],
     ["won", "In progress", won],
     ["done", "Completed", completed],
+    ["noreply", "No reply from client", noReply],
     ["lost", "Lost", lost],
     ["notlead", "Not a lead", notLead],
-    ["all", "All", () => true],
   ];
-
   // One plain sentence: what to do next
   function nextStep(e) {
     if (e.status === "Not a lead") return ["calm", "Not a lead"];

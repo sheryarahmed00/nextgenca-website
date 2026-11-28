@@ -275,7 +275,10 @@ async function upload(env, request, s) {
   const chk = checkUpload(file);
   if (chk.error) return bad(chk.error);
   if (!(await sniffOk(file, chk.ext))) return bad("This file does not look like a real " + chk.ext.toUpperCase() + " file.");
-  const title = cleanText(form.get("title"), 120) || chk.name;
+  const other = form.get("other") === "1";
+  const what = cleanText(form.get("title"), 120);
+  if (other && what.length < 3) return bad("Please write what this document is, e.g. 'Mortgage statement 2025'.");
+  const title = other ? "Other: " + what : (what || chk.name);
   let serviceId = Number(form.get("service_id")) || null;
   if (serviceId) {
     const own = await env.DB.prepare("SELECT id FROM services WHERE id = ? AND client_id = ?").bind(serviceId, s.client_id).first();

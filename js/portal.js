@@ -310,6 +310,21 @@
       });
       return el("div", { class: "todo" }, el("b", {}, it.label), f, box);
     });
+    // Anything not on the list: the client must say what it is.
+    const oBox = el("div", { role: "status", style: "width:100%" });
+    const oWhat = el("input", { name: "title", maxlength: 120, required: true, placeholder: "What is this document? e.g. Mortgage statement 2025", "aria-label": "What is this document?" });
+    const oFile = el("input", { type: "file", name: "file", accept: "image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt", style: "max-width:240px" });
+    const oForm = el("form", { novalidate: true, style: "display:grid;gap:8px;width:100%" }, el("input", { type: "hidden", name: "other", value: "1" }), oWhat,
+      el("div", { class: "row" }, oFile, el("button", { class: "btn small", type: "submit" }, "Upload")));
+    oForm.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      if (oWhat.value.trim().length < 3) { msg(oBox, "Please write what this document is first."); oWhat.focus(); return; }
+      if (!oFile.files[0]) { msg(oBox, "Choose a file or take a photo first."); return; }
+      busy(oForm, true);
+      try { await api("/api/portal/upload", { method: "POST", body: new FormData(oForm) }); oForm.reset(); msg(oBox, "Uploaded, thank you. You can add more.", true); busy(oForm, false); }
+      catch (err) { msg(oBox, err.message); busy(oForm, false); }
+    });
+    rows.push(el("div", { class: "todo" }, el("b", {}, "Other documents"), el("small", { class: "muted" }, "Anything else we should see. Tell us what it is, then add the file. You can upload as many as you need."), oForm, oBox));
     return el("div", { class: "card action" }, el("h2", {}, "Send us your documents"),
       el("p", { class: "muted" }, "Take a photo or choose a file for each item. You can come back and finish later."), rows);
   }
@@ -354,7 +369,7 @@
     const cards = [];
     if (openEng) cards.push(agreementCard(openEng, unpaid.find(i => i.engagement_id === openEng.id)));
     signedUnpaid.forEach(i => cards.push(payCard(i, data.bank || {})));
-    if (todo.length) cards.push(checklistCard(data.checklist));
+    if (todo.length || (c.stage === "active" && !openEng && !signedUnpaid.length)) cards.push(checklistCard(data.checklist));
     // Back from Stripe: wait for the confirmation to arrive (webhook) and refresh
     const paidParam = Number(new URLSearchParams(location.search).get("paid"));
     if (paidParam) {

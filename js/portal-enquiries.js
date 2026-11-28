@@ -155,13 +155,20 @@
       mailsLoaded = true;
       try {
         const r = await api("/api/admin/enquiries/" + e.id + "/messages");
+        // the website form is where the conversation starts, so it is shown first
+        const formBubble = e.form_at ? el("div", { class: "enq-bubble client form" },
+          el("div", { class: "enq-meta" }, el("b", {}, e.name || "Client"), " · " + dayTime(e.form_at) + " · Website form"),
+          el("div", { class: "enq-subj" }, "Enquiry form" + (e.service ? ": " + e.service : "")),
+          e.phone ? el("div", { class: "enq-meta" }, "Phone: " + e.phone) : "",
+          el("div", { class: "enq-text" }, e.query || "(no message written)")) : null;
         if (!r.items.length) {
-          mailPane.replaceChildren(el("p", { class: "muted" }, "No emails saved yet. They appear after the next update (about a minute)."));
+          mailPane.replaceChildren(...[formBubble, el("p", { class: "muted" }, formBubble ? "No reply emails yet. They appear here about a minute after they are sent or received." : "No emails saved yet. They appear after the next update (about a minute).")].filter(Boolean));
           return;
         }
         let lastSubject = "";
         mailPane.replaceChildren(
-          el("p", { class: "muted" }, r.items.length + (r.items.length === 1 ? " email" : " emails") + ", oldest first. Exact wording, without the quoted older replies."),
+          el("p", { class: "muted" }, (formBubble ? "Website form first, then " : "") + r.items.length + (r.items.length === 1 ? " email" : " emails") + ", oldest first. Exact wording, without the quoted older replies."),
+          ...(formBubble ? [formBubble] : []),
           ...r.items.map(x => {
             const us = x.side !== "Client";
             const showSubject = x.subject && x.subject.replace(/^(re|fwd?):\s*/i, "") !== lastSubject.replace(/^(re|fwd?):\s*/i, "");
@@ -212,7 +219,7 @@
       return stage[2](e);
     }).sort((a, b) => {
       // newest email first (from either inbox, or the website form), then newest call booking
-      const latest = e => Math.max(t(e.sheryar_last_at), t(e.fiza_last_at), t(e.form_at));
+      const latest = e => Math.max(t(e.sheryar_last_at), t(e.fiza_last_at), t(e.form_at)) || t(e.updated_at);
       return (latest(b) - latest(a)) || (t(b.call_booked_at) - t(a.call_booked_at));
     });
   }

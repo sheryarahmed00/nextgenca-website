@@ -2,7 +2,7 @@
 //   GET  /api/admin/enquiries?q=&status=     list
 //   PUT  /api/admin/enquiries/:id            { status, notes }
 import { json, bad, ensureSchema, sameOrigin, getSession, audit, nowIso } from "../../../_shared/portal.js";
-import { ensureEnquirySchema, enqText, ENQ_STATUSES } from "../../../_shared/enquiries.js";
+import { ensureEnquirySchema, enqText, ENQ_STATUSES, linkPortalToEnquiries } from "../../../_shared/enquiries.js";
 
 export async function onRequest({ request, env, params }) {
   try {
@@ -17,6 +17,7 @@ export async function onRequest({ request, env, params }) {
     const m = request.method;
 
     if (!sub.length && m === "GET") {
+      try { await linkPortalToEnquiries(env); } catch (e) { console.log("enquiry link failed", e && e.message); }
       const url = new URL(request.url);
       const q = "%" + String(url.searchParams.get("q") || "").trim().toLowerCase().slice(0, 80) + "%";
       const st = url.searchParams.get("status") || "";

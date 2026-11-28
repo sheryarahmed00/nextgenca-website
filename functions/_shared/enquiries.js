@@ -51,3 +51,45 @@ export function enqLink(v) {
   const s = String(v || "").trim();
   return /^https:\/\/mail\.google\.com\/[^\s"'<>]{1,500}$/.test(s) ? s : null;
 }
+
+// Keeps Enquiries in step with the client portal: a quote sent, an engagement letter issued, a paid invoice or
+// finished work moves the enquiry forward by itself (never backwards, and never out of Lost / Not a lead).
+// A portal client who never emailed (e.g. came by WhatsApp) is added, so every won client shows under "Closed – won".
+export async function linkPortalToEnquiries(env) {
+  const now = new Date().toISOString();
+  const want = {}; // email -> { status, name, service }
+  const put = (email, status, name, service) => {
+    email = String(email || "").toLowerCase(); if (!email) return;
+    const cur = want[email];
+    if (!cur || ENQ_STATUSES.indexOf(status) > ENQ_STATUSES.indexOf(cur.status)) want[email] = { status, name: name || (cur && cur.name), service: service || (cur && cur.service) };
+  };
+  try {
+    const q = await env.DB.prepare("SELECT email, name, service FROM quotes WHERE status IN ('sent','viewed','accepted','invoiced') AND COALESCE(kind,'quote') = 'quote'").all();
+    for (const r of q.results) put(r.email, "Quote sent", r.name, r.service);
+  } catch (e) { /* no quotes table yet */ }
+  const c = await env.DB.prepare(`SELECT c.email, c.name, c.wanted_service,
+      (SELECT e.service FROM engagements e WHERE e.client_id = c.id ORDER BY e.id DESC LIMIT 1) AS eng,
+      (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid') AS paid,
+      (SELECT COUNT(*) FROM services s WHERE s.client_id = c.id AND s.status IN ('Submitted','Completed')) AS done,
+      (SELECT COUNT(*) FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed')) AS open
+    FROM clients c WHERE c.stage != 'rejected'`).all();
+  for (const r of c.results) {
+    const service = r.eng || r.wanted_service;
+    if (r.done && !r.open) put(r.email, "Work done", r.name, service);
+    else if (r.paid) put(r.email, "Paid", r.name, service);
+    else if (r.eng) put(r.email, "Engagement sent", r.name, service);
+  }
+  const emails = Object.keys(want);
+  for (let i = 0; i < emails.length; i += 50) {
+    const part = emails.slice(i, i + 50);
+    const ex = await env.DB.prepare(`SELECT email, status FROM enquiries WHERE email IN (${part.map(() => "?").join(",")})`).bind(...part).all();
+    const have = Object.fromEntries(ex.results.map(x => [x.email, x.status]));
+    const stmts = [];
+    for (const email of part) {
+      const w = want[email], cur = have[email];
+      if (cur === undefined) stmts.push(env.DB.prepare("INSERT OR IGNORE INTO enquiries (email, name, service, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(email, w.name || null, w.service || null, w.status, now, now));
+      else if (!["Lost", "Not a lead"].includes(cur) && ENQ_STATUSES.indexOf(w.status) > ENQ_STATUSES.indexOf(cur)) stmts.push(env.DB.prepare("UPDATE enquiries SET status = ?, service = COALESCE(service, ?), updated_at = ? WHERE email = ?").bind(w.status, w.service || null, now, email));
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+  }
+}

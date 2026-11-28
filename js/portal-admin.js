@@ -71,7 +71,8 @@
     return f;
   }
 
-  async function openClient(id) {
+  let currentPaneClient = null;
+  async function openClient(id, pane) {
     currentId = id; $("newClient").classList.add("hide");
     const d = await api("/api/admin/clients/" + id);
     const c = d.client;
@@ -107,28 +108,62 @@
       ["", s => el("button", { class: "btn line small", type: "button", onclick: () => editBox.replaceChildren(el("h3", {}, "Edit service"), serviceForm(c, s)) }, "Edit")],
     ], d.services, "No services recorded yet.");
 
-    const up = el("form", { novalidate: true },
+    // ----- send a document to the client: final documents, submission receipt, certificate or letter, other
+    const types = meta.docTypes || { final: "Final documents", submitted: "Submission receipt", certificate: "Certificate or letter", general: "Other document" };
+    const hints = {
+      final: "Accounts, tax return or other work for the client to check. Tick approval if they must approve before you file.",
+      submitted: "Proof of filing: HMRC or Companies House acknowledgement, submission receipt, filed copy.",
+      certificate: "Accountant's certificate, income or reference letter. A reference number (NGCA-CERT-…) is added automatically.",
+      general: "Anything else: letters from HMRC, notes, working papers.",
+    };
+    const typeSel = el("select", { name: "type" }, Object.entries(types).map(([k, v]) => el("option", { value: k }, v)));
+    const hint = el("p", { class: "muted", style: "margin:6px 0 0;font-size:.85rem" });
+    const approvalRow = el("label", { class: "row", style: "font-weight:600" }, el("input", { type: "checkbox", name: "approval", value: "1", checked: true, style: "width:auto" }), " Client must approve before we file");
+    const validRow = el("div", {}, el("label", {}, "Valid until (optional)"), el("input", { type: "date", name: "valid_until" }));
+    const syncType = () => { const t = typeSel.value; hint.textContent = hints[t]; approvalRow.classList.toggle("hide", t !== "final"); validRow.classList.toggle("hide", t !== "certificate"); };
+    typeSel.addEventListener("change", syncType);
+    const up = el("form", { novalidate: true, class: "sendbox" },
       el("div", { class: "grid2" },
+        el("div", {}, el("label", {}, "Type of document *"), typeSel),
+        el("div", {}, el("label", {}, "Title *"), el("input", { name: "title", maxlength: 120, placeholder: "e.g. Accounts year ended 31 March 2026" })),
         el("div", {}, el("label", {}, "File *"), el("input", { type: "file", name: "file", accept: ".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.docx,.doc,.csv,.txt" })),
-        el("div", {}, el("label", {}, "Title"), el("input", { name: "title", maxlength: 120, placeholder: "e.g. Accounts YE 31 Mar 2026 (signed)" })),
-        el("div", {}, el("label", {}, "Link to service"), el("select", { name: "service_id" }, el("option", { value: "" }, "None"), d.services.map(s => el("option", { value: s.id }, s.service + (s.period ? " · " + s.period : ""))))),
-        el("div", {}, el("label", { class: "row", style: "font-weight:600;margin-top:36px" }, el("input", { type: "checkbox", name: "notify", value: "1", checked: true, style: "width:auto" }), " Email the client that it is ready"))),
-      el("p", { style: "margin-top:12px" }, el("button", { class: "btn", type: "submit" }, "Upload to client")), el("div", { class: "m" }));
+        el("div", {}, el("label", {}, "Link to work"), el("select", { name: "service_id" }, el("option", { value: "" }, "None"), d.services.map(x => el("option", { value: x.id }, x.service + (x.period ? " · " + x.period : ""))))),
+        validRow),
+      hint,
+      el("label", {}, "Note to the client (optional)"), el("textarea", { name: "note", maxlength: 500, style: "min-height:60px", placeholder: "e.g. Please check the director's loan balance on page 4." }),
+      approvalRow,
+      el("label", { class: "row", style: "font-weight:600" }, el("input", { type: "checkbox", name: "notify", value: "1", checked: true, style: "width:auto" }), " Email the client"),
+      el("p", { style: "margin-top:12px" }, el("button", { class: "btn gold", type: "submit" }, "Send to client")), el("div", { class: "m" }));
+    syncType();
     up.addEventListener("submit", async ev => {
-      ev.preventDefault(); busy(up, true);
-      try { await api("/api/admin/clients/" + id + "/documents", { method: "POST", body: new FormData(up) }); openClient(id); }
+      ev.preventDefault();
+      if (up.title.value.trim().length < 3) { msg(up.querySelector(".m"), "Give the document a title."); return; }
+      if (!up.file.files[0]) { msg(up.querySelector(".m"), "Choose the file."); return; }
+      busy(up, true);
+      try { const r = await api("/api/admin/clients/" + id + "/documents", { method: "POST", body: new FormData(up) }); if (r.ref) alert("Certificate issued: " + r.ref); openClient(id, "docs"); }
       catch (e) { msg(up.querySelector(".m"), e.message); busy(up, false); }
     });
 
-    const docs = table([
-      ["Document", x => el("span", {}, el("b", {}, x.title), el("div", { class: "muted" }, x.filename + " · " + size(x.size)))],
-      ["For", x => x.category && x.category.startsWith("kyc") ? "ID check" : svcName(x.service_id)], ["From", x => x.uploaded_by === "firm" ? "NextGen" : "Client"], ["Date", x => date(x.created_at)],
-      ["", x => el("span", { class: "row" }, el("a", { class: "btn small", href: "/api/admin/documents/" + x.id + "/download" }, "Download"),
+    const docRow = x => [
+      ["Document", x => el("span", {}, el("b", {}, x.title), x.ref ? el("span", { class: "pill ref" }, x.ref) : null, el("div", { class: "muted" }, x.filename + " · " + size(x.size) + (x.valid_until ? " · valid until " + date(x.valid_until) : "")), x.note ? el("div", { class: "muted" }, "Note: " + x.note) : null)],
+      ["For", x => x.category && x.category.startsWith("kyc") ? "ID check" : svcName(x.service_id)],
+      ["Status", x => x.needs_approval ? (x.approved_at ? el("span", {}, pill("Approved"), el("div", { class: "muted" }, x.approved_name + " · " + date(x.approved_at))) : pill("Waiting for approval")) : ""],
+      ["Date", x => date(x.created_at)],
+      ["", x => el("span", { class: "row" }, el("a", { class: "btn line small", href: "/api/admin/documents/" + x.id + "/download" }, "Download"),
         el("button", { class: "btn danger small", type: "button", onclick: async () => {
           if (!confirm("Delete " + x.filename + " for good?")) return;
-          await api("/api/admin/documents/" + x.id, { method: "DELETE" }); openClient(id);
+          await api("/api/admin/documents/" + x.id, { method: "DELETE" }); openClient(id, "docs");
         } }, "Delete"))],
-    ], d.documents, "No documents yet.");
+    ];
+    const group = (label, list, empty) => el("div", { class: "docgroup" }, el("h3", {}, label, el("span", { class: "count" }, list.length)), table(docRow(), list, empty));
+    const fromFirm = t => d.documents.filter(x => x.uploaded_by === "firm" && (x.category || "general") === t);
+    const docs = el("div", {},
+      group("Final documents", fromFirm("final"), "None sent yet."),
+      group("Submission receipts", fromFirm("submitted"), "None yet."),
+      group("Certificates and letters", fromFirm("certificate"), "None issued yet."),
+      group("Other from NextGen", fromFirm("general"), "None."),
+      group("Uploaded by the client", d.documents.filter(x => x.uploaded_by !== "firm" && !(x.category || "").startsWith("kyc")), "Nothing uploaded yet."),
+      group("ID check", d.documents.filter(x => (x.category || "").startsWith("kyc")), "No ID photos (automatic check used, see Didit)."));
 
     const kycDocs = d.documents.filter(x => x.category && x.category.startsWith("kyc"));
     const onboard = el("div", { class: "card action" }, el("h2", {}, c.stage === "review" ? "Check ID and send agreement" : "Send an agreement and invoice"),
@@ -161,14 +196,36 @@
     const checklist = d.checklist.length ? el("div", {}, el("h3", { style: "margin-top:18px" }, "Document checklist"),
       d.checklist.map(it => el("div", { class: "todo" + (it.done_at ? " done" : "") }, el("b", {}, (it.done_at ? "✓ " : "○ ") + it.label), it.done_at ? el("small", { class: "muted" }, date(it.done_at)) : el("small", { class: "muted" }, "Waiting")))) : null;
 
-    $("clientView").replaceChildren(
-      el("div", { class: "card" }, el("h2", {}, c.name), el("p", { class: "muted" }, "Client since " + date(c.created_at) + " · " + (STAGE[c.stage] || c.stage)), details),
-      c.stage === "rejected" ? el("div", { class: "card" }, el("p", {}, "Rejected. " + (c.reject_reason || ""))) : onboard,
-      el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), invoices, checklist),
-      el("div", { class: "card" }, el("h2", {}, "Services"), services, editBox,
-        el("h3", { style: "margin-top:22px" }, "Add a service"), serviceForm(c, null)),
-      el("div", { class: "card" }, el("h2", {}, "Documents"), docs, el("h3", { style: "margin-top:22px" }, "Upload a document for this client"), up),
-      el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email })))));
+    const pendingApproval = d.documents.filter(x => x.needs_approval && !x.approved_at).length;
+    const unpaid = d.invoices.filter(i => i.status === "unpaid").length;
+    const head = el("div", { class: "card clienthead" },
+      el("div", { class: "row", style: "justify-content:space-between;align-items:flex-start" },
+        el("div", {}, el("h2", { style: "margin:0" }, c.name), el("p", { class: "muted", style: "margin:4px 0 0" }, [c.company, c.email, c.phone].filter(Boolean).join(" · "))),
+        el("span", { class: "pill stage-" + c.stage }, STAGE[c.stage] || c.stage)),
+      el("div", { class: "kpis" },
+        el("div", {}, el("b", {}, d.services.filter(x => !["Completed", "Submitted"].includes(x.status)).length), el("span", {}, "Open work")),
+        el("div", {}, el("b", {}, d.documents.length), el("span", {}, "Documents")),
+        el("div", {}, el("b", {}, pendingApproval), el("span", {}, "Awaiting approval")),
+        el("div", {}, el("b", {}, unpaid), el("span", {}, "Unpaid invoices")),
+        el("div", {}, el("b", {}, d.orders.length), el("span", {}, "Orders"))),
+      el("p", { class: "muted", style: "margin:10px 0 0;font-size:.82rem" }, "Client since " + date(c.created_at)));
+    const panes = {
+      overview: [c.stage === "rejected" ? el("div", { class: "card" }, el("p", {}, "Rejected. " + (c.reject_reason || ""))) : (c.stage === "active" && !d.quote ? null : onboard),
+        el("div", { class: "card" }, el("h2", {}, "Work and status"), services, editBox), checklist ? el("div", { class: "card" }, checklist) : null].filter(Boolean),
+      work: [el("div", { class: "card" }, el("h2", {}, "Work and status"), el("p", { class: "muted" }, "Under review → In progress → Completed. The client sees this in their portal."), services, editBox, el("h3", { style: "margin-top:22px" }, "Add work"), serviceForm(c, null))],
+      docs: [el("div", { class: "card" }, el("h2", {}, "Send a document to the client"), up), el("div", { class: "card" }, el("h2", {}, "All documents"), docs)],
+      billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), invoices), c.stage === "active" ? onboard : null].filter(Boolean),
+      orders: [el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email }))))],
+      details: [el("div", { class: "card" }, el("h2", {}, "Client details"), details)],
+    };
+    const labels = { overview: "Overview", work: "Work", docs: "Documents" + (pendingApproval ? " (" + pendingApproval + ")" : ""), billing: "Billing" + (unpaid ? " (" + unpaid + ")" : ""), orders: "Orders", details: "Details" };
+    const body = el("div");
+    const tabsEl = el("div", { class: "tabs subtabs", role: "tablist" });
+    const showPane = k => { window.__clientPane = k; [...tabsEl.children].forEach(b => b.setAttribute("aria-selected", b.dataset.k === k)); body.replaceChildren(...panes[k]); };
+    Object.keys(panes).forEach(k => tabsEl.append(el("button", { role: "tab", type: "button", "data-k": k, onclick: () => showPane(k) }, labels[k])));
+    $("clientView").replaceChildren(head, tabsEl, body);
+    showPane(pane && panes[pane] ? pane : (c.stage === "kyc" || c.stage === "review" ? "overview" : window.__clientPane && window.__clientPane !== "overview" && currentPaneClient === id ? window.__clientPane : "overview"));
+    currentPaneClient = id;
   }
 
   function approveForm(c, q) {

@@ -77,7 +77,7 @@ export async function onRequest({ request, env, params }) {
         env.DB.prepare("INSERT INTO otps (email, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?)").bind(key, await hmac(env, `r:${email}:${code}`), now + OTP_TTL_MS, now),
       ]);
       await sendEmail(env, email, `Reset your NextGen portal login: ${code}`,
-        `Dear ${c.name},\n\nSomeone asked to reset the login for your NextGen client portal. Your reset code is:\n\n${code}\n\nIt expires in 10 minutes. After entering it you will choose a new password and link your authenticator app again.\n\nIf you did not ask for this, ignore this email and your login stays as it is. If it keeps happening, please tell us.\n\nNextGen Chartered Accountant`);
+        `Dear ${c.name},\n\nSomeone asked to reset the login for your NextGen client portal. Your reset code is:\n\n${code}\n\nIt expires in 10 minutes. After entering it you will choose a new password and link your authenticator app again.\n\nIf you did not ask for this, ignore this email and your login stays as it is. If it keeps happening, please tell us.\n\nNextGen Chartered Accountant`, { noCc: true });
       await audit(env, request, email, "reset_code_sent");
       return json(generic);
     }

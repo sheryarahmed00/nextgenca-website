@@ -100,3 +100,18 @@ body.locked{overflow:hidden}
 .paytile .paylogos+span{flex:1}
 .otherlist{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:4px}.otherlist li{font-size:.88rem;color:var(--ok)}
 .submitbox{margin-top:16px;padding-top:16px;border-top:1px solid #e3e8f0}
+
+/* admin: client page */
+.clienthead{border-top:3px solid var(--gold)}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:16px}
+.kpis div{background:#f6f8fb;border-radius:6px;padding:10px 12px;display:grid}
+.kpis b{font:700 1.35rem var(--display,inherit);color:var(--navy)}.kpis span{font-size:.78rem;color:var(--muted)}
+.subtabs{margin-top:-4px}
+.docgroup{margin-top:18px}.docgroup:first-child{margin-top:0}
+.docgroup h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:1rem}
+.docgroup .count{background:#eef1f6;color:var(--navy);border-radius:10px;padding:1px 8px;font:700 .75rem var(--body)}
+.sendbox{background:#fbfaf6;border:1px solid #eee5cf;border-radius:6px;padding:16px}
+.pill.ref{background:#f6f0e1;color:#7a5a17;margin-left:8px}
+.pill.Approved{background:#e8f5ee;color:var(--ok)}.pill.Waiting-for-approval{background:#fff4e0;color:var(--warn)}
+.pill.stage-active{background:#e8f5ee;color:var(--ok)}.pill.stage-review{background:#fff4e0;color:var(--warn)}.pill.stage-kyc{background:#eef3fb;color:var(--navy)}.pill.stage-rejected{background:#fdecea;color:var(--err)}
+@media (max-width:860px){.kpis{grid-template-columns:repeat(3,1fr)}}

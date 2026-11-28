@@ -4,7 +4,7 @@ import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, clientIp, isAdminEmail, rateLimit, audit,
   randomCode, hmac, safeEqual, createSession, getSession, destroySession, sessionCookie, sendEmail,
   checkUpload, sniffOk, downloadResponse, nowIso, getSettings, storeUpload, gbp,
-  SERVICES, OTP_TTL_MS, OTP_MAX_ATTEMPTS, SESSION_MAX_MS, files,
+  SERVICES, OTP_TTL_MS, OTP_MAX_ATTEMPTS, SESSION_MAX_MS, files, ensureDocExtras,
 } from "../../_shared/portal.js";
 import { stripePost, stripePing } from "../../_shared/stripe.js";
 import { diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
@@ -55,6 +55,8 @@ export async function onRequest(context) {
     if (route === "orders" && m === "POST") return await placeOrder(env, request, s);
     if (route === "upload" && m === "POST") return await upload(env, request, s);
     if (route === "documents/submit" && m === "POST") return await submitDocuments(env, request, s);
+    const ap = route.match(/^documents\/(\d+)\/approve$/);
+    if (ap && m === "POST") return await approveDocument(env, request, s, Number(ap[1]));
     const dl = route.match(/^documents\/(\d+)\/download$/);
     if (dl && m === "GET") return await download(env, request, s, Number(dl[1]));
     return bad("Not found.", 404);
@@ -104,7 +106,7 @@ async function loginRequest(env, request, knownEmail) {
       .bind(email, await hmac(env, `o:${email}:${code}`), now + OTP_TTL_MS, now),
   ]);
   await sendEmail(env, email, `Your NextGen login code: ${code}`,
-    `Your NextGen Chartered Accountant client portal login code is:\n\n${code}\n\nIt expires in 10 minutes and works once.\n\nIf you did not ask for this code, you can ignore this email. Nobody can log in without it.\n\nNextGen Chartered Accountant\nhttps://nextgenca.co.uk`);
+    `Your NextGen Chartered Accountant client portal login code is:\n\n${code}\n\nIt expires in 10 minutes and works once.\n\nIf you did not ask for this code, you can ignore this email. Nobody can log in without it.\n\nNextGen Chartered Accountant\nhttps://nextgenca.co.uk`, { noCc: true });
   await audit(env, request, email, "login_code_sent");
   return json(GENERIC_SENT);
 }
@@ -142,10 +144,11 @@ async function loginVerify(env, request) {
 
 async function dashboard(env, s) {
   const id = s.client_id;
+  await ensureDocExtras(env);
   const [client, services, documents, orders, engagements, invoices, checklist] = await env.DB.batch([
     env.DB.prepare("SELECT name, company, email, phone, stage, wanted_service, reject_reason FROM clients WHERE id = ?").bind(id),
     env.DB.prepare("SELECT id, service, period, notes, status, start_date, completed_date, fee, updated_at FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),
-    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
+    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at, ref, needs_approval, approved_at, approved_name, valid_until, note FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, service, details, status, firm_note, created_at, updated_at FROM orders WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, service, period, fee_pence, letter_text, status, signed_name, signed_at, created_at FROM engagements WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, number, engagement_id, description, amount_pence, status, client_says_paid_at, paid_at, created_at FROM invoices WHERE client_id = ? ORDER BY id DESC").bind(id),
@@ -284,6 +287,22 @@ async function submitDocuments(env, request, s) {
   if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Documents submitted: ${c.name}`,
     `${c.name} <${c.email}> has submitted ${docs.n} document(s) for ${service}${period ? " (" + period + ")" : ""}.${missing.results.length ? "\n\nStill missing from the checklist: " + missing.results.map(x => x.label).join(", ") : "\n\nEverything on the checklist was uploaded."}\n\nThe work now shows to the client as "Under review". Update the status as you go: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
   await sendEmail(env, c.email, "We have your documents", `Dear ${c.name},\n\nThank you, we have received your documents for ${service}. We are now reviewing them and will keep the status updated in your portal (Under review, In progress, Completed).\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
+  return json({ ok: true });
+}
+
+// Client approves final documents (e.g. accounts or a tax return) before NextGen files them.
+async function approveDocument(env, request, s, id) {
+  await ensureDocExtras(env);
+  const d = await env.DB.prepare("SELECT * FROM documents WHERE id = ? AND client_id = ?").bind(id, s.client_id).first();
+  if (!d || !d.needs_approval) return bad("Document not found.", 404);
+  if (d.approved_at) return bad("You have already approved this document.");
+  const b = await body(request);
+  const name = cleanText(b.name, 120);
+  if (name.length < 3) return bad("Type your full name to approve.");
+  if (!b.agree) return bad("Please tick to confirm you have checked it.");
+  await env.DB.prepare("UPDATE documents SET approved_at = ?, approved_name = ? WHERE id = ?").bind(nowIso(), name, id).run();
+  await audit(env, request, s.email, "document_approved", `#${id} ${d.title} by "${name}" ${clientIp(request)}`);
+  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Approved by client: ${d.title}`, `${s.email} approved "${d.title}" as "${name}". You can now file it.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
   return json({ ok: true });
 }
 

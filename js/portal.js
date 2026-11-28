@@ -341,6 +341,24 @@
       el("div", { class: "submitbox" }, el("p", { class: "muted", style: "margin:0 0 8px" }, missing ? missing + " of " + items.length + " items still to upload. When you are done, press submit and we will start reviewing." : "All items uploaded. Press submit and we will start reviewing."), sBtn, sBox));
   }
 
+  function approveCard(d) {
+    const box = el("div", { role: "status" });
+    const f = el("form", { novalidate: true },
+      el("label", { for: "ap" + d.id }, "Type your full name to approve"),
+      el("input", { id: "ap" + d.id, name: "name", autocomplete: "name" }),
+      el("label", { class: "check" }, el("input", { type: "checkbox", name: "agree", value: "1" }), " I have checked this document and it is correct to the best of my knowledge"),
+      el("p", { style: "margin-top:12px" }, el("button", { class: "btn gold wide", type: "submit" }, "Approve")), box);
+    f.addEventListener("submit", async ev => {
+      ev.preventDefault(); const fd = new FormData(f); busy(f, true);
+      try { await api("/api/portal/documents/" + d.id + "/approve", { method: "POST", body: { name: fd.get("name"), agree: fd.get("agree") === "1" } }); await loadDash(); }
+      catch (err) { msg(box, err.message); busy(f, false); }
+    });
+    return el("div", { class: "card action" }, el("h2", {}, "Please check and approve"),
+      el("p", {}, el("b", {}, d.title)), d.note ? el("p", { class: "muted" }, "Note from NextGen: " + d.note) : null,
+      el("p", {}, el("a", { class: "btn line", href: "/api/portal/documents/" + d.id + "/download" }, "Download and read")),
+      el("p", { class: "muted", style: "font-size:.85rem" }, "We will not file anything until you approve it. If something looks wrong, do not approve: reply to our email or call us."), f);
+  }
+
   let data = null;
   async function loadDash() {
     try { data = await api("/api/portal/dashboard"); }
@@ -382,6 +400,7 @@
     const cards = [];
     if (openEng) cards.push(agreementCard(openEng, unpaid.find(i => i.engagement_id === openEng.id)));
     signedUnpaid.forEach(i => cards.push(payCard(i, data.bank || {})));
+    data.documents.filter(d => d.needs_approval && !d.approved_at).forEach(d => cards.push(approveCard(d)));
     if (c.stage === "active" && !openEng && !signedUnpaid.length && !submitted) cards.push(checklistCard(data.checklist));
     if (submitted && new URLSearchParams(location.search).get("submitted") === null && window.__justSubmitted) cards.push(el("div", { class: "card action" }, el("h2", {}, "Thank you, we have your documents"), el("p", { class: "muted" }, "Your work is now under review. Follow the status below.")));
     // Back from Stripe: wait for the confirmation to arrive (webhook) and refresh
@@ -414,13 +433,18 @@
       ["Fee", s => s.fee || ""],
     ], data.services, "Nothing here yet. Once you submit your documents, your work will show here with its status."));
 
-    $("docsBox").replaceChildren(table([
-      ["Document", d => el("span", {}, el("b", {}, d.title), el("div", { class: "muted" }, d.filename + " · " + size(d.size)))],
+    const dcols = [
+      ["Document", d => el("span", {}, el("b", {}, d.title.replace(/^Other: /, "")), d.ref ? el("span", { class: "pill ref" }, d.ref) : null, el("div", { class: "muted" }, d.filename + " · " + size(d.size) + (d.valid_until ? " · valid until " + date(d.valid_until) : "")))],
       ["For", d => svcName(d.service_id)],
-      ["From", d => d.uploaded_by === "firm" ? "NextGen" : "You"],
+      ["Status", d => d.needs_approval ? (d.approved_at ? pill("Approved") : pill("Waiting for approval")) : ""],
       ["Date", d => date(d.created_at)],
       ["", d => el("a", { class: "btn small", href: "/api/portal/documents/" + d.id + "/download" }, "Download")],
-    ], data.documents, "No documents yet."));
+    ];
+    const firm = t => data.documents.filter(d => d.uploaded_by === "firm" && (d.category || "general") === t);
+    const grp = (label, list) => list.length ? el("div", { class: "docgroup" }, el("h3", {}, label, el("span", { class: "count" }, list.length)), table(dcols, list, "")) : null;
+    const groups = [grp("Final documents", firm("final")), grp("Filed: submission receipts", firm("submitted")), grp("Certificates and letters", firm("certificate")),
+      grp("Other from NextGen", firm("general")), grp("Sent by you", data.documents.filter(d => d.uploaded_by !== "firm" && d.category !== "payment_proof")), grp("Payment proofs", data.documents.filter(d => d.category === "payment_proof"))].filter(Boolean);
+    $("docsBox").replaceChildren(...(groups.length ? groups : [el("p", { class: "muted" }, "No documents yet.")]));
 
     const agreements = data.engagements.filter(e => e.status === "signed");
     $("ordersBox").replaceChildren(

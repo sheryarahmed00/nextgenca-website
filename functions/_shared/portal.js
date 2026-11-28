@@ -240,13 +240,18 @@ export async function destroySession(env, request) {
 }
 
 // ---------- email ----------
-export async function sendEmail(env, to, subject, text) {
-  if (env.DEV_MODE === "1") { console.log(`[DEV EMAIL] to=${to} subject=${subject}\n${text}`); return true; }
+// Client emails are copied to NOTIFY_EMAIL (Sheryar) so staff see what clients receive.
+// Emails that carry a login or reset code are never copied (opts.noCc), so nobody else can use the code.
+export async function sendEmail(env, to, subject, text, opts = {}) {
+  const staff = String(env.NOTIFY_EMAIL || "").trim().toLowerCase();
+  const toStaff = isAdminEmail(env, String(to).toLowerCase()) || String(to).toLowerCase() === staff;
+  const cc = !opts.noCc && staff && !toStaff ? [staff] : undefined;
+  if (env.DEV_MODE === "1") { console.log(`[DEV EMAIL] to=${to}${cc ? " cc=" + cc.join(",") : ""} subject=${subject}\n${text}`); return true; }
   if (!env.RESEND_API_KEY) throw new Error("RESEND_API_KEY missing");
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: env.MAIL_FROM || "NextGen Client Portal <portal@nextgenca.co.uk>", to: [to], subject, text }),
+    body: JSON.stringify({ from: env.MAIL_FROM || "NextGen Client Portal <portal@nextgenca.co.uk>", to: [to], cc, subject, text }),
   });
   if (!r.ok) console.log("email failed", r.status, await r.text());
   return r.ok;
@@ -347,4 +352,17 @@ export async function storeUpload(env, request, { clientId, file, chk, title, ca
   const r = await env.DB.prepare("INSERT INTO documents (client_id, service_id, title, category, filename, r2_key, size, content_type, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(clientId, serviceId || null, title, category || "general", chk.name, key, file.size, chk.type, by, nowIso()).run();
   return r.meta.last_row_id;
+}
+
+// Documents NextGen sends to a client. 'final' can ask the client to approve; 'certificate' gets a reference number.
+export const FIRM_DOC_TYPES = { final: "Final documents", submitted: "Submission receipt", certificate: "Certificate or letter", general: "Other document" };
+export async function ensureDocExtras(env) {
+  for (const col of ["ref TEXT", "needs_approval INTEGER NOT NULL DEFAULT 0", "approved_at TEXT", "approved_name TEXT", "valid_until TEXT", "note TEXT"]) {
+    try { await env.DB.prepare("ALTER TABLE documents ADD COLUMN " + col).run(); } catch (e) { /* already there */ }
+  }
+}
+export async function nextCertRef(env) {
+  const year = new Date().getUTCFullYear();
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM documents WHERE ref LIKE ?").bind(`NGCA-CERT-${year}-%`).first();
+  return `NGCA-CERT-${year}-${String((r.n || 0) + 1).padStart(4, "0")}`;
 }

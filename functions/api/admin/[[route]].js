@@ -3,7 +3,7 @@ import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, cleanDate, getSession, audit,
   checkUpload, sniffOk, downloadResponse, nowIso, sendEmail, storeUpload,
   getSettings, renderLetter, sha256, nextInvoiceNumber, parsePence, gbp,
-  SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, DEFAULT_LETTER, files, randomToken, hmac,
+  SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, DEFAULT_LETTER, files, randomToken, hmac, FIRM_DOC_TYPES, ensureDocExtras, nextCertRef,
 } from "../../_shared/portal.js";
 import { activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
@@ -20,7 +20,7 @@ export async function onRequest(context) {
     const m = request.method;
     let x;
 
-    if (route === "meta" && m === "GET") return json({ services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, email: s.email });
+    if (route === "meta" && m === "GET") return json({ services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, email: s.email });
     if (route === "signups" && m === "GET") {
       const r = await env.DB.prepare(`SELECT c.*, (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid') AS unpaid,
         (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL) AS says_paid,
@@ -107,10 +107,11 @@ async function createClient(env, request, s) {
 }
 
 async function getClient(env, id) {
+  await ensureDocExtras(env);
   const [c, sv, d, o, en, inv, cl] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(id),
     env.DB.prepare("SELECT * FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),
-    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
+    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at, ref, needs_approval, approved_at, approved_name, valid_until, note FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT * FROM orders WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT * FROM engagements WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT * FROM invoices WHERE client_id = ? ORDER BY id DESC").bind(id),
@@ -186,6 +187,7 @@ async function deleteService(env, request, s, id) {
 
 async function uploadDoc(env, request, s, clientId) {
   files(env);
+  await ensureDocExtras(env);
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(clientId).first();
   if (!c) return bad("Client not found.", 404);
   const form = await request.formData();
@@ -193,20 +195,31 @@ async function uploadDoc(env, request, s, clientId) {
   const chk = checkUpload(file);
   if (chk.error) return bad(chk.error);
   if (!(await sniffOk(file, chk.ext))) return bad("This file does not look like a real " + chk.ext.toUpperCase() + " file.");
-  const title = cleanText(form.get("title"), 120) || chk.name;
+  const type = FIRM_DOC_TYPES[form.get("type")] ? form.get("type") : "general";
+  const title = cleanText(form.get("title"), 120);
+  if (title.length < 3) return bad("Give the document a title, e.g. 'Accounts year ended 31 March 2026'.");
   let serviceId = Number(form.get("service_id")) || null;
   if (serviceId) {
     const own = await env.DB.prepare("SELECT id FROM services WHERE id = ? AND client_id = ?").bind(serviceId, clientId).first();
     if (!own) serviceId = null;
   }
-  const docId = await storeUpload(env, request, { clientId, file, chk, title, serviceId, by: "firm" });
-  const r = { meta: { last_row_id: docId } };
-  await audit(env, request, s.email, "firm_upload", `#${docId} client#${clientId} ${chk.name}`);
+  const needsApproval = type === "final" && form.get("approval") === "1" ? 1 : 0;
+  const validUntil = type === "certificate" ? (cleanDate(form.get("valid_until")) || null) : null;
+  const note = cleanText(form.get("note"), 500) || null;
+  const ref = type === "certificate" ? await nextCertRef(env) : null;
+  const docId = await storeUpload(env, request, { clientId, file, chk, title, category: type, serviceId, by: "firm" });
+  await env.DB.prepare("UPDATE documents SET ref = ?, needs_approval = ?, valid_until = ?, note = ? WHERE id = ?").bind(ref, needsApproval, validUntil, note, docId).run();
+  await audit(env, request, s.email, type === "certificate" ? "certificate_issued" : "firm_upload", `#${docId} client#${clientId} ${FIRM_DOC_TYPES[type]}: ${title}${ref ? " " + ref : ""}${needsApproval ? " (approval asked)" : ""}`);
   if (form.get("notify") === "1" && c.active) {
-    await sendEmail(env, c.email, "A new document is ready in your NextGen portal",
-      `Dear ${c.name},\n\nA new document "${title}" has been added to your NextGen client portal.\n\nLog in to download it: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nFor your security we never attach your documents to emails.\n\nKind regards,\nNextGen Chartered Accountant`);
+    const site = env.SITE_URL || "https://nextgenca.co.uk";
+    const subject = needsApproval ? `Please review and approve: ${title}` : type === "certificate" ? `Your certificate is ready (${ref})` : type === "submitted" ? `Filed: ${title}` : `A new document is ready: ${title}`;
+    const lead = needsApproval ? `We have prepared "${title}". Please log in, check it carefully and press Approve. We will not file anything until you approve it.`
+      : type === "certificate" ? `Your certificate "${title}" has been issued (reference ${ref}). You can download it from your portal.`
+      : type === "submitted" ? `We have filed "${title}". The submission receipt is in your portal for your records.`
+      : `A new document "${title}" has been added to your portal.`;
+    await sendEmail(env, c.email, subject, `Dear ${c.name},\n\n${lead}${note ? "\n\nNote from us: " + note : ""}\n\n${site}/portal\n\nFor your security we never attach your documents to emails.\n\nKind regards,\nNextGen Chartered Accountant`);
   }
-  return json({ ok: true, id: r.meta.last_row_id });
+  return json({ ok: true, id: docId, ref });
 }
 
 async function deleteDoc(env, request, s, id) {

@@ -23,9 +23,17 @@ export async function onRequest(context) {
     if (route === "meta" && m === "GET") return json({ services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, email: s.email });
     if (route === "signups" && m === "GET") {
       const r = await env.DB.prepare(`SELECT c.*, (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid') AS unpaid,
-        (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL) AS says_paid
+        (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL) AS says_paid,
+        (SELECT s.service FROM services s WHERE s.client_id = c.id AND s.status = 'Under review' ORDER BY s.id DESC LIMIT 1) AS review_service,
+        (SELECT s.updated_at FROM services s WHERE s.client_id = c.id AND s.status = 'Under review' ORDER BY s.id DESC LIMIT 1) AS review_since,
+        (SELECT COUNT(*) FROM documents d WHERE d.client_id = c.id AND d.uploaded_by = 'client' AND d.category NOT LIKE 'kyc%' AND d.category != 'payment_proof') AS docs,
+        (SELECT COUNT(*) FROM checklist k WHERE k.client_id = c.id AND k.done_at IS NULL) AS missing,
+        (SELECT COUNT(*) FROM orders o WHERE o.client_id = c.id AND o.status = 'New') AS new_orders,
+        (SELECT i.number FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid' AND i.paid_at > datetime('now','-7 days') ORDER BY i.paid_at DESC LIMIT 1) AS paid_recent
         FROM clients c WHERE c.stage IN ('kyc','review') OR EXISTS (SELECT 1 FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid')
-        ORDER BY c.id DESC LIMIT 200`).all();
+          OR EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status = 'Under review')
+          OR EXISTS (SELECT 1 FROM orders o WHERE o.client_id = c.id AND o.status = 'New')
+        ORDER BY COALESCE((SELECT MAX(s.updated_at) FROM services s WHERE s.client_id = c.id AND s.status = 'Under review'), c.created_at) DESC LIMIT 200`).all();
       return json({ items: r.results });
     }
     if (route === "quotes" && m === "GET") return await listQuotes(env, request);

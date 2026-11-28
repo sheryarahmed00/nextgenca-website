@@ -203,13 +203,23 @@
   }
   async function loadSignups() {
     const r = await api("/api/admin/signups");
-    const n = r.items.filter(c => c.stage === "review" || c.says_paid).length;
+    const step = c => {
+      if (c.stage === "review") return el("b", {}, "ID done: check and set fee");
+      if (c.stage === "kyc") return "Waiting for client ID";
+      if (c.says_paid) return el("b", {}, "Client says paid, check bank");
+      if (c.review_service) return el("span", {}, el("b", {}, "Documents submitted: start work"),
+        el("div", { class: "muted" }, c.review_service + " · " + c.docs + " document(s)" + (c.missing ? " · " + c.missing + " checklist item(s) missing" : " · checklist complete") + (c.paid_recent ? " · paid " + c.paid_recent : "")));
+      if (c.new_orders) return el("b", {}, "New order: reply with fee");
+      return "Waiting for signature / payment";
+    };
+    const urgent = c => c.stage === "review" || c.says_paid || c.review_service || c.new_orders;
+    const n = r.items.filter(urgent).length;
     $("todoCount").textContent = n ? "(" + n + ")" : "";
     $("signupsBox").replaceChildren(table([
       ["Client", c => el("span", {}, el("b", {}, c.name), el("div", { class: "muted" }, c.email + (c.phone ? " · " + c.phone : "")))],
-      ["Wants", c => c.wanted_service || ""],
-      ["Next step", c => c.stage === "review" ? el("b", {}, "ID done: check and set fee") : c.stage === "kyc" ? "Waiting for client ID" : c.says_paid ? el("b", {}, "Client says paid, check bank") : "Waiting for signature / payment"],
-      ["Since", c => date(c.created_at)],
+      ["Wants", c => c.review_service || c.wanted_service || ""],
+      ["Next step", step],
+      ["Since", c => date(c.review_since || c.created_at)],
       ["", c => el("button", { class: "btn small", type: "button", onclick: () => { document.querySelector('[data-tab="tClients"]').click(); openClient(c.id); } }, "Open")],
     ], r.items, "Nothing to do."));
   }

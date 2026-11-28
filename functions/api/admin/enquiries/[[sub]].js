@@ -2,7 +2,7 @@
 //   GET  /api/admin/enquiries?q=&status=     list
 //   PUT  /api/admin/enquiries/:id            { status, notes }
 import { json, bad, ensureSchema, sameOrigin, getSession, audit, nowIso } from "../../../_shared/portal.js";
-import { ensureEnquirySchema, enqText, ENQ_STATUSES, linkPortalToEnquiries } from "../../../_shared/enquiries.js";
+import { ensureEnquirySchema, enqText, enqBody, enqDate, ENQ_STATUSES, MAILBOXES, linkPortalToEnquiries } from "../../../_shared/enquiries.js";
 
 export async function onRequest({ request, env, params }) {
   try {
@@ -34,8 +34,57 @@ export async function onRequest({ request, env, params }) {
     if (sub.length === 2 && /^\d+$/.test(sub[0]) && sub[1] === "messages" && m === "GET") {
       const e = await env.DB.prepare("SELECT email FROM enquiries WHERE id = ?").bind(Number(sub[0])).first();
       if (!e) return bad("Not found.", 404);
-      const r = await env.DB.prepare("SELECT msg_id, mailbox, at, side, sender, subject, body FROM enquiry_messages WHERE email = ? ORDER BY at ASC LIMIT 200").bind(e.email).all();
-      return json({ items: r.results });
+      const r = await env.DB.prepare("SELECT msg_id, mailbox, at, side, sender, subject, body FROM enquiry_messages WHERE email = ? ORDER BY at ASC LIMIT 600").bind(e.email).all();
+      // replies written here that are not in Gmail yet (queued, being sent, or failed)
+      const o = await env.DB.prepare("SELECT id, mailbox, body, created_by, created_at, status, error FROM enquiry_outbox WHERE email = ? AND (status != 'sent' OR sent_at > ?) ORDER BY id").bind(e.email, new Date(Date.now() - 10 * 60000).toISOString()).all();
+      return json({ items: r.results, outbox: o.results, me: s.email });
+    }
+
+    // write a reply here; the Gmail program of the chosen mailbox sends it within about a minute, in the same email thread
+    if (sub.length === 2 && /^\d+$/.test(sub[0]) && sub[1] === "reply" && m === "POST") {
+      let b = {}; try { b = await request.json(); } catch {}
+      const e = await env.DB.prepare("SELECT * FROM enquiries WHERE id = ?").bind(Number(sub[0])).first();
+      if (!e) return bad("Not found.", 404);
+      const mailbox = MAILBOXES[b.mailbox] ? b.mailbox : null;
+      if (!mailbox) return bad("Choose who the reply is from.");
+      const text = enqBody(b.body, 20000);
+      if (!text || text.length < 2) return bad("Write your reply first.");
+      const dup = await env.DB.prepare("SELECT id FROM enquiry_outbox WHERE email = ? AND body = ? AND created_at > ?").bind(e.email, text, new Date(Date.now() - 120000).toISOString()).first();
+      if (dup) return bad("This reply was already sent a moment ago.");
+      // reply to the client's latest email in that mailbox, so it lands in the same thread
+      const last = await env.DB.prepare("SELECT msg_id, subject FROM enquiry_messages WHERE email = ? AND mailbox = ? AND side = 'Client' ORDER BY at DESC LIMIT 1").bind(e.email, mailbox).first();
+      const any = last || await env.DB.prepare("SELECT msg_id, subject FROM enquiry_messages WHERE email = ? AND mailbox = ? ORDER BY at DESC LIMIT 1").bind(e.email, mailbox).first();
+      const subject = (any && any.subject) || ("Your enquiry" + (e.service ? ": " + e.service : "") + " - NextGen Chartered Accountant");
+      await env.DB.prepare("INSERT INTO enquiry_outbox (email, mailbox, reply_to, subject, body, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(e.email, mailbox, last ? last.msg_id : null, subject, text, s.email, nowIso()).run();
+      await audit(env, request, s.email, "enquiry_reply_queued", `${e.email} from ${mailbox} (${text.length} chars)`);
+      return json({ ok: true });
+    }
+
+    // paste or upload a WhatsApp "Export chat" text file: the messages are stored with this client (again later = only new ones added)
+    if (sub.length === 2 && /^\d+$/.test(sub[0]) && sub[1] === "whatsapp" && m === "POST") {
+      let b = {}; try { b = await request.json(); } catch {}
+      const e = await env.DB.prepare("SELECT * FROM enquiries WHERE id = ?").bind(Number(sub[0])).first();
+      if (!e) return bad("Not found.", 404);
+      const raw = String(b.text || "");
+      if (raw.length < 10) return bad("The file is empty.");
+      if (raw.length > 3000000) return bad("The chat is too large. Export without media, or a shorter chat.");
+      const msgs = parseWhatsApp(raw);
+      if (!msgs.length) return bad("No WhatsApp messages were found in this file. Use WhatsApp > chat > Export chat > Without media.");
+      const now = nowIso(); let added = 0;
+      const keep = msgs.slice(-3000);
+      for (let i = 0; i < keep.length; i += 60) {
+        const stmts = [];
+        for (const x of keep.slice(i, i + 60)) {
+          const id = "wa" + (await sha(e.email + "|" + x.at + "|" + x.sender + "|" + x.body)).slice(0, 30);
+          stmts.push(env.DB.prepare("INSERT OR IGNORE INTO enquiry_messages (msg_id, email, mailbox, at, side, sender, subject, body, synced_at) VALUES (?, ?, 'WhatsApp', ?, ?, ?, NULL, ?, ?)")
+            .bind(id, e.email, x.at, x.us ? "NextGen" : "Client", enqText(x.sender, 120), enqBody(x.body, 8000) || "", now));
+        }
+        const res = await env.DB.batch(stmts);
+        added += res.reduce((n, r) => n + (r.meta.changes || 0), 0);
+      }
+      await audit(env, request, s.email, "whatsapp_imported", `${e.email}: ${added} new of ${keep.length}`);
+      return json({ ok: true, added, total: keep.length });
     }
 
     if (sub.length === 1 && /^\d+$/.test(sub[0]) && m === "PUT") {
@@ -56,4 +105,30 @@ export async function onRequest({ request, env, params }) {
   } catch (e) {
     return bad("Server error.", 500);
   }
+}
+
+async function sha(t) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// WhatsApp "Export chat" text. iPhone: "[28/11/2026, 18:21:05] Name: text"   Android: "28/11/2026, 18:21 - Name: text"
+// Lines without a date belong to the message above. Dates are day/month/year (UK phones).
+export function parseWhatsApp(raw) {
+  const out = []; let cur = null;
+  const head = /^\u200e?\[?(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*([AaPp])?\.?[Mm]?\.?\]?\s*(?:-\s*)?([^:]{1,80}?):\s?(.*)$/;
+  for (const line of raw.replace(/\r/g, "").split("\n")) {
+    const m = line.match(head);
+    if (m) {
+      let [, d, mo, y, h, mi, sec, ap, sender, text] = m;
+      y = Number(y) < 100 ? 2000 + Number(y) : Number(y); h = Number(h);
+      if (ap) { const pm = ap.toLowerCase() === "p"; if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; }
+      const at = new Date(Date.UTC(y, Number(mo) - 1, Number(d), h, Number(mi), Number(sec || 0)));
+      if (isNaN(at)) { if (cur) cur.body += "\n" + line; continue; }
+      sender = sender.replace(/[\u200e\u202a-\u202c~]/g, "").trim();
+      cur = { at: at.toISOString(), sender, body: text.replace(/\u200e/g, ""), us: /nextgen|sheryar|fiza/i.test(sender) };
+      out.push(cur);
+    } else if (cur && line.trim()) cur.body += "\n" + line;
+  }
+  return out.filter(x => x.body && !/^(Messages and calls are end-to-end encrypted|<Media omitted>$)/i.test(x.body.trim()));
 }

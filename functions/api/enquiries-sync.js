@@ -40,6 +40,25 @@ export async function onRequestPost({ request, env }) {
     }
     const box = MAILBOXES[mailbox];
     if (!box) return bad("Unknown mailbox.");
+
+    // replies written in the portal: report the ones just sent, then hand over the ones waiting for this mailbox
+    if (Array.isArray(b.sent)) {
+      for (const x of b.sent.slice(0, 20)) {
+        const id = Number(x && x.id); if (!id) continue;
+        await env.DB.prepare("UPDATE enquiry_outbox SET status = ?, sent_at = ?, error = ? WHERE id = ? AND mailbox = ? AND status = 'sending'")
+          .bind(x.ok ? "sent" : "failed", nowIso(), x.ok ? null : enqText(x.error, 300), id, mailbox).run();
+      }
+    }
+    let outbox;
+    if (b.want_outbox) {
+      const q = await env.DB.prepare("SELECT id, email, reply_to, subject, body FROM enquiry_outbox WHERE mailbox = ? AND status = 'queued' ORDER BY id LIMIT 5").bind(mailbox).all();
+      outbox = [];
+      for (const o of q.results) {
+        // claim it first: a reply is handed out once only, so it can never be sent twice
+        const r = await env.DB.prepare("UPDATE enquiry_outbox SET status = 'sending' WHERE id = ? AND status = 'queued'").bind(o.id).run();
+        if (r.meta.changes) outbox.push(o);
+      }
+    }
     b.mailbox = mailbox;
     const rows = Array.isArray(b.rows) ? b.rows.slice(0, 500) : [];
 
@@ -99,7 +118,7 @@ export async function onRequestPost({ request, env }) {
       for (let j = 0; j < msgStmts.length; j += 80) await env.DB.batch(msgStmts.slice(j, j + 80));
     }
     await maybeRunReminders(env, request);
-    return json({ ok: true, saved });
+    return json({ ok: true, saved, outbox });
   } catch (e) {
     console.log("enquiries-sync error", e && e.message);
     return bad("Server error.", 500);

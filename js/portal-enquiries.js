@@ -166,29 +166,69 @@
           el("div", { class: "enq-subj" }, "Enquiry form" + (e.service ? ": " + e.service : "")),
           e.phone ? el("div", { class: "enq-meta" }, "Phone: " + e.phone) : "",
           el("div", { class: "enq-text" }, e.query || "(no message written)")) : null;
-        if (!r.items.length) {
-          mailPane.replaceChildren(...[formBubble, el("p", { class: "muted" }, formBubble ? "No reply emails yet. They appear here about a minute after they are sent or received." : "No emails saved yet. They appear after the next update (about a minute).")].filter(Boolean));
-          return;
-        }
         let lastSubject = "";
+        const bubbles = r.items.map((x, i) => {
+          const num = i + 1 + (formBubble ? 1 : 0);
+          const us = x.side !== "Client";
+          const wa = x.mailbox === "WhatsApp";
+          const showSubject = !wa && x.subject && x.subject.replace(/^(re|fwd?):\s*/i, "") !== lastSubject.replace(/^(re|fwd?):\s*/i, "");
+          if (!wa) lastSubject = x.subject || lastSubject;
+          return el("div", { class: "enq-bubble " + (us ? "us" : "client") + (wa ? " wa" : "") },
+            el("div", { class: "enq-meta" }, el("span", { class: "enq-num" }, String(num)),
+              el("b", {}, wa ? (x.sender || (us ? "NextGen" : "Client")) : us ? (x.mailbox === "Fiza" ? "Fiza (NextGen)" : "Sheryar (NextGen)") : (e.name || "Client")),
+              " · " + dayTime(x.at), wa ? el("span", { class: "enq-wa" }, "WhatsApp") : ""),
+            showSubject ? el("div", { class: "enq-subj" }, "Subject: " + x.subject) : "",
+            el("div", { class: "enq-text" }, x.body || "(empty message)"));
+        });
+        const queued = (r.outbox || []).filter(o => o.status !== "sent" || !r.items.some(x => x.side !== "Client" && (x.body || "").slice(0, 60) === (o.body || "").slice(0, 60))).map(o =>
+          el("div", { class: "enq-bubble us " + (o.status === "failed" ? "failed" : "pending") },
+            el("div", { class: "enq-meta" }, el("b", {}, o.mailbox + " (NextGen)"), " · " + dayTime(o.created_at) + " · ",
+              o.status === "queued" ? "Sending from " + o.mailbox + "'s Gmail (within about a minute)…" : o.status === "sending" ? "Being sent now…" : o.status === "sent" ? "Sent ✓" : "NOT SENT: " + (o.error || "please send it from Gmail")),
+            el("div", { class: "enq-text" }, o.body)));
+
+        // ----- reply from here
+        const lastIn = [...r.items].reverse().find(x => x.mailbox !== "WhatsApp");
+        const mine = /fiza|info@/i.test(r.me || "") ? "Fiza" : "Sheryar";
+        const from = el("select", { "aria-label": "Send from" }, ["Sheryar", "Fiza"].map(k => el("option", { value: k, selected: k === (lastIn ? lastIn.mailbox : mine) }, k === "Fiza" ? "Fiza's Gmail (fiza@ / info@)" : "Sheryar's Gmail")));
+        const first = (e.name || "").trim().split(/\s+/)[0];
+        const sig = k => k === "Fiza" ? "Fiza Gillani ACCA\nPractice Manager\nNextGen Chartered Accountant" : "Sheryar Ahmed ACA FCCA\nNextGen Chartered Accountant";
+        const template = k => "Hi " + (first && !/^\*/.test(first) ? first.charAt(0).toUpperCase() + first.slice(1) : "there") + ",\n\n\n\nKind regards,\n" + sig(k);
+        const box = el("textarea", { "aria-label": "Your reply", style: "min-height:170px" }); box.value = template(from.value);
+        from.addEventListener("change", () => { if (box.value === template(from.value === "Fiza" ? "Sheryar" : "Fiza")) box.value = template(from.value); });
+        const rm = el("div", { class: "m", role: "status" });
+        const send = el("button", { class: "btn gold", type: "button", onclick: async () => {
+          if (box.value.trim() === template(from.value).trim() || box.value.trim().length < 5) { msg(rm, "Write your reply first."); box.focus(); return; }
+          if (!confirm("Send this email to " + e.email + " from " + from.value + "'s Gmail?")) return;
+          send.disabled = true;
+          try { await api("/api/admin/enquiries/" + e.id + "/reply", { method: "POST", body: { mailbox: from.value, body: box.value } }); mailsLoaded = false; await mailPane.onshow(); }
+          catch (err) { msg(rm, err.message); send.disabled = false; }
+        } }, "Send reply");
+        const replyBox = el("div", { class: "enq-reply" }, el("h4", {}, "Reply to " + (e.name || e.email)),
+          el("p", { class: "muted", style: "margin:0 0 8px;font-size:.85rem" }, "Sent as a normal email from the Gmail you choose, in the same thread" + (lastIn ? "" : " (first email to this client)") + ". It goes out within about a minute and then shows above."),
+          el("label", {}, "Send from"), from, el("label", {}, "Your reply"), box, el("p", { style: "margin-top:10px" }, send), rm);
+
+        // ----- WhatsApp chat import
+        const wm = el("div", { class: "m", role: "status" });
+        const wf = el("input", { type: "file", accept: ".txt,text/plain", "aria-label": "WhatsApp chat export (.txt)" });
+        wf.addEventListener("change", async () => {
+          const f = wf.files[0]; if (!f) return;
+          if (!/\.txt$/i.test(f.name)) { msg(wm, "Choose the .txt file from the export (unzip it first if WhatsApp gave you a .zip)."); return; }
+          try { const r2 = await api("/api/admin/enquiries/" + e.id + "/whatsapp", { method: "POST", body: { text: await f.text() } }); msg(wm, r2.added + " new WhatsApp message(s) added (" + r2.total + " in the file).", true); mailsLoaded = false; setTimeout(() => mailPane.onshow(), 900); }
+          catch (err) { msg(wm, err.message); }
+        });
+        const waBox = el("details", { class: "enq-wabox" }, el("summary", {}, "Add WhatsApp chat with this client"),
+          el("p", { class: "muted", style: "font-size:.85rem" }, "In WhatsApp open the chat → ⋮ or the name → Export chat → Without media. Choose the .txt file here. Do it again any time: only new messages are added."), wf, wm);
+
+        const all = [formBubble, ...bubbles, ...queued].filter(Boolean);
         mailPane.replaceChildren(
-          el("p", { class: "muted" }, (formBubble ? "Website form first, then " : "") + r.items.length + (r.items.length === 1 ? " email" : " emails") + ", oldest first. Exact wording, without the quoted older replies."),
-          ...(formBubble ? [formBubble] : []),
-          ...r.items.map((x, i) => {
-            const num = i + 1 + (formBubble ? 1 : 0);
-            const us = x.side !== "Client";
-            const showSubject = x.subject && x.subject.replace(/^(re|fwd?):\s*/i, "") !== lastSubject.replace(/^(re|fwd?):\s*/i, "");
-            lastSubject = x.subject || lastSubject;
-            return el("div", { class: "enq-bubble " + (us ? "us" : "client") },
-              el("div", { class: "enq-meta" }, el("span", { class: "enq-num" }, String(num)),
-                el("b", {}, us ? (x.mailbox === "Fiza" ? "Fiza (NextGen)" : "Sheryar (NextGen)") : (e.name || "Client")),
-                " · " + dayTime(x.at)),
-              showSubject ? el("div", { class: "enq-subj" }, "Subject: " + x.subject) : "",
-              el("div", { class: "enq-text" }, x.body || "(empty message)"));
-          }),
+          all.length ? el("p", { class: "muted" }, (formBubble ? "Website form first, then " : "") + r.items.length + (r.items.length === 1 ? " message" : " messages") + ", oldest first. Exact wording, without the quoted older replies.") : el("p", { class: "muted" }, "No messages with this client yet."),
+          ...all,
           ...["sheryar", "fiza"].filter(k => e[k + "_link"]).map(k =>
             el("p", { style: "margin-top:10px" }, el("a", { href: e[k + "_link"], target: "_blank", rel: "noopener noreferrer" },
-              "Open in " + (k === "fiza" ? "Fiza" : "Sheryar") + "'s Gmail to reply →"))));
+              "Open in " + (k === "fiza" ? "Fiza" : "Sheryar") + "'s Gmail →"))),
+          replyBox, waBox);
+        // a reply on its way: look again shortly so it turns into the real email
+        if ((r.outbox || []).some(o => o.status === "queued" || o.status === "sending")) setTimeout(() => { if (!wrap.classList.contains("open")) return; mailsLoaded = false; mailPane.onshow(); }, 30000);
       } catch (err) { mailPane.replaceChildren(el("p", { class: "muted" }, err.message)); mailsLoaded = false; }
     };
 
@@ -206,7 +246,7 @@
 
     const mailCount = (e.sheryar_count || 0) + (e.fiza_count || 0);
     tab("1. Client's question", askPane);
-    tab("2. Emails" + (mailCount ? " (" + mailCount + ")" : ""), mailPane);
+    tab("2. Messages & reply" + (mailCount ? " (" + mailCount + ")" : ""), mailPane);
     tab("3. Call & notes", callPane);
 
     const body = el("div", { class: "enq-body" },

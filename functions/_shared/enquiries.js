@@ -24,6 +24,9 @@ export async function ensureEnquirySchema(env) {
       msg_id TEXT PRIMARY KEY, email TEXT NOT NULL, mailbox TEXT NOT NULL, at TEXT NOT NULL,
       side TEXT NOT NULL, sender TEXT, subject TEXT, body TEXT, synced_at TEXT NOT NULL)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_enqmsg_email ON enquiry_messages(email, at)`),
+    // replies written in the portal; the Gmail program of that mailbox sends them (as a normal reply in the same thread)
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS enquiry_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, mailbox TEXT NOT NULL,
+      reply_to TEXT, subject TEXT, body TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', sent_at TEXT, error TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS sync_senders (email TEXT PRIMARY KEY, aud TEXT NOT NULL, created_at TEXT NOT NULL)`),
   ]);
   try { await env.DB.prepare("UPDATE enquiries SET status = 'Completed' WHERE status = 'Work done'").run(); } catch (e) {}

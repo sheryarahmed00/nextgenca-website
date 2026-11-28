@@ -7,6 +7,7 @@
 // Body: { mailbox: "Sheryar" | "Fiza", rows: [ { email, name, phone, service, query,
 //         form_at, call_at, call_booked_at, last_at, last_from, said, count, link } ] }
 import { json, bad, ensureSchema, safeEqual, nowIso, isAdminEmail } from "../_shared/portal.js";
+import { maybeRunReminders } from "../_shared/reminders.js";
 import { verifyGoogleIdToken } from "../_shared/google-id.js";
 
 const SENDERS = { "sheryar@nextgenca.co.uk": "Sheryar", "fiza@nextgenca.co.uk": "Fiza", "info@nextgenca.co.uk": "Fiza" };
@@ -97,6 +98,7 @@ export async function onRequestPost({ request, env }) {
       }
       for (let j = 0; j < msgStmts.length; j += 80) await env.DB.batch(msgStmts.slice(j, j + 80));
     }
+    await maybeRunReminders(env, request);
     return json({ ok: true, saved });
   } catch (e) {
     console.log("enquiries-sync error", e && e.message);

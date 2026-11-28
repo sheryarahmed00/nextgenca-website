@@ -342,21 +342,32 @@
   }
 
   function approveCard(d) {
+    const draft = d.category === "draft";
     const box = el("div", { role: "status" });
+    const reply = el("textarea", { name: "reply", maxlength: 3000, style: "min-height:90px", placeholder: d.note && draft ? "Type your answers here" : "Comments (optional)" }, d.client_reply || "");
     const f = el("form", { novalidate: true },
+      draft || d.note ? el("label", {}, d.note && draft ? "Your answers to our questions *" : "Your comments or what needs changing") : null, draft || d.note ? reply : null,
       el("label", { for: "ap" + d.id }, "Type your full name to approve"),
       el("input", { id: "ap" + d.id, name: "name", autocomplete: "name" }),
       el("label", { class: "check" }, el("input", { type: "checkbox", name: "agree", value: "1" }), " I have checked this document and it is correct to the best of my knowledge"),
-      el("p", { style: "margin-top:12px" }, el("button", { class: "btn gold wide", type: "submit" }, "Approve")), box);
+      el("p", { style: "margin-top:12px" }, el("button", { class: "btn gold wide", type: "submit" }, draft ? "Approve – please file it" : "Approve")),
+      el("p", { style: "margin-top:8px" }, el("button", { class: "btn line wide", type: "button", onclick: async () => {
+        if (reply.value.trim().length < 5) { msg(box, "Write what needs changing in the box above first."); reply.focus(); return; }
+        busy(f, true);
+        try { await api("/api/portal/documents/" + d.id + "/changes", { method: "POST", body: { reply: reply.value } }); await loadDash(); }
+        catch (err) { msg(box, err.message); busy(f, false); }
+      } }, "Something is wrong – ask for changes")), box);
     f.addEventListener("submit", async ev => {
       ev.preventDefault(); const fd = new FormData(f); busy(f, true);
-      try { await api("/api/portal/documents/" + d.id + "/approve", { method: "POST", body: { name: fd.get("name"), agree: fd.get("agree") === "1" } }); await loadDash(); }
+      try { await api("/api/portal/documents/" + d.id + "/approve", { method: "POST", body: { name: fd.get("name"), agree: fd.get("agree") === "1", reply: reply.value } }); await loadDash(); }
       catch (err) { msg(box, err.message); busy(f, false); }
     });
-    return el("div", { class: "card action" }, el("h2", {}, "Please check and approve"),
-      el("p", {}, el("b", {}, d.title)), d.note ? el("p", { class: "muted" }, "Note from NextGen: " + d.note) : null,
-      el("p", {}, el("a", { class: "btn line", href: "/api/portal/documents/" + d.id + "/download" }, "Download and read")),
-      el("p", { class: "muted", style: "font-size:.85rem" }, "We will not file anything until you approve it. If something looks wrong, do not approve: reply to our email or call us."), f);
+    return el("div", { class: "card action" }, el("h2", {}, draft ? "Your draft is ready: please check it" : "Please check and approve"),
+      el("p", {}, el("b", {}, d.title)),
+      d.change_requested ? el("p", { class: "msg ok" }, "Thank you, we have your comments (" + date(d.replied_at) + ") and will send a new draft. You can still approve this one if you change your mind.") : null,
+      el("p", {}, el("a", { class: "btn line", href: "/api/portal/documents/" + d.id + "/download" }, "Download and read the " + (draft ? "draft" : "document"))),
+      d.note ? el("div", { class: "letter", style: "white-space:pre-wrap;max-height:none" }, el("b", {}, draft ? "Our questions for you" : "Note from NextGen"), "\n" + d.note) : null,
+      el("p", { class: "muted", style: "font-size:.85rem" }, "We will not file anything until you approve it."), f);
   }
 
   let data = null;
@@ -373,7 +384,7 @@
     const unpaid = data.invoices.filter(i => i.status === "unpaid");
     const signedUnpaid = unpaid.filter(i => { const e = data.engagements.find(x => x.id === i.engagement_id); return (!e || e.status === "signed") && !i.proof; });
     const todo = data.checklist.filter(x => !x.done_at);
-    const submitted = data.services.length > 0;
+    const submitted = data.services.some(x => !["Not started", "Waiting for client"].includes(x.status));
     // now = the step the client is on (2 to 4); 5 = everything done
     let now = 5;
     if (c.stage === "kyc") now = 2; else if (c.stage === "review") now = 3;
@@ -427,6 +438,7 @@
     $("servicesBox").replaceChildren(table([
       ["Service", s => el("span", {}, el("b", {}, s.service), s.period ? el("small", { class: "muted" }, " · " + s.period) : null, s.notes ? el("div", { class: "muted" }, s.notes) : null)],
       ["Status", s => pill(s.status === "In progress" ? "In progress" : s.status)],
+      ["Due", s => s.due_date && !["Completed", "Submitted"].includes(s.status) ? el("span", {}, date(s.due_date), s.due_label ? el("div", { class: "muted" }, s.due_label) : null) : ""],
       ["Updated", s => date(s.updated_at || s.start_date)],
       ["Started", s => date(s.start_date)],
       ["Completed", s => date(s.completed_date)],
@@ -436,14 +448,14 @@
     const dcols = [
       ["Document", d => el("span", {}, el("b", {}, d.title.replace(/^Other: /, "")), d.ref ? el("span", { class: "pill ref" }, d.ref) : null, el("div", { class: "muted" }, d.filename + " · " + size(d.size) + (d.valid_until ? " · valid until " + date(d.valid_until) : "")))],
       ["For", d => svcName(d.service_id)],
-      ["Status", d => d.needs_approval ? (d.approved_at ? pill("Approved") : pill("Waiting for approval")) : ""],
+      ["Status", d => d.approved_at ? pill("Approved") : d.change_requested ? pill("Changes requested") : d.needs_approval ? pill("Waiting for approval") : d.category === "draft" ? pill("Replaced") : ""],
       ["Date", d => date(d.created_at)],
       ["", d => el("a", { class: "btn small", href: "/api/portal/documents/" + d.id + "/download" }, "Download")],
     ];
     const firm = t => data.documents.filter(d => d.uploaded_by === "firm" && (d.category || "general") === t);
     const grp = (label, list) => list.length ? el("div", { class: "docgroup" }, el("h3", {}, label, el("span", { class: "count" }, list.length)), table(dcols, list, "")) : null;
-    const groups = [grp("Final documents", firm("final")), grp("Filed: submission receipts", firm("submitted")), grp("Certificates and letters", firm("certificate")),
-      grp("Other from NextGen", firm("general")), grp("Sent by you", data.documents.filter(d => d.uploaded_by !== "firm" && d.category !== "payment_proof")), grp("Payment proofs", data.documents.filter(d => d.category === "payment_proof"))].filter(Boolean);
+    const groups = [grp("Drafts for your review", firm("draft")), grp("Final documents", firm("final")), grp("Filed: submission receipts", firm("submitted")), grp("Certificates and letters", firm("certificate")),
+      grp("Other from NextGen", firm("general")), grp("Sent by you", data.documents.filter(d => d.uploaded_by !== "firm" && d.category !== "payment_proof" && !/^kyc/.test(d.category || ""))), grp("Payment proofs", data.documents.filter(d => d.category === "payment_proof"))].filter(Boolean);
     $("docsBox").replaceChildren(...(groups.length ? groups : [el("p", { class: "muted" }, "No documents yet.")]));
 
     const agreements = data.engagements.filter(e => e.status === "signed");

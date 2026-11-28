@@ -1,5 +1,6 @@
 // Client portal API: /api/portal/*
 // Login is by a one-time 6-digit code emailed to an address NextGen has registered. No passwords are stored.
+import { ensureDueSchema } from "../../_shared/reminders.js";
 import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, clientIp, isAdminEmail, rateLimit, audit,
   randomCode, hmac, safeEqual, createSession, getSession, destroySession, sessionCookie, sendEmail,
@@ -58,6 +59,8 @@ export async function onRequest(context) {
     if (route === "documents/submit" && m === "POST") return await submitDocuments(env, request, s);
     const ap = route.match(/^documents\/(\d+)\/approve$/);
     if (ap && m === "POST") return await approveDocument(env, request, s, Number(ap[1]));
+    const ch = route.match(/^documents\/(\d+)\/changes$/);
+    if (ch && m === "POST") return await requestChanges(env, request, s, Number(ch[1]));
     const dl = route.match(/^documents\/(\d+)\/download$/);
     if (dl && m === "GET") return await download(env, request, s, Number(dl[1]));
     return bad("Not found.", 404);
@@ -146,10 +149,11 @@ async function loginVerify(env, request) {
 async function dashboard(env, s) {
   const id = s.client_id;
   await ensureDocExtras(env);
+  await ensureDueSchema(env);
   const [client, services, documents, orders, engagements, invoices, checklist] = await env.DB.batch([
     env.DB.prepare("SELECT name, company, email, phone, stage, wanted_service, reject_reason FROM clients WHERE id = ?").bind(id),
-    env.DB.prepare("SELECT id, service, period, notes, status, start_date, completed_date, fee, updated_at FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),
-    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at, ref, needs_approval, approved_at, approved_name, valid_until, note FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
+    env.DB.prepare("SELECT id, service, period, notes, status, start_date, completed_date, fee, updated_at, due_date, due_label FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),
+    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at, ref, needs_approval, approved_at, approved_name, valid_until, note, client_reply, replied_at, change_requested FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, service, details, status, firm_note, created_at, updated_at FROM orders WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, service, period, fee_pence, letter_text, status, signed_name, signed_at, created_at FROM engagements WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, number, engagement_id, description, amount_pence, status, client_says_paid_at, paid_at, created_at FROM invoices WHERE client_id = ? ORDER BY id DESC").bind(id),
@@ -301,9 +305,26 @@ async function approveDocument(env, request, s, id) {
   const name = cleanText(b.name, 120);
   if (name.length < 3) return bad("Type your full name to approve.");
   if (!b.agree) return bad("Please tick to confirm you have checked it.");
-  await env.DB.prepare("UPDATE documents SET approved_at = ?, approved_name = ? WHERE id = ?").bind(nowIso(), name, id).run();
+  const reply = cleanText(b.reply, 3000) || null;
+  if (d.note && d.category === "draft" && !reply) return bad("Please answer our questions in the box before you approve.");
+  await env.DB.prepare("UPDATE documents SET approved_at = ?, approved_name = ?, client_reply = COALESCE(?, client_reply), replied_at = ?, change_requested = 0 WHERE id = ?").bind(nowIso(), name, reply, nowIso(), id).run();
   await audit(env, request, s.email, "document_approved", `#${id} ${d.title} by "${name}" ${clientIp(request)}`);
-  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Approved by client: ${d.title}`, `${s.email} approved "${d.title}" as "${name}". You can now file it.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Approved by client: ${d.title}`, `${s.email} approved "${d.title}" as "${name}". You can now file it.${reply ? "\n\nTheir answers / comments:\n" + reply : ""}\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+  return json({ ok: true });
+}
+
+// Client is not ready to approve a draft: they say what needs changing (or answer questions first).
+async function requestChanges(env, request, s, id) {
+  await ensureDocExtras(env);
+  const d = await env.DB.prepare("SELECT * FROM documents WHERE id = ? AND client_id = ?").bind(id, s.client_id).first();
+  if (!d || !d.needs_approval) return bad("Document not found.", 404);
+  if (d.approved_at) return bad("You have already approved this document.");
+  const reply = cleanText((await body(request)).reply, 3000);
+  if (reply.length < 5) return bad("Please tell us what needs changing.");
+  if (!(await rateLimit(env, "chg:" + s.client_id, 10, 60 * 60 * 1000))) return bad("Too many messages. Please try again later.", 429);
+  await env.DB.prepare("UPDATE documents SET client_reply = ?, replied_at = ?, change_requested = 1 WHERE id = ?").bind(reply, nowIso(), id).run();
+  await audit(env, request, s.email, "document_changes_requested", `#${id} ${d.title}`);
+  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Changes requested: ${d.title}`, `${s.email} has NOT approved "${d.title}" and wrote:\n\n${reply}\n\nUpload a new draft when ready: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
   return json({ ok: true });
 }
 

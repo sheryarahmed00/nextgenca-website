@@ -1,4 +1,5 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
+import { ensureDueSchema, runReminders, daysLeft, REMINDER_DAYS } from "../../_shared/reminders.js";
 import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, cleanDate, getSession, audit,
   checkUpload, sniffOk, downloadResponse, nowIso, sendEmail, storeUpload,
@@ -20,8 +21,9 @@ export async function onRequest(context) {
     const m = request.method;
     let x;
 
-    if (route === "meta" && m === "GET") return json({ services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, email: s.email });
+    if (route === "meta" && m === "GET") return json({ services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, reminderDays: REMINDER_DAYS, email: s.email });
     if (route === "signups" && m === "GET") {
+      await ensureDocExtras(env);
       const r = await env.DB.prepare(`SELECT c.*, (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid') AS unpaid,
         (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL) AS says_paid,
         (SELECT s.service FROM services s WHERE s.client_id = c.id AND s.status = 'Under review' ORDER BY s.id DESC LIMIT 1) AS review_service,
@@ -29,10 +31,14 @@ export async function onRequest(context) {
         (SELECT COUNT(*) FROM documents d WHERE d.client_id = c.id AND d.uploaded_by = 'client' AND d.category NOT LIKE 'kyc%' AND d.category != 'payment_proof') AS docs,
         (SELECT COUNT(*) FROM checklist k WHERE k.client_id = c.id AND k.done_at IS NULL) AS missing,
         (SELECT COUNT(*) FROM orders o WHERE o.client_id = c.id AND o.status = 'New') AS new_orders,
+        (SELECT d.title FROM documents d WHERE d.client_id = c.id AND d.change_requested = 1 ORDER BY d.id DESC LIMIT 1) AS draft_changes,
+        (SELECT d.title FROM documents d WHERE d.client_id = c.id AND d.category = 'draft' AND d.approved_at IS NOT NULL AND d.approved_at > datetime('now','-30 days')
+           AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed')) ORDER BY d.id DESC LIMIT 1) AS draft_approved,
         (SELECT i.number FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid' AND i.paid_at > datetime('now','-7 days') ORDER BY i.paid_at DESC LIMIT 1) AS paid_recent
         FROM clients c WHERE c.stage IN ('kyc','review') OR EXISTS (SELECT 1 FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid')
           OR EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status = 'Under review')
           OR EXISTS (SELECT 1 FROM orders o WHERE o.client_id = c.id AND o.status = 'New')
+          OR EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND (d.change_requested = 1 OR (d.category = 'draft' AND d.approved_at > datetime('now','-30 days') AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed')))))
         ORDER BY COALESCE((SELECT MAX(s.updated_at) FROM services s WHERE s.client_id = c.id AND s.status = 'Under review'), c.created_at) DESC LIMIT 200`).all();
       return json({ items: r.results });
     }
@@ -54,6 +60,10 @@ export async function onRequest(context) {
       if (m === "DELETE") return await deleteClient(env, request, s, Number(x[1]));
     }
     if ((x = route.match(/^clients\/(\d+)\/services$/)) && m === "POST") return await saveService(env, request, s, Number(x[1]), null);
+    if ((x = route.match(/^services\/(\d+)\/remind$/)) && m === "POST") {
+      const r = await runReminders(env, request, { actor: s.email, onlyServiceId: Number(x[1]), force: true });
+      return r.sent ? json({ ok: true }) : bad("No reminder was sent. Check the work has a due date that has not passed, is not Submitted or Completed, and the client's portal access is on.");
+    }
     if ((x = route.match(/^services\/(\d+)$/))) {
       if (m === "PUT") return await saveService(env, request, s, null, Number(x[1]));
       if (m === "DELETE") return await deleteService(env, request, s, Number(x[1]));
@@ -108,10 +118,11 @@ async function createClient(env, request, s) {
 
 async function getClient(env, id) {
   await ensureDocExtras(env);
+  await ensureDueSchema(env);
   const [c, sv, d, o, en, inv, cl] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(id),
     env.DB.prepare("SELECT * FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),
-    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at, ref, needs_approval, approved_at, approved_name, valid_until, note FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
+    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at, ref, needs_approval, approved_at, approved_name, valid_until, note, client_reply, replied_at, change_requested FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT * FROM orders WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT * FROM engagements WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT * FROM invoices WHERE client_id = ? ORDER BY id DESC").bind(id),
@@ -119,8 +130,10 @@ async function getClient(env, id) {
   ]);
   if (!c.results[0]) return bad("Client not found.", 404);
   await ensureKycTable(env);
-  const kyc = await env.DB.prepare("SELECT provider, status, summary, updated_at FROM kyc_checks WHERE client_id = ? ORDER BY id DESC LIMIT 3").bind(id).all();
+  const kyc = await env.DB.prepare("SELECT provider, status, summary, details, updated_at FROM kyc_checks WHERE client_id = ? ORDER BY id DESC LIMIT 3").bind(id).all();
   const quote = await acceptedQuoteFor(env, id, c.results[0].email);
+  const rem = await env.DB.prepare("SELECT r.service_id, r.days, r.days_left, r.sent_at FROM reminders r JOIN services s ON s.id = r.service_id WHERE s.client_id = ? AND r.sent_to IS NOT NULL ORDER BY r.id").bind(id).all();
+  for (const x of sv.results) { x.days_left = x.due_date ? daysLeft(x.due_date) : null; x.reminders = rem.results.filter(r => r.service_id === x.id); }
   return json({ quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
 }
 
@@ -161,13 +174,17 @@ async function saveService(env, request, s, clientId, serviceId) {
   const status = cleanText(b.status, 40);
   if (!service) return bad("Choose a service.");
   if (!SERVICE_STATUSES.includes(status)) return bad("Choose a status.");
+  await ensureDueSchema(env);
+  const due = cleanDate(b.due_date) || null;
   const vals = [service, cleanText(b.period, 80) || null, cleanText(b.notes, 2000) || null, status,
-    cleanDate(b.start_date), cleanDate(b.completed_date), cleanText(b.fee, 40) || null, nowIso()];
+    cleanDate(b.start_date), cleanDate(b.completed_date), cleanText(b.fee, 40) || null, due, due ? (cleanText(b.due_label, 80) || null) : null, nowIso()];
   let id = serviceId;
   if (serviceId) {
-    await env.DB.prepare("UPDATE services SET service=?, period=?, notes=?, status=?, start_date=?, completed_date=?, fee=?, updated_at=? WHERE id=?").bind(...vals, serviceId).run();
+    await env.DB.prepare("UPDATE services SET service=?, period=?, notes=?, status=?, start_date=?, completed_date=?, fee=?, due_date=?, due_label=?, updated_at=? WHERE id=?").bind(...vals, serviceId).run();
+    // a new due date starts a fresh round of reminders
+    if ((existing.due_date || null) !== due) await env.DB.prepare("DELETE FROM reminders WHERE service_id = ?").bind(serviceId).run();
   } else {
-    const r = await env.DB.prepare("INSERT INTO services (service, period, notes, status, start_date, completed_date, fee, updated_at, client_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(...vals, clientId, nowIso()).run();
+    const r = await env.DB.prepare("INSERT INTO services (service, period, notes, status, start_date, completed_date, fee, due_date, due_label, updated_at, client_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(...vals, clientId, nowIso()).run();
     id = r.meta.last_row_id;
   }
   await audit(env, request, s.email, serviceId ? "service_updated" : "service_added", `#${id} client#${clientId} ${service} ${status}`);
@@ -203,21 +220,24 @@ async function uploadDoc(env, request, s, clientId) {
     const own = await env.DB.prepare("SELECT id FROM services WHERE id = ? AND client_id = ?").bind(serviceId, clientId).first();
     if (!own) serviceId = null;
   }
-  const needsApproval = type === "final" && form.get("approval") === "1" ? 1 : 0;
+  const needsApproval = type === "draft" || (type === "final" && form.get("approval") === "1") ? 1 : 0;
   const validUntil = type === "certificate" ? (cleanDate(form.get("valid_until")) || null) : null;
-  const note = cleanText(form.get("note"), 500) || null;
+  const note = cleanText(form.get("note"), 3000) || null;
   const ref = type === "certificate" ? await nextCertRef(env) : null;
   const docId = await storeUpload(env, request, { clientId, file, chk, title, category: type, serviceId, by: "firm" });
   await env.DB.prepare("UPDATE documents SET ref = ?, needs_approval = ?, valid_until = ?, note = ? WHERE id = ?").bind(ref, needsApproval, validUntil, note, docId).run();
+  // a new draft replaces earlier drafts that were waiting for the client: only the newest one asks for approval
+  if (type === "draft") await env.DB.prepare("UPDATE documents SET needs_approval = 0, change_requested = 0 WHERE client_id = ? AND category = 'draft' AND id != ? AND approved_at IS NULL").bind(clientId, docId).run();
   await audit(env, request, s.email, type === "certificate" ? "certificate_issued" : "firm_upload", `#${docId} client#${clientId} ${FIRM_DOC_TYPES[type]}: ${title}${ref ? " " + ref : ""}${needsApproval ? " (approval asked)" : ""}`);
   if (form.get("notify") === "1" && c.active) {
     const site = env.SITE_URL || "https://nextgenca.co.uk";
-    const subject = needsApproval ? `Please review and approve: ${title}` : type === "certificate" ? `Your certificate is ready (${ref})` : type === "submitted" ? `Filed: ${title}` : `A new document is ready: ${title}`;
-    const lead = needsApproval ? `We have prepared "${title}". Please log in, check it carefully and press Approve. We will not file anything until you approve it.`
+    const subject = type === "draft" ? `Your draft is ready to check: ${title}` : needsApproval ? `Please review and approve: ${title}` : type === "certificate" ? `Your certificate is ready (${ref})` : type === "submitted" ? `Filed: ${title}` : `A new document is ready: ${title}`;
+    const lead = type === "draft" ? `Your draft "${title}" is ready. Please log in to your portal, read it${note ? ", answer our questions below" : ""} and press Approve, or tell us what needs changing. We will not file anything until you approve it.`
+      : needsApproval ? `We have prepared "${title}". Please log in, check it carefully and press Approve. We will not file anything until you approve it.`
       : type === "certificate" ? `Your certificate "${title}" has been issued (reference ${ref}). You can download it from your portal.`
       : type === "submitted" ? `We have filed "${title}". The submission receipt is in your portal for your records.`
       : `A new document "${title}" has been added to your portal.`;
-    await sendEmail(env, c.email, subject, `Dear ${c.name},\n\n${lead}${note ? "\n\nNote from us: " + note : ""}\n\n${site}/portal\n\nFor your security we never attach your documents to emails.\n\nKind regards,\nNextGen Chartered Accountant`);
+    await sendEmail(env, c.email, subject, `Dear ${c.name},\n\n${lead}${note ? (type === "draft" ? "\n\nOur questions for you:\n" : "\n\nNote from us: ") + note : ""}\n\n${site}/portal\n\nFor your security we never attach your documents to emails.\n\nKind regards,\nNextGen Chartered Accountant`);
   }
   return json({ ok: true, id: docId, ref });
 }
@@ -389,10 +409,10 @@ async function createQuote(env, request, s) {
   const number = await nextQuoteNumber(env, invite ? "NGCA-INVITE" : "NGCA-Q");
   const now = nowIso();
   const c = await env.DB.prepare("SELECT id FROM clients WHERE email = ?").bind(email).first();
-  const r = await env.DB.prepare(`INSERT INTO quotes (number, token_hash, email, name, company, phone, service, period, scope, checklist, fee_pence, status, valid_until, created_by, created_at, client_id, prepaid, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'sent', ?, ?, ?, ?, ?, ?)`)
+  const r = await env.DB.prepare(`INSERT INTO quotes (number, token_hash, email, name, company, phone, service, period, scope, checklist, fee_pence, status, valid_until, created_by, created_at, client_id, prepaid, kind, due_date, due_label) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'sent', ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(number, await hmac(env, "q:" + token), email, name, cleanText(b.company, 150) || null, cleanText(b.phone, 40) || null, service,
       cleanText(b.period, 80) || null, cleanText(b.scope, 3000) || null, JSON.stringify(checklist), pence,
-      new Date(Date.now() + days * 864e5).toISOString(), s.email, now, c ? c.id : null, prepaid, invite ? "invite" : "quote").run();
+      new Date(Date.now() + days * 864e5).toISOString(), s.email, now, c ? c.id : null, prepaid, invite ? "invite" : "quote", cleanDate(b.due_date) || null, cleanDate(b.due_date) ? (cleanText(b.due_label, 80) || null) : null).run();
   const id = r.meta.last_row_id;
   for (const o of old.results) {
     await env.DB.prepare("UPDATE quotes SET status = 'replaced', closed_at = ? WHERE id = ?").bind(now, o.id).run();
@@ -457,6 +477,7 @@ async function deleteClient(env, request, s, id) {
     opt("DELETE FROM sessions WHERE client_id = ?"), env.DB.prepare("DELETE FROM otps WHERE email = ? OR email = ?").bind(c.email, "reset:" + c.email),
     opt("DELETE FROM clients WHERE id = ?"),
   ];
+  try { await env.DB.prepare("DELETE FROM reminders WHERE service_id IN (SELECT id FROM services WHERE client_id = ?)").bind(id).run(); } catch (e) {}
   await env.DB.batch(stmts);
   for (const t of ["client_auth", "kyc_checks"]) { try { await env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(id).run(); } catch (e) {} }
   try { await env.DB.prepare("UPDATE quotes SET client_id = NULL WHERE client_id = ?").bind(id).run(); } catch (e) {}

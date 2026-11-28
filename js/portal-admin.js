@@ -67,7 +67,10 @@
         el("div", {}, el("label", {}, "Period / year"), el("input", { name: "period", maxlength: 80, value: s ? s.period || "" : "", placeholder: "e.g. 2025/26 or YE 31 Mar 2026" })),
         el("div", {}, el("label", {}, "Fee"), el("input", { name: "fee", maxlength: 40, value: s ? s.fee || "" : "", placeholder: "e.g. £350" })),
         el("div", {}, el("label", {}, "Start date"), el("input", { name: "start_date", type: "date", value: s ? s.start_date || "" : "" })),
-        el("div", {}, el("label", {}, "Completed date"), el("input", { name: "completed_date", type: "date", value: s ? s.completed_date || "" : "" }))),
+        el("div", {}, el("label", {}, "Completed date"), el("input", { name: "completed_date", type: "date", value: s ? s.completed_date || "" : "" })),
+        el("div", {}, el("label", {}, "Deadline (due date)"), el("input", { name: "due_date", type: "date", value: s ? s.due_date || "" : "" })),
+        el("div", {}, el("label", {}, "What is due"), el("input", { name: "due_label", maxlength: 80, value: s ? s.due_label || "" : "", placeholder: "e.g. Companies House filing deadline" }))),
+      el("p", { class: "muted", style: "font-size:.85rem;margin:8px 0 0" }, "With a deadline, the client is emailed a reminder " + (meta.reminderDays || [60, 45, 30, 15, 10, 5]).join(", ") + " days before (you are copied). Reminders stop when the status is Submitted or Completed."),
       el("label", {}, "Notes (the client can see these)"), el("textarea", { name: "notes", maxlength: 2000, style: "min-height:70px" }, s ? s.notes || "" : ""),
       el("p", { class: "row", style: "margin-top:12px" }, el("button", { class: "btn", type: "submit" }, s ? "Save changes" : "Add service"),
         s ? el("button", { class: "btn danger", type: "button", onclick: async () => {
@@ -118,13 +121,23 @@
     const editBox = el("div");
     const services = table([
       ["Service", s => el("span", {}, el("b", {}, s.service), s.period ? " · " + s.period : "", s.notes ? el("div", { class: "muted" }, s.notes) : null)],
-      ["Status", s => pill(s.status)], ["Started", s => date(s.start_date)], ["Completed", s => date(s.completed_date)], ["Fee", s => s.fee || ""],
+      ["Status", s => pill(s.status)],
+      ["Deadline", s => !s.due_date ? el("span", { class: "muted" }, "None") : el("span", {}, el("b", {}, date(s.due_date)),
+        ["Completed", "Submitted"].includes(s.status) ? el("div", { class: "muted" }, "Filed, reminders stopped") : el("div", { class: s.days_left < 0 ? "msg err" : "muted", style: s.days_left < 0 ? "padding:2px 6px;display:inline-block" : "" }, s.days_left < 0 ? "OVERDUE by " + (-s.days_left) + " days" : s.days_left + " days left"),
+        s.reminders && s.reminders.length ? el("div", { class: "muted" }, "Reminders sent: " + s.reminders.map(r => r.days + "-day (" + date(r.sent_at) + ")").join(", ")) : null)],
+      ["Started", s => date(s.start_date)], ["Completed", s => date(s.completed_date)], ["Fee", s => s.fee || ""],
+      ["", s => s.due_date && s.days_left >= 0 && !["Completed", "Submitted"].includes(s.status) ? el("button", { class: "btn line small", type: "button", onclick: async ev => {
+        if (!confirm("Email " + c.name + " a deadline reminder now?")) return;
+        ev.target.disabled = true;
+        try { await api("/api/admin/services/" + s.id + "/remind", { method: "POST", body: {} }); openClient(c.id, "work"); } catch (e) { alert(e.message); ev.target.disabled = false; }
+      } }, "Remind now") : ""],
       ["", s => el("button", { class: "btn line small", type: "button", onclick: () => editBox.replaceChildren(el("h3", {}, "Edit service"), serviceForm(c, s)) }, "Edit")],
     ], d.services, "No services recorded yet.");
 
     // ----- send a document to the client: final documents, submission receipt, certificate or letter, other
-    const types = meta.docTypes || { final: "Final documents", submitted: "Submission receipt", certificate: "Certificate or letter", general: "Other document" };
+    const types = meta.docTypes || { draft: "Draft for the client to review", final: "Final documents", submitted: "Submission receipt", certificate: "Certificate or letter", general: "Other document" };
     const hints = {
+      draft: "Draft accounts or return. The client is emailed, reads it in the portal, answers your questions and approves or asks for changes. Nothing is filed until they approve.",
       final: "Accounts, tax return or other work for the client to check. Tick approval if they must approve before you file.",
       submitted: "Proof of filing: HMRC or Companies House acknowledgement, submission receipt, filed copy.",
       certificate: "Accountant's certificate, income or reference letter. A reference number (NGCA-CERT-…) is added automatically.",
@@ -134,7 +147,8 @@
     const hint = el("p", { class: "muted", style: "margin:6px 0 0;font-size:.85rem" });
     const approvalRow = el("label", { class: "row", style: "font-weight:600" }, el("input", { type: "checkbox", name: "approval", value: "1", checked: true, style: "width:auto" }), " Client must approve before we file");
     const validRow = el("div", {}, el("label", {}, "Valid until (optional)"), el("input", { type: "date", name: "valid_until" }));
-    const syncType = () => { const t = typeSel.value; hint.textContent = hints[t]; approvalRow.classList.toggle("hide", t !== "final"); validRow.classList.toggle("hide", t !== "certificate"); };
+    const noteLabel = el("label", {});
+    const syncType = () => { const t = typeSel.value; hint.textContent = hints[t]; noteLabel.textContent = t === "draft" ? "Questions for the client (they must answer before approving)" : "Note to the client (optional)"; approvalRow.classList.toggle("hide", t !== "final"); validRow.classList.toggle("hide", t !== "certificate"); };
     typeSel.addEventListener("change", syncType);
     const up = el("form", { novalidate: true, class: "sendbox" },
       el("div", { class: "grid2" },
@@ -144,7 +158,7 @@
         el("div", {}, el("label", {}, "Link to work"), el("select", { name: "service_id" }, el("option", { value: "" }, "None"), d.services.map(x => el("option", { value: x.id }, x.service + (x.period ? " · " + x.period : ""))))),
         validRow),
       hint,
-      el("label", {}, "Note to the client (optional)"), el("textarea", { name: "note", maxlength: 500, style: "min-height:60px", placeholder: "e.g. Please check the director's loan balance on page 4." }),
+      noteLabel, el("textarea", { name: "note", maxlength: 3000, style: "min-height:90px", placeholder: "e.g.\n1. Is the £2,400 paid on 3 May a director's loan repayment?\n2. Please confirm no stock was held at the year end." }),
       approvalRow,
       el("label", { class: "row", style: "font-weight:600" }, el("input", { type: "checkbox", name: "notify", value: "1", checked: true, style: "width:auto" }), " Email the client"),
       el("p", { style: "margin-top:12px" }, el("button", { class: "btn gold", type: "submit" }, "Send to client")), el("div", { class: "m" }));
@@ -158,10 +172,20 @@
       catch (e) { msg(up.querySelector(".m"), e.message); busy(up, false); }
     });
 
+    // details read from the ID by the automatic check (kept for anti-money-laundering records)
+    let idRecord = null;
+    try {
+      const k = (d.kyc || []).find(x => x.details); const o = k ? JSON.parse(k.details) : null;
+      if (o) idRecord = el("div", { class: "bank", style: "margin-top:10px" },
+        [["Result", o.result], ["Name on ID", o.name], ["Date of birth", o.date_of_birth ? date(o.date_of_birth) : null], ["Document", [o.document_type, o.document_number].filter(Boolean).join(" · ")], ["Expires", o.expiry ? date(o.expiry) : null],
+          ["Issued by", o.issued_by], ["Address on ID", o.address], ["ID document check", o.id_check], ["Face match", o.face_match ? o.face_match + (o.face_score != null ? " (" + Math.round(o.face_score) + "%)" : "") : null], ["AML screening", o.aml], ["Checked on", date(k.updated_at)]]
+          .filter(r => r[1]).map(r => el("div", {}, el("span", {}, r[0]), el("b", {}, String(r[1])))));
+    } catch (e) {}
     const docRow = x => [
       ["Document", x => el("span", {}, el("b", {}, x.title), x.ref ? el("span", { class: "pill ref" }, x.ref) : null, el("div", { class: "muted" }, x.filename + " · " + size(x.size) + (x.valid_until ? " · valid until " + date(x.valid_until) : "")), x.note ? el("div", { class: "muted" }, "Note: " + x.note) : null)],
       ["For", x => x.category && x.category.startsWith("kyc") ? "ID check" : svcName(x.service_id)],
-      ["Status", x => x.needs_approval ? (x.approved_at ? el("span", {}, pill("Approved"), el("div", { class: "muted" }, x.approved_name + " · " + date(x.approved_at))) : pill("Waiting for approval")) : ""],
+      ["Status", x => el("span", {}, x.approved_at ? el("span", {}, pill("Approved"), el("div", { class: "muted" }, x.approved_name + " · " + date(x.approved_at))) : x.change_requested ? pill("Changes requested") : x.needs_approval ? pill("Waiting for approval") : x.category === "draft" ? pill("Replaced") : "",
+        x.client_reply ? el("div", { class: "letter", style: "white-space:pre-wrap;max-height:160px;margin-top:6px;font-size:.85rem" }, el("b", {}, "Client wrote (" + date(x.replied_at) + ")"), "\n" + x.client_reply) : null)],
       ["Date", x => date(x.created_at)],
       ["", x => el("span", { class: "row" }, el("a", { class: "btn line small", href: "/api/admin/documents/" + x.id + "/download" }, "Download"),
         el("button", { class: "btn danger small", type: "button", onclick: async () => {
@@ -172,18 +196,19 @@
     const group = (label, list, empty) => el("div", { class: "docgroup" }, el("h3", {}, label, el("span", { class: "count" }, list.length)), table(docRow(), list, empty));
     const fromFirm = t => d.documents.filter(x => x.uploaded_by === "firm" && (x.category || "general") === t);
     const docs = el("div", {},
+      group("Drafts for review", fromFirm("draft"), "No drafts sent yet."),
       group("Final documents", fromFirm("final"), "None sent yet."),
       group("Submission receipts", fromFirm("submitted"), "None yet."),
       group("Certificates and letters", fromFirm("certificate"), "None issued yet."),
       group("Other from NextGen", fromFirm("general"), "None."),
       group("Uploaded by the client", d.documents.filter(x => x.uploaded_by !== "firm" && !(x.category || "").startsWith("kyc")), "Nothing uploaded yet."),
-      group("ID check", d.documents.filter(x => (x.category || "").startsWith("kyc")), "No ID photos (automatic check used, see Didit)."));
+      group("ID check", d.documents.filter(x => (x.category || "").startsWith("kyc")), "No ID photos saved for this client."), idRecord);
 
     const kycDocs = d.documents.filter(x => x.category && x.category.startsWith("kyc"));
     const onboard = el("div", { class: "card action" }, el("h2", {}, c.stage === "review" ? "Check ID and send agreement" : "Send an agreement and invoice"),
       c.wanted_service ? el("p", {}, "Signed up for: ", el("b", {}, c.wanted_service), c.signup_note ? el("div", { class: "muted" }, "Note: " + c.signup_note) : null) : null,
       kycDocs.length ? el("div", { class: "row", style: "margin:8px 0 14px" }, kycDocs.map(x => el("a", { class: "btn line small", href: "/api/admin/documents/" + x.id + "/download" }, "Open " + x.title))) : null,
-      (d.kyc && d.kyc[0]) ? el("p", {}, "Automatic ID check: ", el("b", {}, d.kyc[0].status), d.kyc[0].summary ? el("div", { class: "muted" }, d.kyc[0].summary) : null, el("div", { class: "muted" }, "Full report, photos and selfie: Didit console")) : null,
+      (d.kyc && d.kyc[0]) ? el("p", {}, "Automatic ID check: ", el("b", {}, d.kyc[0].status), d.kyc[0].summary ? el("div", { class: "muted" }, d.kyc[0].summary) : null, el("div", { class: "muted" }, "ID photos, selfie and details are saved under Documents → ID check.")) : null,
       c.stage === "kyc" ? el("p", { class: "muted" }, "Waiting for the client to complete the ID check.") : approveForm(c, d.quote),
       ["kyc", "review"].includes(c.stage) ? el("p", { style: "margin-top:10px" }, el("button", { class: "btn danger small", type: "button", onclick: async () => {
         const reason = prompt("Reason sent to the client (optional):", ""); if (reason === null) return;
@@ -284,12 +309,14 @@
       if (c.stage === "review") return el("b", {}, "ID done: check and set fee");
       if (c.stage === "kyc") return "Waiting for client ID";
       if (c.says_paid) return el("b", {}, "Client says paid, check bank");
+      if (c.draft_changes) return el("span", {}, el("b", {}, "Client asked for changes to the draft"), el("div", { class: "muted" }, c.draft_changes));
+      if (c.draft_approved) return el("span", {}, el("b", {}, "Draft approved: file it"), el("div", { class: "muted" }, c.draft_approved + " · mark the work Submitted when filed"));
       if (c.review_service) return el("span", {}, el("b", {}, "Documents submitted: start work"),
         el("div", { class: "muted" }, c.review_service + " · " + c.docs + " document(s)" + (c.missing ? " · " + c.missing + " checklist item(s) missing" : " · checklist complete") + (c.paid_recent ? " · paid " + c.paid_recent : "")));
       if (c.new_orders) return el("b", {}, "New order: reply with fee");
       return "Waiting for signature / payment";
     };
-    const urgent = c => c.stage === "review" || c.says_paid || c.review_service || c.new_orders;
+    const urgent = c => c.stage === "review" || c.says_paid || c.review_service || c.new_orders || c.draft_changes || c.draft_approved;
     const n = r.items.filter(urgent).length;
     $("todoCount").textContent = n ? "(" + n + ")" : "";
     $("signupsBox").replaceChildren(table([

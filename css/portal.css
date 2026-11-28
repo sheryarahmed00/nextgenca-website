@@ -116,3 +116,4 @@ body.locked{overflow:hidden}
 .pill.stage-active{background:#e8f5ee;color:var(--ok)}.pill.stage-review{background:#fff4e0;color:var(--warn)}.pill.stage-kyc{background:#eef3fb;color:var(--navy)}.pill.stage-rejected{background:#fdecea;color:var(--err)}
 @media (max-width:860px){.kpis{grid-template-columns:repeat(3,1fr)}}
 .tabs .refresh-btn{align-self:center;margin-bottom:6px;border:1px solid #c7cfdb;border-radius:4px;background:#fff;color:var(--navy);padding:6px 12px}
+.pill.Changes-requested{background:#fdecea;color:var(--err)}.pill.Replaced{background:#eef1f6;color:var(--muted)}

@@ -5,8 +5,9 @@
 //   DIDIT_API_KEY         secret, from Didit console (API & Webhooks)
 //   DIDIT_WEBHOOK_SECRET  secret, the webhook "secret shared key" from Didit
 //   DIDIT_WORKFLOW_ID     text, the KYC workflow ID from Didit console
+import { startWorkWithDeadline } from "./reminders.js";
 import {
-  nowIso, gbp, sendEmail, audit, getSettings, renderLetter, sha256, nextInvoiceNumber, DEFAULT_LETTER,
+  nowIso, gbp, sendEmail, audit, getSettings, renderLetter, sha256, nextInvoiceNumber, DEFAULT_LETTER, files, randomToken,
 } from "./portal.js";
 
 // Creates the engagement letter, the invoice and the document checklist, then emails the client.
@@ -37,6 +38,7 @@ export async function sendAgreementAndInvoice(env, request, c, { service, period
 // ---------- Didit ----------
 export async function ensureKycTable(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS kyc_checks (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL, provider TEXT NOT NULL, session_id TEXT NOT NULL UNIQUE, status TEXT NOT NULL, summary TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
+  for (const col of ["details TEXT", "media_saved INTEGER NOT NULL DEFAULT 0"]) { try { await env.DB.prepare("ALTER TABLE kyc_checks ADD COLUMN " + col).run(); } catch (e) { /* already there */ } }
 }
 // Values pasted into Cloudflare can carry a stray space or line break; trim them.
 const strip = v => String(v || "").replace(/[\s\u0000-\u001f\u007f\u200b-\u200d\ufeff]/g, "");
@@ -102,10 +104,53 @@ function summarise(d) {
 }
 
 // Applies a Didit result to a client. Safe to call many times.
+// Keeps NextGen's own copy of the ID check for its anti-money-laundering records: the ID photos, the selfie used
+// for the face match, and the details read from the ID. Didit's links expire quickly, so they are copied at once.
+const list = (d, k) => (d && (d[k] || (d[k.replace(/s$/, "")] ? [d[k.replace(/s$/, "")]] : []))) || [];
+async function saveKycMedia(env, request, k, decision, status) {
+  if (!decision || k.media_saved) return;
+  const idv = list(decision, "id_verifications")[0] || {};
+  const face = list(decision, "face_matches")[0] || {};
+  const live = list(decision, "liveness_checks")[0] || {};
+  const wanted = [
+    ["kyc_id", "Photo ID (front)", idv.full_front_image || idv.front_image],
+    ["kyc_id", "Photo ID (back)", idv.full_back_image || idv.back_image],
+    ["kyc_selfie", "Selfie (face match)", face.target_image || live.reference_image || face.source_image],
+  ].filter(x => typeof x[2] === "string" && /^https:\/\//.test(x[2]));
+  let saved = 0;
+  for (const [category, title, url] of wanted) {
+    try {
+      let r = await fetch(url);
+      if (!r.ok) r = await fetch(url, { headers: { "x-api-key": dkey(env) } });
+      if (!r.ok) continue;
+      const type = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
+      if (!/^image\/(jpeg|png|webp)$/.test(type)) continue;
+      const buf = await r.arrayBuffer();
+      if (!buf.byteLength || buf.byteLength > 15 * 1024 * 1024) continue;
+      const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
+      const key = `clients/${k.client_id}/kyc-${randomToken(16)}.${ext}`;
+      await files(env).put(key, new Blob([buf], { type }), type);
+      await env.DB.prepare("INSERT INTO documents (client_id, service_id, title, category, filename, r2_key, size, content_type, uploaded_by, created_at) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 'didit', ?)")
+        .bind(k.client_id, title, category, title.toLowerCase().replace(/[^a-z]+/g, "-").replace(/-$/, "") + "." + ext, key, buf.byteLength, type, nowIso()).run();
+      saved++;
+    } catch (e) { console.log("kyc media not saved", e && e.message); }
+  }
+  const details = {
+    name: idv.full_name || [idv.first_name, idv.last_name].filter(Boolean).join(" ") || null, date_of_birth: idv.date_of_birth || null,
+    document_type: idv.document_type || null, document_number: idv.document_number || null, expiry: idv.expiration_date || null,
+    issued_by: idv.issuing_state_name || idv.issuing_state || null, address: idv.formatted_address || idv.address || null,
+    id_check: idv.status || null, face_match: face.status || null, face_score: face.score ?? null, aml: (list(decision, "aml_screenings")[0] || {}).status || null, result: status,
+  };
+  const final = ["Approved", "Declined", "In Review"].includes(status);
+  await env.DB.prepare("UPDATE kyc_checks SET details = ?, media_saved = ? WHERE id = ?").bind(JSON.stringify(details), final && (saved || !wanted.length) ? 1 : 0, k.id).run();
+  if (saved) await audit(env, request, "didit", "kyc_records_saved", `client#${k.client_id} ${saved} image(s) copied to the portal`);
+}
+
 export async function diditApply(env, request, sessionId, status, decision, actor) {
   await ensureKycTable(env);
   const k = await env.DB.prepare("SELECT * FROM kyc_checks WHERE session_id = ?").bind(sessionId).first();
   if (!k) return { ok: false };
+  try { await saveKycMedia(env, request, k, decision, status); } catch (e) { console.log("kyc records failed", e && e.message); }
   const summary = summarise(decision);
   await env.DB.prepare("UPDATE kyc_checks SET status = ?, summary = COALESCE(NULLIF(?, ''), summary), updated_at = ? WHERE id = ?").bind(status, summary, nowIso(), k.id).run();
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(k.client_id).first();
@@ -155,6 +200,7 @@ export async function ensureQuoteTables(env) {
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN prepaid INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }
   // kind: 'quote' (fee, letter, invoice) or 'invite' (ID check and portal only, no fee)
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN kind TEXT NOT NULL DEFAULT 'quote'").run(); } catch (e) { /* column already there */ }
+  for (const col of ["due_date TEXT", "due_label TEXT"]) { try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN " + col).run(); } catch (e) { /* column already there */ } }
 }
 export async function quoteEvent(env, quoteId, event, detail = "") {
   await env.DB.prepare("INSERT INTO quote_events (quote_id, at, event, detail) VALUES (?, ?, ?, ?)").bind(quoteId, nowIso(), event, String(detail).slice(0, 500)).run();
@@ -202,6 +248,7 @@ export async function activateFromInvite(env, request, c, q, actor, idChecked) {
 
 // Turns an accepted quote into the engagement letter + invoice + checklist, then closes the quote.
 export async function invoiceFromQuote(env, request, c, q, actor, idChecked) {
+  try { await startWorkWithDeadline(env, c.id, { service: q.service, period: q.period, due_date: q.due_date, due_label: q.due_label }); } catch (e) { console.log("deadline not recorded", e && e.message); }
   if (q.kind === "invite") return activateFromInvite(env, request, c, q, actor, idChecked);
   let checklist = [];
   try { checklist = JSON.parse(q.checklist || "[]"); } catch (e) {}

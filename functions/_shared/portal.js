@@ -356,9 +356,9 @@ export async function storeUpload(env, request, { clientId, file, chk, title, ca
 }
 
 // Documents NextGen sends to a client. 'final' can ask the client to approve; 'certificate' gets a reference number.
-export const FIRM_DOC_TYPES = { final: "Final documents", submitted: "Submission receipt", certificate: "Certificate or letter", general: "Other document" };
+export const FIRM_DOC_TYPES = { draft: "Draft for the client to review", final: "Final documents", submitted: "Submission receipt", certificate: "Certificate or letter", general: "Other document" };
 export async function ensureDocExtras(env) {
-  for (const col of ["ref TEXT", "needs_approval INTEGER NOT NULL DEFAULT 0", "approved_at TEXT", "approved_name TEXT", "valid_until TEXT", "note TEXT"]) {
+  for (const col of ["ref TEXT", "needs_approval INTEGER NOT NULL DEFAULT 0", "approved_at TEXT", "approved_name TEXT", "valid_until TEXT", "note TEXT", "client_reply TEXT", "replied_at TEXT", "change_requested INTEGER NOT NULL DEFAULT 0"]) {
     try { await env.DB.prepare("ALTER TABLE documents ADD COLUMN " + col).run(); } catch (e) { /* already there */ }
   }
 }

@@ -37,17 +37,20 @@
   const WON = ["Paid", "Draft shared", "Draft approved", "Completed"];
   const completed = e => e.status === "Completed";
   const won = e => WON.includes(e.status) && !completed(e);
-  // Quiet enquiries move on by themselves: 15 days with no email either way = "No reply", 30 days = "Lost".
-  // A new email (or a booked call) brings the client straight back to Active.
+  // Our turn: the client wrote last (or filled the form and nobody answered). These never move on by themselves -
+  // they stay in Active and turn red until we reply (or "No reply needed" is pressed for that email).
+  const ourTurn = e => { const m = lastMail(e); const at = m ? (m.from === "Client" ? m.at : null) : (e.status === "New" ? e.form_at : null); return at && e.nag_off !== at ? at : null; };
+  const waitHours = e => { const at = ourTurn(e); return at ? (now() - t(at)) / 36e5 : 0; };
+  // Their turn: 15 days with no reply from the client = "No reply", 30 days = "Lost". A new email brings them back.
   const lastTouch = e => { const m = lastMail(e); return Math.max(m ? t(m.at) : 0, t(e.form_at) || 0, e.call_at && t(e.call_at) <= now() ? t(e.call_at) : 0); };
   const quietDays = e => { const x = lastTouch(e); return x ? (now() - x) / 864e5 : 0; };
   const early = e => !WON.includes(e.status) && e.status !== "Not a lead";
-  const autoLost = e => e.status !== "Lost" && early(e) && !callUpcoming(e) && quietDays(e) > 30;
+  const autoLost = e => e.status !== "Lost" && early(e) && !callUpcoming(e) && !ourTurn(e) && quietDays(e) > 30;
   const lost = e => e.status === "Lost" || autoLost(e);
   const notLead = e => e.status === "Not a lead";
   const closed = e => won(e) || completed(e) || lost(e) || notLead(e);
-  const waiting = e => { const m = lastMail(e); return !closed(e) && m && m.from === "Client"; };
-  const noReply = e => !closed(e) && !callUpcoming(e) && quietDays(e) > 15;
+  const waiting = e => !lost(e) && !notLead(e) && !completed(e) && !!ourTurn(e);
+  const noReply = e => !closed(e) && !callUpcoming(e) && !ourTurn(e) && quietDays(e) > 15;
   const active = e => !closed(e) && !noReply(e);
   const STAGES = [
     ["all", "All", () => true],
@@ -66,8 +69,8 @@
     if (e.status === "Completed") return ["ok", "Completed"];
     if (callUpcoming(e)) return ["ok", "Call " + dayTime(e.call_at) + (e.call_with ? " with " + e.call_with : "")];
     const m = lastMail(e);
-    if (noReply(e)) return ["warn", m && m.from === "Client" ? "We have not replied since " + day(m.at) + " (over 15 days)" : "No reply from client for over 15 days" + (m ? " (since " + day(m.at) + ")" : "") + " – follow up?"];
-    if (waiting(e)) return ["warn", "Client is waiting for a reply (" + ago(m.at) + ")"];
+    if (waiting(e)) { const h = waitHours(e); return [h > 3 ? "late" : "warn", (m ? "Client is waiting for our reply" : "New enquiry – not answered yet") + " (" + ago(ourTurn(e)) + ")" + (h > 3 ? " – overdue" : "")]; }
+    if (noReply(e)) return ["warn", "No reply from client for over 15 days" + (m ? " (since " + day(m.at) + ")" : "") + " – follow up?"];
     if (e.status === "Paid") return ["ok", "Paid – start the work"];
     if (e.status === "Draft shared") return ["calm", "Draft shared – waiting for the client to approve"];
     if (e.status === "Draft approved") return ["ok", "Draft approved – file it"];
@@ -123,7 +126,8 @@
       save.disabled = false;
     } }, "Save");
 
-    const wrap = el("div", { class: "enq-row" });
+    const wh = waiting(e) ? waitHours(e) : 0;
+    const wrap = el("div", { class: "enq-row" + (wh > 24 ? " late2" : wh > 3 ? " late1" : "") });
     const head = el("button", { type: "button", class: "enq-head", "aria-expanded": "false", onclick: () => {
       const open = wrap.classList.toggle("open");
       head.setAttribute("aria-expanded", open ? "true" : "false");
@@ -208,7 +212,13 @@
           try { await api("/api/admin/enquiries/" + e.id + "/reply", { method: "POST", body: { mailbox: from.value, body: box.value } }); mailsLoaded = false; await mailPane.onshow(); }
           catch (err) { msg(rm, err.message); send.disabled = false; }
         } }, "Send reply");
-        const replyBox = el("div", { class: "enq-reply" }, el("h4", {}, "Reply to " + (e.name || e.email)),
+        const nm = el("span", { class: "m", role: "status" });
+        const noNeed = waiting(e) ? el("p", { class: "enq-noneed" }, "This client is waiting for our reply (" + ago(ourTurn(e)) + "). ",
+          el("button", { class: "btn small", type: "button", onclick: async () => {
+            try { const r3 = await api("/api/admin/enquiries/" + e.id, { method: "PUT", body: { no_reply_needed: true } }); e.nag_off = r3.nag_off; render(); }
+            catch (err) { msg(nm, err.message); }
+          } }, "No reply needed"), " ", nm) : "";
+        const replyBox = el("div", { class: "enq-reply" }, noNeed, el("h4", {}, "Reply to " + (e.name || e.email)),
           el("p", { class: "muted", style: "margin:0 0 8px;font-size:.85rem" }, "Sent as a normal email from the Gmail you choose, in the same thread" + (lastIn ? "" : " (first email to this client)") + ". It goes out within about a minute and then shows above."),
           el("label", {}, "Send from"), from, el("label", {}, "Your reply"), box, el("p", { style: "margin-top:10px" }, send), rm);
 

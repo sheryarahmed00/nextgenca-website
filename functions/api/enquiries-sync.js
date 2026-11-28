@@ -11,7 +11,7 @@ import { maybeRunReminders } from "../_shared/reminders.js";
 import { verifyGoogleIdToken } from "../_shared/google-id.js";
 
 const SENDERS = { "sheryar@nextgenca.co.uk": "Sheryar", "fiza@nextgenca.co.uk": "Fiza", "info@nextgenca.co.uk": "Fiza" };
-import { ensureEnquirySchema, enqEmail, enqText, enqBody, enqDate, enqLink, MAILBOXES } from "../_shared/enquiries.js";
+import { ensureEnquirySchema, enqEmail, enqText, enqBody, enqDate, enqLink, MAILBOXES, maybeNagWaiting } from "../_shared/enquiries.js";
 
 export async function onRequestPost({ request, env }) {
   try {
@@ -127,6 +127,7 @@ export async function onRequestPost({ request, env }) {
       for (let j = 0; j < gone.length; j += 40) await env.DB.batch(gone.slice(j, j + 40));
     }
     await maybeRunReminders(env, request);
+    await maybeNagWaiting(env, { force: env.DEV_MODE === "1" && b.nag_force === true });
     return json({ ok: true, saved, outbox });
   } catch (e) {
     console.log("enquiries-sync error", e && e.message);

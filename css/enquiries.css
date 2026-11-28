@@ -84,3 +84,6 @@
 .enq-reply{margin-top:18px;padding:16px;background:#fff;border:1px solid var(--rule);border-top:3px solid var(--gold);border-radius:6px}
 .enq-reply h4{margin:0 0 6px}.enq-reply textarea{width:100%;font:inherit;line-height:1.5}
 .enq-wabox{margin-top:14px;padding:10px 14px;border:1px dashed #c7cfdb;border-radius:6px;background:#fff}.enq-wabox summary{cursor:pointer;font-weight:600}
+.enq-next.late{color:#b42318;font-weight:700}
+.enq-row.late1{box-shadow:inset 4px 0 0 #e5484d;background:#fff6f5}.enq-row.late2{box-shadow:inset 6px 0 0 #b42318;background:#fde7e4}
+.enq-noneed{margin:0 0 12px;padding:10px 12px;background:#fff6f5;border:1px solid #f3c2bd;border-radius:6px;color:#b42318;font-weight:600}

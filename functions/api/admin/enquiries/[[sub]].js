@@ -2,7 +2,7 @@
 //   GET  /api/admin/enquiries?q=&status=     list
 //   PUT  /api/admin/enquiries/:id            { status, notes }
 import { json, bad, ensureSchema, sameOrigin, getSession, audit, nowIso } from "../../../_shared/portal.js";
-import { ensureEnquirySchema, enqText, enqBody, enqDate, ENQ_STATUSES, MAILBOXES, linkPortalToEnquiries } from "../../../_shared/enquiries.js";
+import { ensureEnquirySchema, enqText, enqBody, enqDate, ENQ_STATUSES, MAILBOXES, linkPortalToEnquiries, waitingSince } from "../../../_shared/enquiries.js";
 
 export async function onRequest({ request, env, params }) {
   try {
@@ -91,8 +91,15 @@ export async function onRequest({ request, env, params }) {
       let b = {};
       try { b = await request.json(); } catch {}
       const id = Number(sub[0]);
-      const e = await env.DB.prepare("SELECT id, email FROM enquiries WHERE id = ?").bind(id).first();
+      const e = await env.DB.prepare("SELECT * FROM enquiries WHERE id = ?").bind(id).first();
       if (!e) return bad("Not found.", 404);
+      // "No reply needed": the client's last email needs no answer, so stop the reminders for that email
+      if (b.no_reply_needed !== undefined) {
+        const w = waitingSince(e);
+        await env.DB.prepare("UPDATE enquiries SET nag_off = ? WHERE id = ?").bind(b.no_reply_needed && w ? w.at : null, id).run();
+        await audit(env, request, s.email, "enquiry_no_reply_needed", `${e.email}: ${b.no_reply_needed ? "on" : "off"}`);
+        return json({ ok: true, nag_off: b.no_reply_needed && w ? w.at : null });
+      }
       const status = ENQ_STATUSES.includes(b.status) ? b.status : null;
       if (!status) return bad("Please choose a status.");
       const notes = enqText(b.notes, 3000);

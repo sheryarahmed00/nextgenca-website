@@ -3,6 +3,8 @@
 // Fiza's Google accounts (POST /api/enquiries-sync). Status and notes are typed
 // by the team in the admin page and are never overwritten by the sync.
 
+import { sendEmail } from "./portal.js";
+
 export const ENQ_STATUSES = ["New", "Call booked", "Quote sent", "Engagement sent", "Paid", "Draft shared", "Draft approved", "Completed", "Lost", "Not a lead"];
 export const MAILBOXES = { Sheryar: "sheryar", Fiza: "fiza" };
 
@@ -30,6 +32,8 @@ export async function ensureEnquirySchema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS sync_senders (email TEXT PRIMARY KEY, aud TEXT NOT NULL, created_at TEXT NOT NULL)`),
   ]);
   try { await env.DB.prepare("UPDATE enquiries SET status = 'Completed' WHERE status = 'Work done'").run(); } catch (e) {}
+  // reminders to the team while a client waits for our reply
+  for (const c of ["nag_for TEXT", "nag_sent_at TEXT", "nag_off TEXT"]) { try { await env.DB.prepare("ALTER TABLE enquiries ADD COLUMN " + c).run(); } catch (e) {} }
   ready = true;
 }
 
@@ -100,4 +104,50 @@ export async function linkPortalToEnquiries(env) {
     }
     if (stmts.length) await env.DB.batch(stmts);
   }
+}
+
+// ---------------------------------------------------------------- "client is waiting" reminders to the team
+// A client wrote last (or filled the website form) and nobody has answered for 3 hours: the team is emailed,
+// and again every 3 hours until someone replies. 08:00-21:00 UK only, for up to 7 days per client email.
+// Stops when we reply, when the enquiry is Lost / Not a lead / Completed, or "No reply needed" is pressed.
+export const NAG_HOURS = 3;
+export function waitingSince(e) {
+  const s = Date.parse(e.sheryar_last_at || "") || 0, f = Date.parse(e.fiza_last_at || "") || 0;
+  if (!s && !f) return e.form_at && e.status === "New" ? { at: e.form_at, mailbox: null } : null;
+  const m = s >= f ? { at: e.sheryar_last_at, from: e.sheryar_last_from, mailbox: "Sheryar" } : { at: e.fiza_last_at, from: e.fiza_last_from, mailbox: "Fiza" };
+  return m.from === "Client" ? m : null;
+}
+export async function maybeNagWaiting(env, { force } = {}) {
+  try {
+    await ensureEnquirySchema(env);
+    const uk = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/London" }));
+    if (!force && (uk.getHours() < 8 || uk.getHours() >= 21)) return 0;
+    const now = Date.now(), nowS = new Date(now).toISOString();
+    if (!force) {
+      const last = await env.DB.prepare("SELECT v FROM settings WHERE k = 'enq_nag_run'").first();
+      if (last && now - Date.parse(last.v) < 10 * 60000) return 0;
+      await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('enq_nag_run', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(nowS).run();
+    }
+    const r = await env.DB.prepare("SELECT * FROM enquiries WHERE status NOT IN ('Lost', 'Not a lead', 'Completed')").all();
+    const due = [];
+    for (const e of r.results) {
+      const w = waitingSince(e); if (!w) continue;
+      const age = now - Date.parse(w.at);
+      if (!(age > NAG_HOURS * 3600000) || age > 7 * 864e5) continue;
+      if (e.nag_off === w.at) continue;
+      if (e.nag_for === w.at && e.nag_sent_at && now - Date.parse(e.nag_sent_at) < NAG_HOURS * 3600000 - 5 * 60000) continue;
+      due.push({ e, w, hours: Math.floor(age / 3600000) });
+    }
+    if (!due.length) return 0;
+    due.sort((a, b) => b.hours - a.hours);
+    const how = h => h < 48 ? h + " hours" : Math.floor(h / 24) + " days";
+    const lines = due.map(({ e, w, hours }) => `- ${e.name || e.email} <${e.email}>: waiting ${how(hours)}${w.mailbox ? " (in " + w.mailbox + "'s inbox)" : " (website form, not answered yet)"}${e.service ? " - " + e.service : ""}`);
+    const to = new Set([String(env.NOTIFY_EMAIL || "").trim().toLowerCase()].filter(Boolean));
+    for (const d of due) if (d.w.mailbox && MAILBOXES[d.w.mailbox]) to.add(MAILBOXES[d.w.mailbox] + "@nextgenca.co.uk");
+    const subject = due.length === 1 ? `Reply needed: ${due[0].e.name || due[0].e.email} has waited ${how(due[0].hours)}` : `Reply needed: ${due.length} clients are waiting`;
+    const text = `These clients wrote to us and have had no reply for more than ${NAG_HOURS} hours:\n\n${lines.join("\n")}\n\nReply from the portal: https://nextgenca.co.uk/portal-admin (Enquiries & Calls > the client > Messages & reply).\nIf an email needs no answer, open the client and press "No reply needed".\n\nThis reminder repeats every ${NAG_HOURS} hours (08:00-21:00) until someone replies.`;
+    for (const addr of to) await sendEmail(env, addr, subject, text, { noCc: true });
+    await env.DB.batch(due.map(({ e, w }) => env.DB.prepare("UPDATE enquiries SET nag_for = ?, nag_sent_at = ? WHERE id = ?").bind(w.at, nowS, e.id)));
+    return due.length;
+  } catch (err) { console.log("nag failed", err && err.message); return 0; }
 }

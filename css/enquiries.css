@@ -8,7 +8,7 @@
 .enq-list{background:#fff;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
 .enq-row{border-bottom:1px solid var(--rule)}
 .enq-row:last-child{border-bottom:0}
-.enq-head{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.5fr) minmax(0,1.4fr) 150px;gap:18px;align-items:center;padding:14px 16px;cursor:pointer;width:100%;background:none;border:0;text-align:left;font:inherit;color:inherit}
+.enq-head{display:grid;grid-template-columns:62px minmax(0,1.25fr) minmax(0,1.5fr) minmax(0,1.45fr) 150px;gap:18px;align-items:center;padding:14px 16px;cursor:pointer;width:100%;background:none;border:0;text-align:left;font:inherit;color:inherit}
 .enq-head:hover{background:#fafbfd}
 .enq-who b{display:block;font-size:1rem}
 .enq-who small{color:var(--muted);font-size:.8rem;word-break:break-all}
@@ -37,6 +37,8 @@
 @media (max-width:760px){
   .enq-sum{grid-template-columns:1fr 1fr}
   .enq-head{grid-template-columns:1fr auto;gap:6px}
+  .enq-cols{display:none}
+  .enq-ref{grid-column:1/2;font-size:.72rem}
   .enq-svc,.enq-next{grid-column:1/2}
   .enq-head .pill{grid-row:1}
   .enq-arrow{display:none}
@@ -87,3 +89,10 @@
 .enq-next.late{color:#b42318;font-weight:700}
 .enq-row.late1{box-shadow:inset 4px 0 0 #e5484d;background:#fff6f5}.enq-row.late2{box-shadow:inset 6px 0 0 #b42318;background:#fde7e4}
 .enq-noneed{margin:0 0 12px;padding:10px 12px;background:#fff6f5;border:1px solid #f3c2bd;border-radius:6px;color:#b42318;font-weight:600}
+.enq-cols{display:grid;grid-template-columns:62px minmax(0,1.25fr) minmax(0,1.5fr) minmax(0,1.45fr) 150px;gap:18px;padding:10px 16px;background:#f6f8fb;border-bottom:1px solid var(--rule);font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.enq-ref{font-size:.78rem;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.enq-steps span.missed{background:#fdecea;color:#b42318}
+.pill.call-upcoming{background:#e8f5ee;color:var(--ok)}.pill.call-due{background:#fff4e0;color:var(--warn)}.pill.call-done{background:#e6eefb;color:#1d4f9c}.pill.call-missed{background:#fdecea;color:#b42318}.pill.call-none{background:#eef1f7;color:#33415c}
+.enq-callbar{padding:10px 16px 12px 96px;font-size:.88rem;font-weight:600;color:var(--warn);background:#fffaf0;border-top:1px dashed #f0dcb4}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid #c7cfdb}
+@media (max-width:760px){.enq-callbar{padding-left:16px}}

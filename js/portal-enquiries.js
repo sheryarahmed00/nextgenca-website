@@ -34,6 +34,18 @@
       : { at: e.fiza_last_at, from: e.fiza_last_from, who: "Fiza" };
   }
   const callUpcoming = e => e.call_at && t(e.call_at) > now();
+  // Reference number for every enquiry (never changes), e.g. E-0012
+  const ref = e => "E-" + String(e.id).padStart(4, "0");
+  // The booked call: upcoming / due (time has passed, nobody said what happened) / done / missed
+  const callResult = e => (e.call_at && e.call_result_for === e.call_at ? e.call_result : null);
+  const callState = e => !e.call_at ? "none" : callUpcoming(e) ? "upcoming" : callResult(e) || "due";
+  const callOpen = e => callState(e) === "due" && ["New", "Call booked"].includes(e.status) && now() - t(e.call_at) < 21 * 864e5;
+  const until = at => {
+    const m = Math.max(0, Math.round((t(at) - now()) / 60000));
+    if (m < 60) return m + " min";
+    if (m < 48 * 60) return Math.floor(m / 60) + "h " + (m % 60) + "m";
+    return Math.round(m / 1440) + " days";
+  };
   const WON = ["Paid", "Draft shared", "Draft approved", "Completed"];
   const completed = e => e.status === "Completed";
   const won = e => WON.includes(e.status) && !completed(e);
@@ -67,9 +79,11 @@
     if (e.status === "Lost") return ["calm", "Lost"];
     if (autoLost(e)) return ["calm", "Lost – no contact for over 30 days (comes back if they email)"];
     if (e.status === "Completed") return ["ok", "Completed"];
-    if (callUpcoming(e)) return ["ok", "Call " + dayTime(e.call_at) + (e.call_with ? " with " + e.call_with : "")];
+    if (callUpcoming(e)) return [t(e.call_at) - now() < 36e5 ? "warn" : "ok", "Call in " + until(e.call_at) + " · " + dayTime(e.call_at) + (e.call_with ? " with " + e.call_with : "")];
     const m = lastMail(e);
     if (waiting(e)) { const h = waitHours(e); return [h > 3 ? "late" : "warn", (m ? "Client is waiting for our reply" : "New enquiry – not answered yet") + " (" + ago(ourTurn(e)) + ")" + (h > 3 ? " – overdue" : "")]; }
+    if (callOpen(e)) return ["warn", "Call time passed (" + ago(e.call_at) + ") – mark it Done or Missed"];
+    if (callState(e) === "missed" && early(e)) return ["late", "Call missed on " + day(e.call_at) + " – rebook"];
     if (noReply(e)) return ["warn", "No reply from client for over 15 days" + (m ? " (since " + day(m.at) + ")" : "") + " – follow up?"];
     if (e.status === "Paid") return ["ok", "Paid – start the work"];
     if (e.status === "Draft shared") return ["calm", "Draft shared – waiting for the client to approve"];
@@ -85,8 +99,16 @@
     const m = lastMail(e);
     return el("div", { class: "enq-steps" },
       el("span", { class: e.form_at ? "done" : "" }, e.form_at ? "Form " + day(e.form_at) : "No form"),
-      el("span", { class: e.call_at ? "done" : "" }, e.call_at ? "Call " + day(e.call_at) : "No call"),
+      el("span", { class: !e.call_at ? "" : callState(e) === "missed" ? "missed" : "done" }, !e.call_at ? "No call" : "Call " + day(e.call_at) + ({ done: " ✓ done", missed: " ✗ missed", due: " ?" }[callState(e)] || "")),
       el("span", { class: m ? "done" : "" }, m ? emails((e.sheryar_count || 0) + (e.fiza_count || 0)) : "No emails"));
+  }
+
+  // The status badge; for a booked call it says where the call stands
+  function statusPill(e) {
+    if (e.status !== "Call booked") return pill(e.status);
+    const c = callState(e);
+    const txt = { upcoming: "Call in " + until(e.call_at), due: "Call – confirm", done: "Call done", missed: "Call missed", none: "Call booked" }[c];
+    return el("span", { class: "pill call-" + c }, txt);
   }
 
   function mailBox(e, who, key) {
@@ -132,10 +154,19 @@
       const open = wrap.classList.toggle("open");
       head.setAttribute("aria-expanded", open ? "true" : "false");
     } },
+      el("div", { class: "enq-ref" }, ref(e)),
       el("div", { class: "enq-who" }, el("b", {}, e.name || e.email.split("@")[0]), el("small", {}, e.email)),
       el("div", { class: "enq-svc" }, el("span", { class: "enq-topic", title: topic(e) }, topic(e) || el("span", { class: "muted", style: "font-weight:400" }, "No subject")), steps(e)),
       el("div", { class: "enq-next " + cls }, text, lastMail(e) ? el("small", {}, "Last email " + dayTime(lastMail(e).at)) : ""),
-      el("div", { style: "display:flex;gap:10px;align-items:center" }, pill(e.status), el("span", { class: "enq-arrow", "aria-hidden": "true" }, "›")));
+      el("div", { style: "display:flex;gap:10px;align-items:center" }, statusPill(e), el("span", { class: "enq-arrow", "aria-hidden": "true" }, "›")));
+    const setCall = async (v, box) => {
+      try { const r4 = await api("/api/admin/enquiries/" + e.id, { method: "PUT", body: { call_result: v } }); e.call_result = r4.call_result; e.call_result_for = r4.call_result_for; render(); }
+      catch (err) { if (box) msg(box, err.message); }
+    };
+    const cbm = el("span", { class: "m", role: "status" });
+    const callBar = callOpen(e) ? el("div", { class: "enq-callbar" }, "Call was booked for " + dayTime(e.call_at) + (e.call_with ? " with " + e.call_with : "") + ". Did it happen? ",
+      el("button", { class: "btn small", type: "button", onclick: () => setCall("done", cbm) }, "Call done"), " ",
+      el("button", { class: "btn small ghost", type: "button", onclick: () => setCall("missed", cbm) }, "Missed"), " ", cbm) : "";
 
     // ----- details: three tabs -----
     const tabBtns = [], panes = [];
@@ -254,7 +285,11 @@
         e.call_at
           ? [el("p", {}, el("b", {}, dayTime(e.call_at)), e.call_with ? " with " + e.call_with : ""),
              e.call_booked_at ? el("p", { class: "muted" }, "Booked on " + dayTime(e.call_booked_at)) : "",
-             el("p", { class: "muted" }, callUpcoming(e) ? "Coming up" : "This call has already happened")]
+             el("p", { class: "muted" }, { upcoming: "Coming up in " + until(e.call_at), due: "The time has passed – did it happen?", done: "Marked as done ✓", missed: "Marked as missed ✗" }[callState(e)]),
+             callUpcoming(e) ? "" : el("p", {},
+               el("button", { class: "btn small", type: "button", onclick: () => setCall("done") }, "Call done"), " ",
+               el("button", { class: "btn small ghost", type: "button", onclick: () => setCall("missed") }, "Missed"), " ",
+               callResult(e) ? el("button", { class: "btn small ghost", type: "button", onclick: () => setCall(null) }, "Clear") : "")]
           : el("p", { class: "muted" }, "No call booked.")),
       el("div", { class: "enq-save" }, st, notes, save),
       m);
@@ -280,7 +315,7 @@
           catch (err) { alert(err.message); }
         } }, el("i", {}, i < at || (i === at && at === WON.length - 1) ? "✓" : String(i + 1)), label)));
     }
-    wrap.append(head, prog, body);
+    wrap.append(head, callBar, prog, body);
     return wrap;
   }
 
@@ -288,7 +323,7 @@
     const q = $("enqSearch").value.trim().toLowerCase();
     const stage = STAGES.find(x => x[0] === view) || STAGES[0];
     return items.filter(e => {
-      if (q && ![e.name, e.email, e.service, e.phone].join(" ").toLowerCase().includes(q)) return false;
+      if (q && ![ref(e), e.name, e.email, e.service, e.phone].join(" ").toLowerCase().includes(q)) return false;
       return stage[2](e);
     }).sort((a, b) => {
       // newest email first (from either inbox, or the website form), then newest call booking
@@ -312,7 +347,7 @@
     summary();
     const list = filtered();
     $("enqBox").replaceChildren(list.length
-      ? el("div", { class: "enq-list" }, list.map(row))
+      ? el("div", { class: "enq-list" }, el("div", { class: "enq-cols", "aria-hidden": "true" }, el("span", {}, "No."), el("span", {}, "Client"), el("span", {}, "Enquiry"), el("span", {}, "Next step · last contact"), el("span", {}, "Status")), list.map(row))
       : el("div", { class: "card" }, el("p", { class: "muted" }, "Nothing in this tab right now.")));
   }
 

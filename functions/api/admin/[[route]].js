@@ -135,6 +135,11 @@ async function getClient(env, id, request) {
   await ensureDocExtras(env);
   try { await backfillKyc(env, request, id); } catch (e) { console.log("kyc backfill failed", e && e.message); }
   await ensureDueSchema(env);
+  // Agreements issued before every agreement got its own work line: add the missing line once (any status counts as having one).
+  try {
+    const miss = await env.DB.prepare("SELECT e.service, e.period, e.created_at FROM engagements e WHERE e.client_id = ? AND NOT EXISTS (SELECT 1 FROM services s WHERE s.client_id = e.client_id AND s.service = e.service) GROUP BY e.service").bind(id).all();
+    for (const e of miss.results) await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, created_at, updated_at) VALUES (?, ?, ?, NULL, 'Not started', ?, ?, ?)").bind(id, e.service, e.period || null, e.created_at.slice(0, 10), e.created_at, e.created_at).run();
+  } catch (e) { console.log("work backfill", e && e.message); }
   const [c, sv, d, o, en, inv, cl] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(id),
     env.DB.prepare("SELECT * FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),

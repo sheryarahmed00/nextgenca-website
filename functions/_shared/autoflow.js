@@ -11,6 +11,13 @@ import {
 } from "./portal.js";
 
 // Creates the engagement letter, the invoice and the document checklist, then emails the client.
+export async function addWorkForAgreement(env, clientId, service, period, docsNeeded) {
+  const have = await env.DB.prepare("SELECT id FROM services WHERE client_id = ? AND service = ? AND COALESCE(period, '') = COALESCE(?, '') AND status NOT IN ('Submitted', 'Completed')").bind(clientId, service, period || null).first();
+  if (have) return;
+  const now = nowIso();
+  await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(clientId, service, period || null, docsNeeded ? "Waiting for your documents." : null, docsNeeded ? "Waiting for client" : "Not started", now.slice(0, 10), now, now).run();
+}
 export async function sendAgreementAndInvoice(env, request, c, { service, period, scope, pence, checklist, actor, idChecked, prepaid }) {
   const st = await getSettings(env);
   const letter = renderLetter(st.letter_template || DEFAULT_LETTER, {
@@ -37,6 +44,8 @@ export async function sendAgreementAndInvoice(env, request, c, { service, period
   const items = (checklist || []).map(x => String(x).trim().slice(0, 150)).filter(Boolean).slice(0, 30);
   if (items.length) await env.DB.batch(items.map(label => env.DB.prepare("INSERT INTO checklist (client_id, engagement_id, label, created_at) VALUES (?, ?, ?, ?)").bind(c.id, eid, label, now)));
   await env.DB.prepare("UPDATE clients SET stage = 'active', active = 1 WHERE id = ?").bind(c.id).run();
+  // every agreement is a piece of work: list it under "Work and status" (unless the same work is already there, e.g. created with its deadline)
+  await addWorkForAgreement(env, c.id, service, period, items.length);
   await audit(env, request, actor, idChecked ? "kyc_approved_and_agreement_sent" : "agreement_sent", `client#${c.id} ${service} ${gbp(pence)} ${number}${prepaid ? " (already paid)" : ""}`);
   await sendEmail(env, c.email, prepaid ? "Your NextGen agreement is ready to sign" : "Your NextGen agreement and invoice are ready",
     `Dear ${c.name},\n\n${idChecked ? "Thank you, your ID has been checked. " : ""}Your agreement${prepaid ? "" : " and invoice"} for ${service} (${gbp(pence)}) ${prepaid ? "is" : "are"} ready in your client portal.${prepaid ? " We have already received your payment, thank you (receipt: invoice " + number + ", paid)." : ""}\n\n1. Read and sign the agreement\n${prepaid ? "" : "2. Pay the invoice (" + number + ")\n"}${prepaid ? "2" : "3"}. Upload the documents on your checklist\n\nIt takes about 2 minutes on your phone: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);

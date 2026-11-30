@@ -41,9 +41,9 @@ export async function onRequestPost({ request, env }) {
   if (!inv) return ok();
   const actor = "stripe";
   const sur = Math.max(0, Math.floor(Number(session.metadata.surcharge_pence) || 0));
-  const method = (session.payment_method_types || []).includes("bacs_debit") ? "Direct Debit (Stripe)" : sur ? `Business card (Stripe), card fee ${gbp(sur)} paid on top` : "Card (Stripe)";
+  const method = ((session.payment_method_types || []).includes("bacs_debit") ? "Direct Debit (Stripe)" : "Card (Stripe)") + (sur ? `, processing fee ${gbp(sur)} paid on top` : "");
 
-  // Never trust an amount we did not ask for. A business card fee we added ourselves is paid on top (at most 5% + 20p, rounded up).
+  // Never trust an amount we did not ask for. A processing fee we added ourselves is paid on top (at most 5% + 20p, rounded up).
   const fee = Math.max(0, Math.floor(Number(session.metadata.surcharge_pence) || 0));
   const feeOk = fee <= Math.ceil((Number(inv.amount_pence) + 20) / 0.95) - Number(inv.amount_pence);
   if (session.currency !== "gbp" || !feeOk || Number(session.amount_total) !== Number(inv.amount_pence) + fee) {

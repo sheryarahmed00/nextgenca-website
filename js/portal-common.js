@@ -47,7 +47,45 @@
       btns.forEach(x => { x.setAttribute("aria-selected", x === b ? "true" : "false"); document.getElementById(x.dataset.tab).classList.toggle("hide", x !== b); });
     }));
   }
-  window.P = { api, el, msg, date, size, pill, table, busy, tabs };
+  // Chat box used by the client portal and the admin portal. Asks for new messages every few seconds while it is on screen.
+  // url: where to read/post; mine: "client" or "firm" (which side this page is). Returns { node, start(), stop() }.
+  function chatBox(url, mine, opts) {
+    opts = opts || {};
+    const list = el("div", { class: "chat-list", role: "log", "aria-live": "polite" });
+    const txt = el("textarea", { class: "chat-text", rows: 2, maxlength: 3000, placeholder: opts.placeholder || "Write a message…" });
+    const m = el("div", { role: "status" });
+    const send = el("button", { class: "btn gold", type: "button" }, "Send");
+    let last = 0, timer = null, busyNow = false, empty = true;
+    const when = v => new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const add = x => {
+      if (empty) { list.replaceChildren(); empty = false; }
+      list.append(el("div", { class: "chat-msg " + (x.side === mine ? "mine" : "theirs") }, el("div", { class: "chat-body" }, x.body), el("div", { class: "chat-meta" }, (x.side === mine ? "You" : x.side === "client" ? (opts.clientName || "Client") : x.author || "NextGen") + " · " + when(x.at))));
+      last = Math.max(last, x.id);
+    };
+    async function pull() {
+      if (busyNow || document.hidden) return; busyNow = true;
+      try {
+        const r = await api(url + "?after=" + last);
+        const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+        if (r.messages.length) { r.messages.forEach(add); if (atEnd || last === 0) list.scrollTop = list.scrollHeight; if (opts.onNew) opts.onNew(r.messages); }
+        else if (empty && !list.firstChild) list.append(el("p", { class: "muted", style: "margin:auto" }, opts.empty || "No messages yet."));
+      } catch (e) { if (e.status === 401) stop(); }
+      busyNow = false;
+    }
+    async function post() {
+      const v = txt.value.trim(); if (!v) return;
+      send.disabled = true; msg(m, "");
+      try { await api(url, { method: "POST", body: { text: v } }); txt.value = ""; await pull(); list.scrollTop = list.scrollHeight; }
+      catch (e) { msg(m, e.message); }
+      send.disabled = false; txt.focus();
+    }
+    send.addEventListener("click", post);
+    txt.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); post(); } });
+    function start() { stop(); pull(); timer = setInterval(pull, 5000); }
+    function stop() { if (timer) clearInterval(timer); timer = null; }
+    return { node: el("div", { class: "chat" }, list, el("div", { class: "chat-send" }, txt, send), m), start, stop };
+  }
+  window.P = { api, el, msg, date, size, pill, table, busy, tabs, chatBox };
 
   // Log out after 5 minutes with no activity (mouse, keys, touch, scroll).
   // While someone is active, a light check every minute keeps their session alive on the server.

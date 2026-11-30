@@ -34,12 +34,24 @@
     document.dispatchEvent(new Event("admin-refresh"));
     Promise.all([loadClients(), loadOrders(), loadSignups(), loadQuotes()]).catch(() => {});
   }, 60000);
+  // New chat messages from clients: checked every 15 seconds; the Clients tab shows how many are waiting.
+  let chatSeen = -1;
+  const clientsTab = document.querySelector('[data-tab="tClients"]'), clientsLabel = clientsTab ? clientsTab.textContent : "";
+  async function checkChat() {
+    if (document.hidden || $("app").classList.contains("hide")) return;
+    try {
+      const r = await api("/api/admin/chat/unread"); const n = r.items.reduce((a, x) => a + x.n, 0);
+      if (clientsTab) clientsTab.textContent = clientsLabel + (n ? " (" + n + " new message" + (n > 1 ? "s" : "") + ")" : "");
+      if (n !== chatSeen) { if (chatSeen !== -1) loadClients().catch(() => {}); chatSeen = n; }
+    } catch (e) {}
+  }
+  setInterval(checkChat, 15000); setTimeout(checkChat, 1500);
   async function loadClients() {
     const r = await api("/api/admin/clients?q=" + encodeURIComponent($("search").value));
     $("clientList").replaceChildren(...(r.items.length ? r.items.map(c => el("button", {
       type: "button", "aria-current": c.id === currentId ? "true" : "false", onclick: () => openClient(c.id),
     }, el("b", {}, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), el("small", {}, c.email), el("small", {},
-      (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : "")), c.partner_name ? el("small", { class: "via-partner" }, "Partner: " + c.partner_name) : ""))
+      (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : "")), c.n_chat ? el("small", { class: "chat-new" }, "● " + c.n_chat + " new message" + (c.n_chat > 1 ? "s" : "")) : "", c.partner_name ? el("small", { class: "via-partner" }, "Partner: " + c.partner_name) : ""))
       : [el("p", { class: "muted", style: "padding:12px" }, "No clients yet.")]));
   }
 
@@ -89,7 +101,9 @@
   }
 
   let currentPaneClient = null;
+  let clientChat = null;
   async function openClient(id, pane) {
+    if (clientChat) { clientChat.stop(); clientChat = null; }
     currentId = id; $("newClient").classList.add("hide");
     const d = await api("/api/admin/clients/" + id);
     const c = d.client;
@@ -302,11 +316,12 @@
       billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), invoices), c.stage === "active" ? onboard : null].filter(Boolean),
       orders: [el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email }))))],
       details: [el("div", { class: "card" }, el("h2", {}, "Client details"), details)],
+      chat: [el("div", { class: "card" }, el("h2", {}, "Chat with " + c.name), el("p", { class: "muted" }, "The client sees this under Messages in their portal. New messages appear here within a few seconds; the client is emailed when you write after a quiet spell."), (clientChat = window.P.chatBox("/api/admin/clients/" + id + "/chat", "firm", { clientName: c.name, placeholder: "Write to " + c.name + "…", onNew: () => loadClients() })).node)],
     };
-    const labels = { overview: "Overview", work: "Work", docs: "Documents" + (pendingApproval ? " (" + pendingApproval + ")" : ""), billing: "Billing" + (unpaid ? " (" + unpaid + ")" : ""), orders: "Orders", details: "Details" };
+    const labels = { overview: "Overview", work: "Work", docs: "Documents" + (pendingApproval ? " (" + pendingApproval + ")" : ""), billing: "Billing" + (unpaid ? " (" + unpaid + ")" : ""), chat: "Chat" + (d.chatUnread ? " (" + d.chatUnread + " new)" : ""), orders: "Orders", details: "Details" };
     const body = el("div");
     const tabsEl = el("div", { class: "tabs subtabs", role: "tablist" });
-    const showPane = k => { window.__clientPane = k; [...tabsEl.children].forEach(b => b.setAttribute("aria-selected", b.dataset.k === k)); body.replaceChildren(...panes[k]); };
+    const showPane = k => { window.__clientPane = k; if (clientChat) { if (k === "chat") clientChat.start(); else clientChat.stop(); } [...tabsEl.children].forEach(b => b.setAttribute("aria-selected", b.dataset.k === k)); body.replaceChildren(...panes[k]); };
     Object.keys(panes).forEach(k => tabsEl.append(el("button", { role: "tab", type: "button", "data-k": k, onclick: () => showPane(k) }, labels[k])));
     $("clientView").replaceChildren(head, tabsEl, body);
     showPane(pane && panes[pane] ? pane : (c.stage === "kyc" || c.stage === "review" ? "overview" : window.__clientPane && window.__clientPane !== "overview" && currentPaneClient === id ? window.__clientPane : "overview"));
@@ -387,7 +402,11 @@
   });
 
   // ----- quotes -----
-  const QSTATUS = { sent: "Sent", viewed: "Viewed", accepted: "Accepted", invoiced: "Closed – invoiced", expired: "Expired", withdrawn: "Withdrawn", replaced: "Replaced", declined: "Declined" };
+  // "invoiced" is shown by what happened to the invoice: paid or still waiting
+  const qLabel = (q, invStatus) => q.kind === "invite" && q.status === "invoiced" ? "Closed – portal open"
+    : q.status === "invoiced" ? (invStatus === "paid" ? "Quote closed – payment received" : invStatus === "cancelled" ? "Quote closed – invoice cancelled" : "Quote closed – waiting for payment")
+    : QSTATUS[q.status] || q.status;
+  const QSTATUS = { sent: "Sent", viewed: "Viewed", accepted: "Accepted", invoiced: "Quote closed", expired: "Expired", withdrawn: "Withdrawn", replaced: "Replaced", declined: "Declined" };
   function setupQuotes() {
     const sel = $("qService");
     meta.services.forEach(x => sel.append(el("option", { value: x }, x)));
@@ -418,12 +437,26 @@
   async function loadQuotes() {
     const r = await api("/api/admin/quotes?status=" + encodeURIComponent($("quoteFilter").value));
     const open = r.items.filter(q => ["sent", "viewed", "accepted"].includes(q.status)).length;
+    // Quotes issued -> accepted -> payment received, for this month / last 30 days / all time
+    const PER = { month: "This month", d30: "Last 30 days", all: "All time" };
+    const per = window.__qPer || "all", f = (r.funnel || {})[per];
+    if (f) {
+      const pc = (a, b) => b ? Math.round(a * 100 / b) + "%" : "–";
+      const tile = (n, label, money, sub) => el("div", {}, el("b", {}, n), el("span", {}, label), el("small", { class: "muted", style: "display:block" }, gbp(money) + (sub ? " · " + sub : "")));
+      $("quoteFunnel").replaceChildren(
+        el("div", { class: "row", style: "gap:6px;margin-bottom:8px;flex-wrap:wrap" }, Object.entries(PER).map(([k, l]) => el("button", { type: "button", class: "btn small" + (k === per ? "" : " line"), onclick: () => { window.__qPer = k; loadQuotes(); } }, l))),
+        el("div", { class: "kpis" },
+          tile(f.issued || 0, "Quotes issued", f.issued_p, (f.waiting || 0) + " waiting for the client"),
+          tile(f.accepted || 0, "Accepted", f.accepted_p, pc(f.accepted, f.issued) + " of issued"),
+          tile(f.paid || 0, "Payment received", f.paid_p, pc(f.paid, f.accepted) + " of accepted")));
+    }
     $("quoteCount").textContent = !$("quoteFilter").value && open ? "(" + open + " open)" : "";
     $("quotesBox").replaceChildren(table([
       ["Quote", q => el("span", {}, el("b", {}, q.number), el("div", { class: "muted" }, date(q.created_at)))],
       ["Client", q => el("span", {}, el("b", {}, q.name), el("div", { class: "muted" }, q.email))],
       ["Service", q => q.service], ["Fee", q => q.kind === "invite" ? el("span", { class: "muted" }, "Invite only") : el("span", {}, gbp(q.fee_pence), q.prepaid ? el("div", { class: "muted" }, "Already paid") : null, q.no_kyc ? el("div", { class: "muted" }, "No ID check") : null)],
-      ["Status", q => el("span", {}, pill(q.kind === "invite" && q.status === "invoiced" ? "Closed – portal open" : QSTATUS[q.status] || q.status), q.invoice_number ? el("div", { class: "muted" }, q.invoice_number) : null)],
+      ["Status", q => el("span", {}, el("span", { class: "pill " + (q.inv_status === "paid" ? "Paid" : q.status === "invoiced" && q.kind !== "invite" ? "Waiting" : "") }, qLabel(q, q.inv_status)),
+        q.invoice_number ? el("div", { class: "muted" }, q.invoice_number + (q.inv_status === "paid" && q.paid_at ? " · paid " + date(q.paid_at) : "")) : null)],
       ["", q => el("button", { class: "btn line small", type: "button", onclick: () => openQuote(q.id) }, "Open")],
     ], r.items, "No quotes yet."));
   }
@@ -440,7 +473,7 @@
       await api("/api/admin/quotes/" + id + "/withdraw", { method: "POST" }); openQuote(id); loadQuotes();
     } }, "Withdraw"));
     $("quoteView").replaceChildren(el("div", { class: "card" },
-      el("h2", {}, q.number + " · " + (q.kind === "invite" && q.status === "invoiced" ? "Closed – portal open" : QSTATUS[q.status] || q.status)),
+      el("h2", {}, q.number + " · " + qLabel(q, d.invoice && d.invoice.status)),
       el("div", { class: "bank" },
         el("div", {}, el("span", {}, "Client"), el("span", {}, q.name + " <" + q.email + ">")),
         q.company ? el("div", {}, el("span", {}, "Company"), el("span", {}, q.company)) : null,

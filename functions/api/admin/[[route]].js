@@ -9,6 +9,7 @@ import {
 import { backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
 
+import { chatList, chatPost, chatUnread, ensureChat } from "../../_shared/chat.js";
 import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES } from "../../_shared/partners.js";
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -53,6 +54,16 @@ export async function onRequest(context) {
     if ((x = route.match(/^clients\/(\d+)\/approve$/)) && m === "POST") return await approve(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/reject$/)) && m === "POST") return await reject(env, request, s, Number(x[1]));
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "PUT") return await updateInvoice(env, request, s, Number(x[1]));
+    if (route === "chat/unread" && m === "GET") return json({ items: await chatUnread(env) });
+    if ((x = route.match(/^clients\/(\d+)\/chat$/))) {
+      if (m === "GET") return json({ messages: await chatList(env, Number(x[1]), new URL(request.url).searchParams.get("after"), "firm") });
+      if (m === "POST") {
+        const r = await chatPost(env, Number(x[1]), "firm", s.email, (await body(request)).text);
+        if (r.error) return bad(r.error);
+        await audit(env, request, s.email, "chat_reply", `client#${x[1]}`);
+        return json(r);
+      }
+    }
     if (route === "clients" && m === "GET") return await listClients(env, request);
     if (route === "clients" && m === "POST") return await createClient(env, request, s);
     if ((x = route.match(/^clients\/(\d+)$/))) {
@@ -88,16 +99,17 @@ export async function onRequest(context) {
 async function body(request) { try { return await request.json(); } catch { return {}; } }
 
 async function listClients(env, request) {
-  await ensurePartnerSchema(env);
+  await ensurePartnerSchema(env); await ensureChat(env);
   const q = cleanText(new URL(request.url).searchParams.get("q"), 100).toLowerCase();
   const like = "%" + q.replace(/[%_]/g, "") + "%";
   const r = await env.DB.prepare(`SELECT c.*,
       (SELECT COUNT(*) FROM services WHERE client_id = c.id) AS n_services,
       (SELECT COUNT(*) FROM documents WHERE client_id = c.id) AS n_docs,
       (SELECT COUNT(*) FROM orders WHERE client_id = c.id AND status IN ('New','Accepted','In progress')) AS n_open,
+      (SELECT COUNT(*) FROM client_messages cm WHERE cm.client_id = c.id AND cm.side = 'client' AND cm.read_at IS NULL) AS n_chat,
       (SELECT p.name FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id WHERE pc.applicant_email = c.email ORDER BY pc.id DESC LIMIT 1) AS partner_name
     FROM clients c WHERE (? = '%%' OR lower(c.name) LIKE ? OR lower(c.email) LIKE ? OR lower(COALESCE(c.company,'')) LIKE ?)
-    ORDER BY c.name COLLATE NOCASE LIMIT 500`).bind(like, like, like, like).all();
+    ORDER BY n_chat > 0 DESC, c.name COLLATE NOCASE LIMIT 500`).bind(like, like, like, like).all();
   return json({ items: r.results });
 }
 
@@ -196,12 +208,19 @@ async function getClient(env, id, request) {
     const ms = await env.DB.prepare("SELECT mailbox, at, side, sender, subject, body FROM enquiry_messages WHERE email = ? ORDER BY at DESC LIMIT 300").bind(cl0.email).all();
     for (const m of ms.results) add(m.at, "message", m.side === "Client" ? "Client" : "NextGen", (m.mailbox === "WhatsApp" ? "WhatsApp" : "Email" + (m.side === "Client" ? " to " : " from ") + m.mailbox) + (m.subject ? ": " + m.subject : ""), m.body);
   } catch (e) {}
+  try {
+    await ensureChat(env);
+    const cm = await env.DB.prepare("SELECT side, author, body, at FROM client_messages WHERE client_id = ? ORDER BY id DESC LIMIT 300").bind(id).all();
+    for (const m of cm.results) add(m.at, "message", m.side === "client" ? "Client" : "NextGen", m.side === "client" ? "Portal chat message" : "Portal chat reply (" + m.author + ")", m.body);
+  } catch (e) {}
   for (const pc of partnerCases) {
     add(pc.created_at, "work", "Partner", `${pc.partner_name} ordered ${pc.ref}: ${pc.service}`, pc.note);
     for (const e of pc.events) if (e.note) add(e.at, e.note.startsWith("Partner:") ? "message" : "work", e.note.startsWith("Partner:") ? "Partner" : e.by === "system" ? "System" : "NextGen", `${pc.ref}: ${e.status}`, e.note);
   }
+  let chatNew = 0;
+  try { chatNew = (await env.DB.prepare("SELECT COUNT(*) AS n FROM client_messages WHERE client_id = ? AND side = 'client' AND read_at IS NULL").bind(id).first()).n || 0; } catch (e) {}
   activity.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-  return json({ activity, partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
+  return json({ chatUnread: chatNew, activity, partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
 }
 
 async function updateClient(env, request, s, id) {
@@ -464,8 +483,22 @@ async function listQuotes(env, request) {
   const st = new URL(request.url).searchParams.get("status") || "";
   const groups = { open: "('sent','viewed')", accepted: "('accepted')", closed: "('invoiced')", ended: "('expired','withdrawn','replaced','declined')" };
   const where = groups[st] ? `WHERE status IN ${groups[st]}` : "";
-  const r = await env.DB.prepare(`SELECT id, number, email, name, company, service, fee_pence, kind, prepaid, no_kyc, status, valid_until, created_at, viewed_at, accepted_at, invoice_number, closed_at FROM quotes ${where} ORDER BY id DESC LIMIT 300`).all();
-  return json({ items: r.results });
+  const r = await env.DB.prepare(`SELECT id, number, email, name, company, service, fee_pence, kind, prepaid, no_kyc, status, valid_until, created_at, viewed_at, accepted_at, invoice_number, closed_at,
+      (SELECT i.status FROM invoices i WHERE i.number = quotes.invoice_number) AS inv_status, (SELECT i.paid_at FROM invoices i WHERE i.number = quotes.invoice_number) AS paid_at
+    FROM quotes ${where} ORDER BY id DESC LIMIT 300`).all();
+  // Funnel: quotes issued -> accepted -> paid. Portal invites (no fee) and quotes replaced by a newer one are not counted.
+  const since = { month: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString(), d30: new Date(Date.now() - 30 * 864e5).toISOString(), all: "" };
+  const funnel = {};
+  for (const [k, from] of Object.entries(since)) {
+    const f = await env.DB.prepare(`SELECT COUNT(*) AS issued, COALESCE(SUM(q.fee_pence),0) AS issued_p,
+        SUM(CASE WHEN q.status IN ('accepted','invoiced') THEN 1 ELSE 0 END) AS accepted, COALESCE(SUM(CASE WHEN q.status IN ('accepted','invoiced') THEN q.fee_pence END),0) AS accepted_p,
+        SUM(CASE WHEN i.status = 'paid' THEN 1 ELSE 0 END) AS paid, COALESCE(SUM(CASE WHEN i.status = 'paid' THEN i.amount_pence END),0) AS paid_p,
+        SUM(CASE WHEN q.status IN ('sent','viewed') THEN 1 ELSE 0 END) AS waiting
+      FROM quotes q LEFT JOIN invoices i ON i.number = q.invoice_number
+      WHERE COALESCE(q.kind,'quote') = 'quote' AND q.status != 'replaced' AND q.created_at >= ?`).bind(from).first();
+    funnel[k] = f;
+  }
+  return json({ items: r.results, funnel });
 }
 
 async function createQuote(env, request, s) {
@@ -560,7 +593,7 @@ async function deleteClient(env, request, s, id) {
   ];
   try { await env.DB.prepare("DELETE FROM reminders WHERE service_id IN (SELECT id FROM services WHERE client_id = ?)").bind(id).run(); } catch (e) {}
   await env.DB.batch(stmts);
-  for (const t of ["client_auth", "kyc_checks"]) { try { await env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(id).run(); } catch (e) {} }
+  for (const t of ["client_auth", "kyc_checks", "client_messages"]) { try { await env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(id).run(); } catch (e) {} }
   try { await env.DB.prepare("UPDATE quotes SET client_id = NULL WHERE client_id = ?").bind(id).run(); } catch (e) {}
   await audit(env, request, s.email, "client_deleted", `#${id} ${c.name} <${c.email}> · ${docs.results.length} files${paid.n ? " · had " + paid.n + " paid invoice(s)" : ""}`);
   return json({ ok: true });

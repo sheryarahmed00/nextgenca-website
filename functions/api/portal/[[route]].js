@@ -7,12 +7,13 @@ import {
   checkUpload, sniffOk, downloadResponse, nowIso, getSettings, storeUpload, gbp,
   SERVICES, OTP_TTL_MS, OTP_MAX_ATTEMPTS, SESSION_MAX_MS, files, ensureDocExtras,
 } from "../../_shared/portal.js";
-import { stripePost, stripePing, bizCardRate, bizCardFee } from "../../_shared/stripe.js";
+import { stripePost, stripePing, bizCardRate, bizCardFee, ddFee } from "../../_shared/stripe.js";
 import { diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
 
 const GENERIC_SENT = { ok: true, message: "If this email is registered with NextGen and has no password set yet, a 6-digit code is on its way (it expires in 10 minutes). If you have already set a password, log in with your password and authenticator code instead." };
 
 import { partnerOfEmail } from "../../_shared/partners.js";
+import { chatList, chatPost, chatUnreadForClient } from "../../_shared/chat.js";
 export async function onRequest(context) {
   const { request, env, params } = context;
   try {
@@ -43,6 +44,16 @@ export async function onRequest(context) {
     if (s.role !== "client") return bad("This page is for clients. Use the admin page.", 403);
 
     if (route === "dashboard" && m === "GET") return await dashboard(env, s);
+    // chat with NextGen: open at every stage, so a client who is stuck can ask
+    if (route === "chat" && m === "GET") return json({ messages: await chatList(env, s.client_id, new URL(request.url).searchParams.get("after"), "client") });
+    if (route === "chat/unread" && m === "GET") return json({ unread: await chatUnreadForClient(env, s.client_id) });
+    if (route === "chat" && m === "POST") {
+      if (!(await rateLimit(env, "chat:" + s.client_id, 60, 60 * 60 * 1000))) return bad("Too many messages. Please wait a little.", 429);
+      const r = await chatPost(env, s.client_id, "client", s.email, (await body(request)).text);
+      if (r.error) return bad(r.error);
+      await audit(env, request, s.email, "chat_message", `client#${s.client_id}`);
+      return json(r);
+    }
     if (route === "kyc" && m === "POST") return await kyc(env, request, s);
     if (route === "kyc/start" && m === "POST") return await kycStart(env, request, s);
     if (route === "kyc/sync" && m === "POST") return await kycSync(env, request, s);
@@ -174,7 +185,7 @@ async function dashboard(env, s) {
   if (inv.some(i => i.status === "unpaid")) {
     const st = await getSettings(env);
     bank = { bank_name: st.bank_name, account_name: st.account_name, sort_code: st.sort_code, account_number: st.account_number, pay_link: st.pay_link, dd_link: st.dd_link, stripe_card: !!env.STRIPE_SECRET_KEY, stripe_dd: !!env.STRIPE_SECRET_KEY && env.STRIPE_BACS === "1", biz_card_rate: bizCardRate(st) };
-    if (bank.biz_card_rate) inv.forEach(i => { if (i.status === "unpaid") i.biz_card_fee_pence = bizCardFee(st, i.amount_pence); });
+    if (bank.biz_card_rate) inv.forEach(i => { if (i.status === "unpaid") { i.card_fee_pence = bizCardFee(st, i.amount_pence); i.dd_fee_pence = ddFee(st, i.amount_pence); } });
   }
   return json({
     client: client.results[0], services: services.results, documents: documents.results.filter(d => !d.category.startsWith("kyc")),
@@ -383,9 +394,9 @@ async function checkout(env, request, s, id) {
   if (e && e.status !== "signed") return bad("Please sign the agreement first.");
   const asked = (await body(request)).kind;
   const kind = asked === "dd" ? "dd" : "card";
-  // Business / company card: the client chose it, so the card cost is added as its own line. Personal cards never pay it.
-  const fee = asked === "bizcard" ? bizCardFee(await getSettings(env), inv.amount_pence) : 0;
-  if (asked === "bizcard" && !fee) return bad("Please choose another way to pay.");
+  // Stripe's processing cost is added as its own line on every Stripe payment (0% in Settings switches it off). Bank transfer is free.
+  const st = await getSettings(env);
+  const fee = kind === "dd" ? ddFee(st, inv.amount_pence) : bizCardFee(st, inv.amount_pence);
   if (kind === "dd" && env.STRIPE_BACS !== "1") return bad("Direct Debit is not available yet.");
   const origin = new URL(request.url).origin;
   const params = {
@@ -401,7 +412,7 @@ async function checkout(env, request, s, id) {
     cancel_url: `${origin}/portal`,
     expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
   };
-  if (fee) params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, product_data: { name: "Business card processing fee" } } });
+  if (fee) params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, product_data: { name: kind === "dd" ? "Direct Debit processing fee" : "Card processing fee" } } });
   if (kind === "card") params.payment_method_options = { card: { request_three_d_secure: "automatic" } };
   let session;
   try { session = await stripePost(env, "checkout/sessions", params); }
@@ -409,7 +420,7 @@ async function checkout(env, request, s, id) {
     await audit(env, request, s.email, "stripe_checkout_failed", `${inv.number} ${kind} ${String(e && e.message || e).replace(/[sr]k_[A-Za-z0-9_*.]+/g, "[key]").slice(0, 300)}`);
     return bad("The payment page could not open just now. Please try again in a few minutes, or pay by bank transfer below.", 400);
   }
-  await audit(env, request, s.email, "stripe_checkout_started", `${inv.number} ${kind}${fee ? " business card fee " + gbp(fee) : ""} ${session.id}`);
+  await audit(env, request, s.email, "stripe_checkout_started", `${inv.number} ${kind}${fee ? " fee " + gbp(fee) : ""} ${session.id}`);
   return json({ url: session.url });
 }
 

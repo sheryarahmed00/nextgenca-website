@@ -41,8 +41,9 @@ export async function verifyStripe(env, payload, header) {
   return sigs.some(s => s.length === mac.length && [...s].reduce((r, c, i) => r | (c.charCodeAt(0) ^ mac.charCodeAt(i)), 0) === 0);
 }
 
-// Card fee a client pays on top ONLY when they choose "Business / company card" (consumer cards are never surcharged).
-// Setting "biz_card_fee" is a percentage (default 2.5, 0 = switched off); 20p is added, and the fee is grossed up so the invoice amount arrives in full.
+// Processing fee the client pays on top for every Stripe payment (card, Apple Pay, Google Pay, Direct Debit). Bank transfer has no fee.
+// Setting "biz_card_fee" (kept under its old name) is the card percentage (default 2.5, 0 = switched off); 20p is added and the fee is
+// grossed up so the invoice amount arrives in full. Direct Debit uses Stripe's Bacs price: 1% + 20p, at most £4.
 export function bizCardRate(st) {
   const v = st && st.biz_card_fee !== undefined && st.biz_card_fee !== "" ? Number(st.biz_card_fee) : 2.5;
   return Number.isFinite(v) && v > 0 && v <= 5 ? v : 0;
@@ -51,6 +52,10 @@ export function bizCardFee(st, pence) {
   const pct = bizCardRate(st);
   if (!pct) return 0;
   return Math.ceil((pence + 20) / (1 - pct / 100)) - pence;
+}
+export function ddFee(st, pence) {
+  if (!bizCardRate(st)) return 0;
+  return Math.min(400, Math.ceil((pence + 20) / 0.99) - pence);
 }
 
 // Marks an invoice paid once (safe to call twice), emails the client the next step.

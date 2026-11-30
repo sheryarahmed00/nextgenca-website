@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261130d">
+<link rel="stylesheet" href="/css/portal.css?v=20261130f">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261130b">
 </head>
@@ -115,6 +115,7 @@
             <div class="m" role="status"></div>
           </form>
         </div>
+        <div id="quoteFunnel" style="margin-top:14px"></div>
         <div id="quotesBox" style="margin-top:14px"></div>
       </div>
       <div id="quoteView"></div>
@@ -137,8 +138,8 @@
           </div>
           <label>Card / Apple Pay payment link (optional)</label><input name="pay_link" placeholder="https://...">
           <label>Direct Debit link (optional, e.g. GoCardless or Stripe)</label><input name="dd_link" placeholder="https://...">
-          <label>Business / company card fee (%), plus 20p per payment</label><input name="biz_card_fee" inputmode="decimal" placeholder="2.5" style="max-width:140px">
-          <p class="muted" style="margin-top:4px">Added on top only when a client chooses "Business / company card" on an invoice. Personal cards and bank transfer never pay a fee (UK law bans card fees on personal cards). Enter 0 to switch it off.</p>
+          <label>Card payment fee the client pays (%), plus 20p per payment</label><input name="biz_card_fee" inputmode="decimal" placeholder="2.5" style="max-width:140px">
+          <p class="muted" style="margin-top:4px">Added on top of every card, Apple Pay and Google Pay payment (Direct Debit: 1% + 20p, at most £4). Bank transfer never has a fee. Enter 0 to switch all fees off.</p>
           <h3 style="margin-top:22px">Engagement letter template</h3>
           <p class="muted">Placeholders: {date} {name} {company_line} {service} {period_line} {scope} {fee}. Leave empty to restore the standard letter.</p>
           <textarea name="letter_template" style="min-height:360px;font-size:.85rem"></textarea>
@@ -182,8 +183,8 @@
     </div>
   </section>
 </main>
-<script src="/js/portal-common.js?v=20261130a"></script>
-<script src="/js/portal-admin.js?v=20261130f"></script>
+<script src="/js/portal-common.js?v=20261130b"></script>
+<script src="/js/portal-admin.js?v=20261130h"></script>
 <script src="/js/portal-enquiries.js?v=20261130b"></script>
 <script src="/js/portal-partners.js?v=20261130f"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>

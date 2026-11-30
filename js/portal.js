@@ -258,15 +258,15 @@
     const payMsg = el("div", { role: "status" });
     const tiles = [];
     const apple = !!window.ApplePaySession; // Stripe shows Apple Pay only on Apple devices in Safari, Google Pay elsewhere
+    const cf = inv.card_fee_pence || 0, df = inv.dd_fee_pence || 0;
+    const feeNote = f => f ? "Card fee " + gbp(f) + " added · total " + gbp(inv.amount_pence + f) : "";
     if (bank.stripe_card) {
-      tiles.push(tile(apple ? ["applepay", "googlepay"] : ["googlepay", "applepay"], "Apple Pay or Google Pay", apple ? "Apple Pay works on this device" : "Apple Pay works on iPhone or Mac (Safari)", { onclick: go("card") }));
-      const fee = inv.biz_card_fee_pence;
-      tiles.push(tile(["visa", "mastercard", "americanexpress"], fee ? "Personal debit or credit card" : "Debit or credit card", fee ? "No fee · Visa, Mastercard, Amex" : "Visa, Mastercard, Amex", { onclick: go("card") }));
-      if (fee) tiles.push(tile(["visa", "mastercard"], "Business / company card", "Card fee " + gbp(fee) + " added · total " + gbp(inv.amount_pence + fee), { onclick: go("bizcard") }));
+      tiles.push(tile(apple ? ["applepay", "googlepay"] : ["googlepay", "applepay"], "Apple Pay or Google Pay", cf ? feeNote(cf) : apple ? "Apple Pay works on this device" : "Apple Pay works on iPhone or Mac (Safari)", { onclick: go("card") }));
+      tiles.push(tile(["visa", "mastercard", "americanexpress"], "Debit or credit card", cf ? feeNote(cf) : "Visa, Mastercard, Amex", { onclick: go("card") }));
     } else if (bank.pay_link) tiles.push(tile(["applepay", "googlepay", "visa"], "Card, Apple Pay or Google Pay", "Opens our payment page", { href: bank.pay_link, target: "_blank", rel: "noopener" }));
-    if (bank.stripe_dd) tiles.push(tile("dd", "Direct Debit", "Pay from your bank account", { onclick: go("dd") }));
+    if (bank.stripe_dd) tiles.push(tile("dd", "Direct Debit", df ? "Fee " + gbp(df) + " added · total " + gbp(inv.amount_pence + df) : "Pay from your bank account", { onclick: go("dd") }));
     else if (bank.dd_link) tiles.push(tile("dd", "Direct Debit", "Pay from your bank account", { href: bank.dd_link, target: "_blank", rel: "noopener" }));
-    if (bank.account_number) tiles.push(tile("bank", "Bank transfer", bank.biz_card_rate ? "No fee · use the details below" : "Use the details below", { onclick: () => { const d = document.getElementById("bankDetails" + inv.id); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); } }));
+    if (bank.account_number) tiles.push(tile("bank", "Bank transfer", bank.biz_card_rate ? "No fee · cheapest way to pay" : "Use the details below", { onclick: () => { const d = document.getElementById("bankDetails" + inv.id); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); } }));
     if (tiles.length) opts.push(el("div", { class: "paytiles" }, tiles), payMsg);
     if (bank.account_number) {
       opts.push(el("p", { class: "muted", style: "margin:8px 0 0" }, "Or pay by bank transfer:"));
@@ -378,10 +378,36 @@
   }
 
   let data = null;
+  // Messages with NextGen: the chat refreshes every 5 seconds while its tab is open; a badge shows unread replies otherwise.
+  let chat = null, chatWatch = null;
+  function startChat() {
+    if (chat) return;
+    const badge = $("chatBadge"), tabBtn = document.querySelector('[data-tab="tChat"]');
+    chat = window.P.chatBox("/api/portal/chat", "client", { placeholder: "Write a message to NextGen…", empty: "No messages yet. Ask us anything about your work." });
+    $("chatBox").replaceChildren(chat.node);
+    const open = () => tabBtn.getAttribute("aria-selected") === "true";
+    const sync = () => { if (open()) { badge.classList.add("hide"); chat.start(); } else chat.stop(); };
+    document.querySelectorAll("#dash [data-tab]").forEach(b => b.addEventListener("click", () => setTimeout(sync, 0)));
+    chatWatch = setInterval(async () => {
+      if (open() || document.hidden || !$("chatEarly").classList.contains("hide")) return;
+      try { const r = await api("/api/portal/chat/unread"); badge.textContent = r.unread || ""; badge.classList.toggle("hide", !r.unread); }
+      catch (e) { if (e.status === 401) clearInterval(chatWatch); }
+    }, 15000);
+    api("/api/portal/chat/unread").then(r => { badge.textContent = r.unread || ""; badge.classList.toggle("hide", !r.unread); }).catch(() => {});
+  }
+  // While the tabs are hidden (ID, signing, payment), the chat sits in its own card so the client can always ask.
+  function placeChat(locked) {
+    if (!chat) return;
+    $("chatEarly").classList.toggle("hide", !locked);
+    const home = locked ? $("chatEarlyBox") : $("chatBox");
+    if (chat.node.parentNode !== home) home.replaceChildren(chat.node);
+    if (locked) chat.start(); else if (document.querySelector('[data-tab="tChat"]').getAttribute("aria-selected") !== "true") chat.stop();
+  }
   async function loadDash() {
     try { data = await api("/api/portal/dashboard"); }
     catch (e) { if (e.status === 401) { show("stepEmail"); return; } alert(e.message); return; }
     $("who").classList.remove("hide"); $("whoEmail").textContent = currentEmail || data.client.email;
+    startChat();
     const c = data.client || {};
     $("hello").textContent = "Welcome, " + (c.name || "");
     $("company").textContent = c.company || "";
@@ -414,6 +440,7 @@
     $("reviewBox").classList.toggle("hide", c.stage !== "review");
     const locked = c.stage === "kyc" || c.stage === "review" || (onboarding && !data.services.length && !data.documents.length && !data.orders.length);
     document.querySelectorAll("#dash .tabs, #dash .tab, #stats").forEach(x => x.classList.toggle("hide-locked", locked));
+    placeChat(locked);
 
     const cards = [];
     if (openEng) cards.push(agreementCard(openEng, unpaid.find(i => i.engagement_id === openEng.id)));

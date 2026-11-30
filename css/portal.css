@@ -126,3 +126,8 @@ body.locked{overflow:hidden}
 .actlist{display:grid;gap:0;max-height:560px;overflow:auto;border:1px solid var(--rule,#dfe3ea);border-radius:6px}.act{display:grid;grid-template-columns:150px 1fr;gap:10px;padding:9px 12px;border-bottom:1px solid var(--rule,#eef0f4);font-size:.9rem}.act:last-child{border-bottom:0}
 .act-when{color:#667085;font-size:.82rem}.act-who{display:inline-block;font-size:.72rem;font-weight:700;border-radius:10px;padding:1px 8px;margin-right:6px;background:#eef0f4;color:#344054}.who-client .act-who{background:#fff3d6;color:#7a5200}.who-nextgen .act-who{background:#e6eefc;color:#1d3f77}.who-partner .act-who{background:#e8f5ee;color:#1c6b3f}
 .act-detail{white-space:pre-wrap;color:#344054;margin-top:3px;max-height:140px;overflow:auto}@media(max-width:700px){.act{grid-template-columns:1fr}}
+.chat-list{height:340px;overflow:auto;border:1px solid var(--rule,#dfe3ea);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f8f9fb}
+.chat-msg{max-width:78%;padding:8px 12px;border-radius:12px;background:#fff;border:1px solid var(--rule,#dfe3ea);align-self:flex-start}.chat-msg.mine{align-self:flex-end;background:#0f2244;color:#fff;border-color:#0f2244}
+.chat-body{white-space:pre-wrap;overflow-wrap:anywhere}.chat-meta{font-size:.72rem;opacity:.7;margin-top:3px}.chat-send{display:flex;gap:8px;margin-top:10px;align-items:flex-end}.chat-text{flex:1;min-height:52px}
+.badge-new{display:inline-block;background:#c0392b;color:#fff;border-radius:10px;font-size:.72rem;font-weight:700;padding:1px 7px;margin-left:6px}.chat-new{color:#c0392b;font-weight:700}
+.pill.Waiting{background:#fff3d6;color:#7a5200}

@@ -169,7 +169,7 @@
       el("div", { class: "grid2" },
         el("div", {}, el("label", {}, "Type of document *"), typeSel),
         el("div", {}, el("label", {}, "Title *"), el("input", { name: "title", maxlength: 120, placeholder: "e.g. Accounts year ended 31 March 2026" })),
-        el("div", {}, el("label", {}, "File *"), el("input", { type: "file", name: "file", accept: ".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.docx,.doc,.csv,.txt" })),
+        el("div", {}, el("label", {}, "Files * (one or more)"), el("input", { type: "file", name: "file", multiple: true, accept: ".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.docx,.doc,.csv,.txt" }), el("small", { class: "muted fcount" }, "Hold Cmd (Mac) or Ctrl (Windows) to pick several. Up to 10 files.")),
         el("div", {}, el("label", {}, "Link to work"), el("select", { name: "service_id" }, el("option", { value: "" }, "None"), d.services.map(x => el("option", { value: x.id }, x.service + (x.period ? " · " + x.period : ""))))),
         validRow),
       hint,
@@ -178,12 +178,14 @@
       el("label", { class: "row", style: "font-weight:600" }, el("input", { type: "checkbox", name: "notify", value: "1", checked: true, style: "width:auto" }), " Email the client"),
       el("p", { style: "margin-top:12px" }, el("button", { class: "btn gold", type: "submit" }, "Send to client")), el("div", { class: "m" }));
     syncType();
+    up.file.addEventListener("change", () => { const n = up.file.files.length; up.querySelector(".fcount").textContent = n > 1 ? n + " files chosen: " + [...up.file.files].map(f => f.name).join(", ") + ". Each is sent as its own document, with one email." : "Hold Cmd (Mac) or Ctrl (Windows) to pick several. Up to 10 files."; });
     up.addEventListener("submit", async ev => {
       ev.preventDefault();
       if (up.title.value.trim().length < 3) { msg(up.querySelector(".m"), "Give the document a title."); return; }
       if (!up.file.files[0]) { msg(up.querySelector(".m"), "Choose the file."); return; }
+      if (up.file.files.length > 10) { msg(up.querySelector(".m"), "Send up to 10 files at a time."); return; }
       busy(up, true);
-      try { const r = await api("/api/admin/clients/" + id + "/documents", { method: "POST", body: new FormData(up) }); if (r.ref) alert("Certificate issued: " + r.ref); openClient(id, "docs"); }
+      try { const r = await api("/api/admin/clients/" + id + "/documents", { method: "POST", body: new FormData(up) }); if (r.refs && r.refs.length) alert("Certificate" + (r.refs.length > 1 ? "s" : "") + " issued: " + r.refs.join(", ")); openClient(id, "docs"); }
       catch (e) { msg(up.querySelector(".m"), e.message); busy(up, false); }
     });
 

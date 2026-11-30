@@ -300,10 +300,18 @@ async function uploadDoc(env, request, s, clientId) {
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(clientId).first();
   if (!c) return bad("Client not found.", 404);
   const form = await request.formData();
-  const file = form.get("file");
-  const chk = checkUpload(file);
-  if (chk.error) return bad(chk.error);
-  if (!(await sniffOk(file, chk.ext))) return bad("This file does not look like a real " + chk.ext.toUpperCase() + " file.");
+  // one or more files: each becomes its own document; one email goes for the whole batch
+  const list = form.getAll("file").filter(f => f && typeof f === "object" && f.size > 0);
+  if (!list.length) return bad("Choose the file.");
+  if (list.length > 10) return bad("Send up to 10 files at a time.");
+  if (list.reduce((a, f) => a + f.size, 0) > 80 * 1024 * 1024) return bad("These files are too large together (80 MB at most). Send them in two goes.");
+  const checks = [];
+  for (const file of list) {
+    const chk = checkUpload(file);
+    if (chk.error) return bad(list.length > 1 ? `${file.name}: ${chk.error}` : chk.error);
+    if (!(await sniffOk(file, chk.ext))) return bad(`${list.length > 1 ? file.name + ": " : ""}This file does not look like a real ${chk.ext.toUpperCase()} file.`);
+    checks.push(chk);
+  }
   const type = FIRM_DOC_TYPES[form.get("type")] ? form.get("type") : "general";
   const title = cleanText(form.get("title"), 120);
   if (title.length < 3) return bad("Give the document a title, e.g. 'Accounts year ended 31 March 2026'.");
@@ -315,23 +323,32 @@ async function uploadDoc(env, request, s, clientId) {
   const needsApproval = type === "draft" || (type === "final" && form.get("approval") === "1") ? 1 : 0;
   const validUntil = type === "certificate" ? (cleanDate(form.get("valid_until")) || null) : null;
   const note = cleanText(form.get("note"), 3000) || null;
-  const ref = type === "certificate" ? await nextCertRef(env) : null;
-  const docId = await storeUpload(env, request, { clientId, file, chk, title, category: type, serviceId, by: "firm" });
-  await env.DB.prepare("UPDATE documents SET ref = ?, needs_approval = ?, valid_until = ?, note = ? WHERE id = ?").bind(ref, needsApproval, validUntil, note, docId).run();
-  // a new draft replaces earlier drafts that were waiting for the client: only the newest one asks for approval
-  if (type === "draft") await env.DB.prepare("UPDATE documents SET needs_approval = 0, change_requested = 0 WHERE client_id = ? AND category = 'draft' AND id != ? AND approved_at IS NULL").bind(clientId, docId).run();
-  await audit(env, request, s.email, type === "certificate" ? "certificate_issued" : "firm_upload", `#${docId} client#${clientId} ${FIRM_DOC_TYPES[type]}: ${title}${ref ? " " + ref : ""}${needsApproval ? " (approval asked)" : ""}`);
+  const made = [];
+  for (let k = 0; k < list.length; k++) {
+    const file = list[k], chk = checks[k];
+    const t = list.length === 1 ? title : cleanText(`${title} – ${String(file.name || "file " + (k + 1)).replace(/\.[a-z0-9]+$/i, "")}`, 120);
+    const ref = type === "certificate" ? await nextCertRef(env) : null;
+    const docId = await storeUpload(env, request, { clientId, file, chk, title: t, category: type, serviceId, by: "firm" });
+    // the note / questions are kept on the first file only, so the client answers them once
+    await env.DB.prepare("UPDATE documents SET ref = ?, needs_approval = ?, valid_until = ?, note = ? WHERE id = ?").bind(ref, needsApproval, validUntil, k === 0 ? note : null, docId).run();
+    await audit(env, request, s.email, type === "certificate" ? "certificate_issued" : "firm_upload", `#${docId} client#${clientId} ${FIRM_DOC_TYPES[type]}: ${t}${ref ? " " + ref : ""}${needsApproval ? " (approval asked)" : ""}`);
+    made.push({ id: docId, ref, title: t });
+  }
+  // a new draft replaces earlier drafts that were waiting for the client: only the newest batch asks for approval
+  if (type === "draft") await env.DB.prepare(`UPDATE documents SET needs_approval = 0, change_requested = 0 WHERE client_id = ? AND category = 'draft' AND approved_at IS NULL AND id NOT IN (${made.map(() => "?").join(",")})`).bind(clientId, ...made.map(m => m.id)).run();
   if (form.get("notify") === "1" && c.active) {
     const site = env.SITE_URL || "https://nextgenca.co.uk";
-    const subject = type === "draft" ? `Your draft is ready to check: ${title}` : needsApproval ? `Please review and approve: ${title}` : type === "certificate" ? `Your certificate is ready (${ref})` : type === "submitted" ? `Filed: ${title}` : `A new document is ready: ${title}`;
-    const lead = type === "draft" ? `Your draft "${title}" is ready. Please log in to your portal, read it${note ? ", answer our questions below" : ""} and press Approve, or tell us what needs changing. We will not file anything until you approve it.`
-      : needsApproval ? `We have prepared "${title}". Please log in, check it carefully and press Approve. We will not file anything until you approve it.`
-      : type === "certificate" ? `Your certificate "${title}" has been issued (reference ${ref}). You can download it from your portal.`
-      : type === "submitted" ? `We have filed "${title}". The submission receipt is in your portal for your records.`
-      : `A new document "${title}" has been added to your portal.`;
-    await sendEmail(env, c.email, subject, `Dear ${c.name},\n\n${lead}${note ? (type === "draft" ? "\n\nOur questions for you:\n" : "\n\nNote from us: ") + note : ""}\n\n${site}/portal\n\nFor your security we never attach your documents to emails.\n\nKind regards,\nNextGen Chartered Accountant`);
+    const many = made.length > 1, ref = made[0].ref;
+    const names = many ? "\n" + made.map(m => "- " + m.title + (m.ref ? " (" + m.ref + ")" : "")).join("\n") + "\n" : "";
+    const subject = type === "draft" ? `Your draft is ready to check: ${title}` : needsApproval ? `Please review and approve: ${title}` : type === "certificate" ? (many ? `Your certificates are ready: ${title}` : `Your certificate is ready (${ref})`) : type === "submitted" ? `Filed: ${title}` : many ? `${made.length} new documents in your portal: ${title}` : `A new document in your portal: ${title}`;
+    const lead = type === "draft" ? `Your draft "${title}" is ready${many ? " (" + made.length + " files)" : ""}. Please log in to your portal, read it${note ? ", answer our questions below" : ""} and press Approve, or tell us what needs changing. We will not file anything until you approve it.`
+      : needsApproval ? `We have prepared "${title}"${many ? " (" + made.length + " files)" : ""}. Please log in, check ${many ? "each file" : "it"} carefully and press Approve. We will not file anything until you approve it.`
+      : type === "certificate" ? (many ? `Your certificates for "${title}" have been issued. You can download them from your portal.` : `Your certificate "${title}" has been issued (reference ${ref}). You can download it from your portal.`)
+      : type === "submitted" ? `We have filed "${title}". The submission ${many ? "documents are" : "receipt is"} in your portal for your records.`
+      : many ? `${made.length} new documents for "${title}" have been added to your portal.` : `A new document "${title}" has been added to your portal.`;
+    await sendEmail(env, c.email, subject, `Dear ${c.name},\n\n${lead}${names}${note ? (type === "draft" ? "\n\nOur questions for you:\n" : "\n\nNote from us: ") + note : ""}\n\n${site}/portal\n\nFor your security we never attach your documents to emails.\n\nKind regards,\nNextGen Chartered Accountant`);
   }
-  return json({ ok: true, id: docId, ref });
+  return json({ ok: true, id: made[0].id, ref: made[0].ref, ids: made.map(m => m.id), refs: made.map(m => m.ref).filter(Boolean) });
 }
 
 async function deleteDoc(env, request, s, id) {

@@ -5,7 +5,7 @@
   const gbp = p => "£" + (p / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dt = v => v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
   const app = $("app");
-  let me = null;
+  let me = null, caseFilter = "all", openCase = null;
 
   // ---------- login (email code) ----------
   let sent = false;
@@ -154,11 +154,14 @@
     const p = me.partner, open = me.cases.filter(c => !["Completed", "Cancelled"].includes(c.status));
     const waiting = me.cases.filter(c => c.status === "Waiting for payment");
     const cheapest = Math.min(...Object.values(me.prices).filter(s => s.on).map(s => s.fee + s.gov));
+    const FILTERS = { all: ["All cases", () => true], open: ["Open cases", c => !["Completed", "Cancelled"].includes(c.status)], completed: ["Completed", c => c.status === "Completed"], waiting: ["Waiting for payment", c => c.status === "Waiting for payment"] };
+    const go = f => { caseFilter = f; openCase = null; render(); const t = document.getElementById("casesCard"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); };
+    const tile = (cls, big, label, onclick, on) => el("button", { type: "button", class: "p-tile " + cls + (on ? " on" : ""), onclick }, el("b", {}, big), el("span", {}, label));
     const kpis = el("div", { class: "p-kpis" },
-      el("div", { class: me.balance < cheapest ? "low" : "" }, el("b", {}, gbp(me.balance)), el("span", {}, "Prepaid balance")),
-      el("div", {}, el("b", {}, String(open.length)), el("span", {}, "Open cases")),
-      el("div", {}, el("b", {}, String(me.completed)), el("span", {}, "Completed (price review at 50)")),
-      el("div", { class: waiting.length ? "low" : "" }, el("b", {}, String(waiting.length)), el("span", {}, "Waiting for payment")));
+      tile(me.balance < cheapest ? "low" : "", gbp(me.balance), "Prepaid balance · top up", () => { const t = document.getElementById("topupCard"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }),
+      tile("", String(open.length), "Open cases · view", () => go("open"), caseFilter === "open"),
+      tile("", String(me.completed), "Completed (price review at 50) · view", () => go("completed"), caseFilter === "completed"),
+      tile(waiting.length ? "low" : "", String(waiting.length), "Waiting for payment · view", () => go("waiting"), caseFilter === "waiting"));
 
     // new applicant
     const m = el("div", { class: "m", role: "status" });
@@ -187,15 +190,46 @@
           el("span", {}, "Account number"), el("span", {}, me.bank.account_number), el("span", {}, "Your reference"), el("span", {}, me.bank.reference), me.bank.bank_name ? [el("span", {}, "Bank"), el("span", {}, me.bank.bank_name)] : "")
       : el("p", { class: "muted" }, "Please ask NextGen for the bank details. Your payment reference is " + (me.bank ? me.bank.reference : "") + ".");
 
+    const shown = me.cases.filter(FILTERS[caseFilter][1]);
     const cases = table([
       ["No.", c => el("b", {}, c.ref)],
       ["Applicant", c => el("span", {}, c.applicant_name, el("br"), el("small", { class: "muted" }, c.applicant_email))],
       ["Service", c => c.service_label],
-      ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "", c.result ? el("div", { class: "p-note" }, "Result: " + c.result) : "",
-        (c.docs || []).map(d => el("div", { class: "p-note" }, el("a", { href: "/api/partner/cases/docs/" + d.id }, "⬇ " + d.title))))],
-      ["Fee", c => gbp(c.fee_pence + c.gov_pence) + (c.refunded ? " (returned)" : c.charged ? "" : " (not taken yet)")],
+      ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "")],
       ["Updated", c => dt(c.updated_at)],
-    ], me.cases, "No cases yet. Submit your first applicant above.");
+      ["", c => el("button", { class: "btn small", type: "button", onclick: () => { openCase = openCase === c.id ? null : c.id; render(); const t = document.getElementById("tracker"); if (t) t.scrollIntoView({ behavior: "smooth", block: "nearest" }); } }, openCase === c.id ? "Close" : "Track")],
+    ], shown, me.cases.length ? "No cases in this view." : "No cases yet. Submit your first applicant above.");
+    const filterBar = el("div", { class: "p-row", style: "margin-bottom:10px" }, Object.entries(FILTERS).map(([k, v]) =>
+      el("button", { type: "button", class: "p-chip" + (caseFilter === k ? " on" : ""), onclick: () => { caseFilter = k; openCase = null; render(); } }, v[0] + " " + me.cases.filter(v[1]).length)));
+
+    // ----- tracker for one case: where it is, what happened and when
+    let tracker = "";
+    const oc = me.cases.find(c => c.id === openCase);
+    if (oc) {
+      const FLOW = ["Submitted", "ID check sent", "ID verified", "Registration submitted", "Completed"];
+      const HELP = { "Waiting for payment": "Your balance does not cover this case yet. It starts automatically after your next top-up.", Submitted: "We have the case and the fee has been taken from your balance.",
+        "ID check sent": "The applicant has been emailed their secure ID check link. Nothing more can happen until they complete it.", "ID verified": "The applicant passed the ID check. We are preparing the registration.",
+        "Registration submitted": "We have submitted the registration. We are waiting for HMRC or Companies House.", Completed: "Finished. The result and any documents are below.",
+        "On hold": "We need something before we can continue. See the note.", Cancelled: "This case was cancelled." };
+      const at = FLOW.indexOf(oc.status);
+      const stepsBox = el("ol", { class: "steps p-track" }, FLOW.map((st, n) => el("li", { class: at >= 0 ? (n < at || oc.status === "Completed" ? "done" : n === at ? "now" : "") : "", "data-step": st }, st)));
+      const hist = el("div", { id: "trackHist" }, el("p", { class: "muted" }, "Loading history…"));
+      tracker = el("div", { class: "p-trackbox", id: "tracker" },
+        el("div", { class: "p-row", style: "justify-content:space-between" }, el("h3", { style: "margin:0" }, oc.ref + " · " + oc.applicant_name), pill(oc.status)),
+        el("p", { class: "muted", style: "margin:4px 0 14px" }, oc.service_label + " · " + oc.applicant_email + (oc.applicant_phone ? " · " + oc.applicant_phone : "") + " · fee " + gbp(oc.fee_pence + oc.gov_pence) + (oc.refunded ? " (returned)" : oc.charged ? "" : " (not taken yet)")),
+        stepsBox,
+        el("p", { class: ["On hold", "Waiting for payment", "Cancelled"].includes(oc.status) ? "msg err" : "msg ok" }, HELP[oc.status] || "", oc.status_note ? " " + oc.status_note : ""),
+        oc.result ? el("p", {}, el("b", {}, "Result: "), oc.result) : "",
+        (oc.docs || []).length ? el("div", {}, el("b", {}, "Documents"), oc.docs.map(d => el("div", { class: "p-doc" }, el("span", {}, d.title + " (" + size(d.size || 0) + ")"), el("a", { href: "/api/partner/cases/docs/" + d.id }, "Download")))) : "",
+        el("h4", { style: "margin:16px 0 6px" }, "History"), hist);
+      api("/api/partner/cases/" + oc.id).then(r => {
+        const box = document.getElementById("trackHist"); if (!box) return;
+        box.replaceChildren(table([["When", e => dt(e.at)], ["What", e => e.status + (e.note ? " – " + e.note : "")]], r.events, "Nothing yet."));
+        // put the date under each step it reached
+        const first = {}; r.events.forEach(e => { if (!first[e.status]) first[e.status] = e.at; });
+        document.querySelectorAll("#tracker .p-track li").forEach(li => { const d = first[li.dataset.step]; if (d) li.append(el("small", {}, dt(d))); });
+      }).catch(() => { const box = document.getElementById("trackHist"); if (box) box.replaceChildren(el("p", { class: "muted" }, "History could not be loaded. Press Refresh.")); });
+    }
 
     // ----- several applicants at once
     const bm = el("div", { class: "m", role: "status" });
@@ -275,8 +309,8 @@
       kpis,
       paidNote,
       el("div", { class: "card" }, el("h2", {}, "Submit an applicant"), el("div", { id: "newMsg" }), f, el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), bulk),
-      el("div", { class: "card" }, el("h2", {}, "Your cases"), cases),
-      el("div", { class: "card" }, el("h2", {}, "Top up your balance"),
+      el("div", { class: "card", id: "casesCard" }, el("h2", {}, "Your cases"), filterBar, cases, tracker),
+      el("div", { class: "card", id: "topupCard" }, el("h2", {}, "Top up your balance"),
         cardBox, me.card ? el("h3", { style: "margin:0 0 6px" }, "By bank transfer (no fee)") : "",
         el("p", {}, "Pay any amount by bank transfer using your reference. We add it to your balance as soon as it arrives and email you a confirmation."), bank),
       el("div", { class: "card" }, el("h2", {}, "Statement"), stmt, ledger),

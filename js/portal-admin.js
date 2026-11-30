@@ -335,6 +335,7 @@
     const st = await api("/api/admin/settings");
     const f = $("settingsForm");
     for (const k of ["account_name", "bank_name", "sort_code", "account_number", "pay_link", "dd_link", "letter_template"]) f.elements[k].value = st[k] || "";
+    f.elements.biz_card_fee.value = st.biz_card_fee === undefined || st.biz_card_fee === "" ? "2.5" : st.biz_card_fee;
   }
   $("settingsForm").addEventListener("submit", async ev => {
     ev.preventDefault(); const f = ev.target; busy(f, true);

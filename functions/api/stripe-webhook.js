@@ -40,10 +40,13 @@ export async function onRequestPost({ request, env }) {
   const inv = await env.DB.prepare("SELECT i.*, c.email, c.name FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.id = ?").bind(invoiceId).first();
   if (!inv) return ok();
   const actor = "stripe";
-  const method = (session.payment_method_types || []).includes("bacs_debit") ? "Direct Debit (Stripe)" : "Card (Stripe)";
+  const sur = Math.max(0, Math.floor(Number(session.metadata.surcharge_pence) || 0));
+  const method = (session.payment_method_types || []).includes("bacs_debit") ? "Direct Debit (Stripe)" : sur ? `Business card (Stripe), card fee ${gbp(sur)} paid on top` : "Card (Stripe)";
 
-  // Never trust an amount we did not ask for
-  if (session.currency !== "gbp" || Number(session.amount_total) !== Number(inv.amount_pence)) {
+  // Never trust an amount we did not ask for. A business card fee we added ourselves is paid on top (at most 5% + 20p, rounded up).
+  const fee = Math.max(0, Math.floor(Number(session.metadata.surcharge_pence) || 0));
+  const feeOk = fee <= Math.ceil((Number(inv.amount_pence) + 20) / 0.95) - Number(inv.amount_pence);
+  if (session.currency !== "gbp" || !feeOk || Number(session.amount_total) !== Number(inv.amount_pence) + fee) {
     await audit(env, request, actor, "stripe_amount_mismatch", `${inv.number} expected ${inv.amount_pence} got ${session.amount_total} ${session.currency}`);
     if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Check Stripe payment for ${inv.number}`, `Stripe reported ${session.amount_total} ${session.currency} for ${inv.number} (${gbp(inv.amount_pence)} expected). It was NOT marked paid. Please check Stripe.`);
     return ok();

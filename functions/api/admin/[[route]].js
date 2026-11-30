@@ -298,7 +298,7 @@ async function updateOrder(env, request, s, id) {
 
 async function saveSettings(env, request, s) {
   const b = await body(request);
-  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, letter_template: 20000 };
+  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000 };
   const stmts = [];
   for (const [k, max] of Object.entries(keys)) {
     if (b[k] === undefined) continue;
@@ -307,6 +307,7 @@ async function saveSettings(env, request, s) {
     if ((k === "pay_link" || k === "dd_link") && v && !/^https:\/\/[^\s<>"']+$/.test(v)) return bad("The payment link must start with https://");
     if (k === "sort_code" && v && !/^\d{2}-?\d{2}-?\d{2}$/.test(v)) return bad("Sort code should look like 12-34-56.");
     if (k === "account_number" && v && !/^\d{8}$/.test(v)) return bad("Account number should be 8 digits.");
+    if (k === "biz_card_fee") { v = v.replace(/[%\s]/g, ""); if (v === "") v = "2.5"; if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 5) return bad("Business card fee should be a percentage from 0 to 5, e.g. 2.5 (0 switches it off)."); }
     if (k === "letter_template" && !v.trim()) v = DEFAULT_LETTER;
     stmts.push(env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, v));
   }

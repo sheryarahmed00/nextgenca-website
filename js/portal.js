@@ -260,11 +260,13 @@
     const apple = !!window.ApplePaySession; // Stripe shows Apple Pay only on Apple devices in Safari, Google Pay elsewhere
     if (bank.stripe_card) {
       tiles.push(tile(apple ? ["applepay", "googlepay"] : ["googlepay", "applepay"], "Apple Pay or Google Pay", apple ? "Apple Pay works on this device" : "Apple Pay works on iPhone or Mac (Safari)", { onclick: go("card") }));
-      tiles.push(tile(["visa", "mastercard", "americanexpress"], "Debit or credit card", "Visa, Mastercard, Amex", { onclick: go("card") }));
+      const fee = inv.biz_card_fee_pence;
+      tiles.push(tile(["visa", "mastercard", "americanexpress"], fee ? "Personal debit or credit card" : "Debit or credit card", fee ? "No fee · Visa, Mastercard, Amex" : "Visa, Mastercard, Amex", { onclick: go("card") }));
+      if (fee) tiles.push(tile(["visa", "mastercard"], "Business / company card", "Card fee " + gbp(fee) + " added · total " + gbp(inv.amount_pence + fee), { onclick: go("bizcard") }));
     } else if (bank.pay_link) tiles.push(tile(["applepay", "googlepay", "visa"], "Card, Apple Pay or Google Pay", "Opens our payment page", { href: bank.pay_link, target: "_blank", rel: "noopener" }));
     if (bank.stripe_dd) tiles.push(tile("dd", "Direct Debit", "Pay from your bank account", { onclick: go("dd") }));
     else if (bank.dd_link) tiles.push(tile("dd", "Direct Debit", "Pay from your bank account", { href: bank.dd_link, target: "_blank", rel: "noopener" }));
-    if (bank.account_number) tiles.push(tile("bank", "Bank transfer", "Use the details below", { onclick: () => { const d = document.getElementById("bankDetails" + inv.id); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); } }));
+    if (bank.account_number) tiles.push(tile("bank", "Bank transfer", bank.biz_card_rate ? "No fee · use the details below" : "Use the details below", { onclick: () => { const d = document.getElementById("bankDetails" + inv.id); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); } }));
     if (tiles.length) opts.push(el("div", { class: "paytiles" }, tiles), payMsg);
     if (bank.account_number) {
       opts.push(el("p", { class: "muted", style: "margin:8px 0 0" }, "Or pay by bank transfer:"));

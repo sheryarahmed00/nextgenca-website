@@ -7,7 +7,7 @@ import {
   checkUpload, sniffOk, downloadResponse, nowIso, getSettings, storeUpload, gbp,
   SERVICES, OTP_TTL_MS, OTP_MAX_ATTEMPTS, SESSION_MAX_MS, files, ensureDocExtras,
 } from "../../_shared/portal.js";
-import { stripePost, stripePing } from "../../_shared/stripe.js";
+import { stripePost, stripePing, bizCardRate, bizCardFee } from "../../_shared/stripe.js";
 import { diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
 
 const GENERIC_SENT = { ok: true, message: "If this email is registered with NextGen and has no password set yet, a 6-digit code is on its way (it expires in 10 minutes). If you have already set a password, log in with your password and authenticator code instead." };
@@ -173,7 +173,8 @@ async function dashboard(env, s) {
   let bank = null;
   if (inv.some(i => i.status === "unpaid")) {
     const st = await getSettings(env);
-    bank = { bank_name: st.bank_name, account_name: st.account_name, sort_code: st.sort_code, account_number: st.account_number, pay_link: st.pay_link, dd_link: st.dd_link, stripe_card: !!env.STRIPE_SECRET_KEY, stripe_dd: !!env.STRIPE_SECRET_KEY && env.STRIPE_BACS === "1" };
+    bank = { bank_name: st.bank_name, account_name: st.account_name, sort_code: st.sort_code, account_number: st.account_number, pay_link: st.pay_link, dd_link: st.dd_link, stripe_card: !!env.STRIPE_SECRET_KEY, stripe_dd: !!env.STRIPE_SECRET_KEY && env.STRIPE_BACS === "1", biz_card_rate: bizCardRate(st) };
+    if (bank.biz_card_rate) inv.forEach(i => { if (i.status === "unpaid") i.biz_card_fee_pence = bizCardFee(st, i.amount_pence); });
   }
   return json({
     client: client.results[0], services: services.results, documents: documents.results.filter(d => !d.category.startsWith("kyc")),
@@ -380,7 +381,11 @@ async function checkout(env, request, s, id) {
   if (!inv || inv.status !== "unpaid") return bad("This invoice is not open for payment.", 404);
   const e = inv.engagement_id ? await env.DB.prepare("SELECT status FROM engagements WHERE id = ?").bind(inv.engagement_id).first() : null;
   if (e && e.status !== "signed") return bad("Please sign the agreement first.");
-  const kind = (await body(request)).kind === "dd" ? "dd" : "card";
+  const asked = (await body(request)).kind;
+  const kind = asked === "dd" ? "dd" : "card";
+  // Business / company card: the client chose it, so the card cost is added as its own line. Personal cards never pay it.
+  const fee = asked === "bizcard" ? bizCardFee(await getSettings(env), inv.amount_pence) : 0;
+  if (asked === "bizcard" && !fee) return bad("Please choose another way to pay.");
   if (kind === "dd" && env.STRIPE_BACS !== "1") return bad("Direct Debit is not available yet.");
   const origin = new URL(request.url).origin;
   const params = {
@@ -390,12 +395,13 @@ async function checkout(env, request, s, id) {
     // Stripe replaced payment_method_types with allowed_payment_method_types on Checkout Sessions.
     allowed_payment_method_types: kind === "dd" ? ["bacs_debit"] : ["card"],
     line_items: [{ quantity: 1, price_data: { currency: "gbp", unit_amount: inv.amount_pence, product_data: { name: `${inv.number}: ${inv.description}`.slice(0, 250) } } }],
-    metadata: { invoice_id: String(inv.id), invoice_number: inv.number },
-    payment_intent_data: { description: `NextGen invoice ${inv.number}`, metadata: { invoice_id: String(inv.id), invoice_number: inv.number } },
+    metadata: { invoice_id: String(inv.id), invoice_number: inv.number, surcharge_pence: String(fee) },
+    payment_intent_data: { description: `NextGen invoice ${inv.number}`, metadata: { invoice_id: String(inv.id), invoice_number: inv.number, surcharge_pence: String(fee) } },
     success_url: `${origin}/portal?paid=${inv.id}`,
     cancel_url: `${origin}/portal`,
     expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
   };
+  if (fee) params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, product_data: { name: "Business card processing fee" } } });
   if (kind === "card") params.payment_method_options = { card: { request_three_d_secure: "automatic" } };
   let session;
   try { session = await stripePost(env, "checkout/sessions", params); }
@@ -403,7 +409,7 @@ async function checkout(env, request, s, id) {
     await audit(env, request, s.email, "stripe_checkout_failed", `${inv.number} ${kind} ${String(e && e.message || e).replace(/[sr]k_[A-Za-z0-9_*.]+/g, "[key]").slice(0, 300)}`);
     return bad("The payment page could not open just now. Please try again in a few minutes, or pay by bank transfer below.", 400);
   }
-  await audit(env, request, s.email, "stripe_checkout_started", `${inv.number} ${kind} ${session.id}`);
+  await audit(env, request, s.email, "stripe_checkout_started", `${inv.number} ${kind}${fee ? " business card fee " + gbp(fee) : ""} ${session.id}`);
   return json({ url: session.url });
 }
 

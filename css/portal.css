@@ -122,3 +122,7 @@ body.locked{overflow:hidden}
 .via-partner-box{margin:12px 0 0;padding:10px 12px;background:#eef3fc;border:1px solid #c9d9f3;border-radius:6px;font-size:.9rem;color:#1d3f77}
 
 .porder{border:1px solid var(--rule,#dfe3ea);border-left:4px solid #1d3f77;border-radius:6px;padding:12px 14px;margin-top:12px}.porder .pnote{background:#fff8e6;border:1px solid #f0dca0;border-radius:6px;padding:8px 10px;margin:8px 0}.porder .ptalk{margin-top:8px;font-size:.9rem;display:grid;gap:3px}.porder select{width:auto}.porder input{flex:1;min-width:200px}
+.actbar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}.actbar button[aria-pressed="true"]{background:var(--navy,#0f2244);color:#fff;border-color:var(--navy,#0f2244)}
+.actlist{display:grid;gap:0;max-height:560px;overflow:auto;border:1px solid var(--rule,#dfe3ea);border-radius:6px}.act{display:grid;grid-template-columns:150px 1fr;gap:10px;padding:9px 12px;border-bottom:1px solid var(--rule,#eef0f4);font-size:.9rem}.act:last-child{border-bottom:0}
+.act-when{color:#667085;font-size:.82rem}.act-who{display:inline-block;font-size:.72rem;font-weight:700;border-radius:10px;padding:1px 8px;margin-right:6px;background:#eef0f4;color:#344054}.who-client .act-who{background:#fff3d6;color:#7a5200}.who-nextgen .act-who{background:#e6eefc;color:#1d3f77}.who-partner .act-who{background:#e8f5ee;color:#1c6b3f}
+.act-detail{white-space:pre-wrap;color:#344054;margin-top:3px;max-height:140px;overflow:auto}@media(max-width:700px){.act{grid-template-columns:1fr}}

@@ -152,7 +152,56 @@ async function getClient(env, id, request) {
         partner_id: x.partner_id, partner_name: x.partner_name, events: ev, docs: docs.map(d => ({ id: d.id, title: d.title, size: d.size, at: d.uploaded_at, from_partner: d.uploaded_by === "partner" })) });
     }
   } catch (e) {}
-  return json({ partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
+  // ---- one timeline of everything that happened with this client (newest first)
+  const activity = [];
+  const add = (at, kind, who, text, detail) => { if (at) activity.push({ at, kind, who, text, detail: detail ? String(detail).slice(0, 1200) : null }); };
+  const cl0 = c.results[0];
+  add(cl0.created_at, "work", "System", "Client record created", cl0.signup_note);
+  try {
+    const qs = await env.DB.prepare("SELECT number, kind, service, fee_pence, created_at, viewed_at, accepted_at, no_kyc FROM quotes WHERE client_id = ? OR email = ? ORDER BY id").bind(id, cl0.email).all();
+    for (const q of qs.results) {
+      const what = q.kind === "invite" ? "Portal invite " + q.number : "Quote " + q.number + " (" + q.service + ", " + gbp(q.fee_pence) + ")";
+      add(q.created_at, "money", "NextGen", what + " sent");
+      add(q.viewed_at, "money", "Client", "Opened " + (q.kind === "invite" ? "the invite" : "quote " + q.number));
+      add(q.accepted_at, "money", "Client", q.kind === "invite" ? "Started the portal set-up" : "Accepted quote " + q.number, q.no_kyc ? "ID check skipped for this quote" : null);
+    }
+  } catch (e) {}
+  for (const k of kyc.results) add(k.updated_at, "work", "System", "ID check: " + k.status, k.summary);
+  for (const e of en.results) {
+    add(e.created_at, "money", "NextGen", "Engagement letter sent: " + e.service + " (" + gbp(e.fee_pence) + ")");
+    add(e.signed_at, "money", "Client", "Signed the engagement letter for " + e.service, e.signed_name ? "Signed as " + e.signed_name : null);
+  }
+  for (const i of inv.results) {
+    add(i.created_at, "money", "NextGen", "Invoice " + i.number + " issued (" + gbp(i.amount_pence) + ")", i.description);
+    if (i.status !== "paid") add(i.client_says_paid_at, "money", "Client", "Says invoice " + i.number + " is paid – check the bank");
+    add(i.paid_at, "money", "System", "Invoice " + i.number + " paid", i.paid_method);
+  }
+  for (const x of sv.results) {
+    add(x.created_at, "work", "NextGen", "Work added: " + x.service + (x.period ? " · " + x.period : ""));
+    if (x.updated_at && x.updated_at !== x.created_at) add(x.updated_at, "work", "NextGen", x.service + ": status is " + x.status, x.notes);
+  }
+  const DOCKIND = { draft: "Draft for review", final: "Final documents", submitted: "Submission receipt", certificate: "Certificate or letter" };
+  for (const x of d.results) {
+    if ((x.category || "").startsWith("kyc")) continue;
+    if (x.uploaded_by === "client") add(x.created_at, "doc", "Client", (x.category === "payment_proof" ? "Sent proof of payment: " : "Uploaded: ") + x.title);
+    else add(x.created_at, "doc", "NextGen", "Sent " + (DOCKIND[x.category] || "document").toLowerCase() + ": " + x.title, x.note ? "Our questions / note: " + x.note : null);
+    if (x.client_reply) add(x.replied_at || x.created_at, "message", "Client", (x.change_requested ? "Asked for changes on \"" : "Commented on \"") + x.title + "\"", x.client_reply);
+    add(x.approved_at, "doc", "Client", "Approved: " + x.title, x.approved_name ? "Approved by " + x.approved_name : null);
+  }
+  for (const od of o.results) {
+    add(od.created_at, "work", "Client", "Ordered: " + od.service + " (" + od.status + ")", od.details);
+    if (od.firm_note && od.updated_at !== od.created_at) add(od.updated_at, "message", "NextGen", "Reply on order: " + od.service, od.firm_note);
+  }
+  try {
+    const ms = await env.DB.prepare("SELECT mailbox, at, side, sender, subject, body FROM enquiry_messages WHERE email = ? ORDER BY at DESC LIMIT 300").bind(cl0.email).all();
+    for (const m of ms.results) add(m.at, "message", m.side === "Client" ? "Client" : "NextGen", (m.mailbox === "WhatsApp" ? "WhatsApp" : "Email" + (m.side === "Client" ? " to " : " from ") + m.mailbox) + (m.subject ? ": " + m.subject : ""), m.body);
+  } catch (e) {}
+  for (const pc of partnerCases) {
+    add(pc.created_at, "work", "Partner", `${pc.partner_name} ordered ${pc.ref}: ${pc.service}`, pc.note);
+    for (const e of pc.events) if (e.note) add(e.at, e.note.startsWith("Partner:") ? "message" : "work", e.note.startsWith("Partner:") ? "Partner" : e.by === "system" ? "System" : "NextGen", `${pc.ref}: ${e.status}`, e.note);
+  }
+  activity.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return json({ activity, partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
 }
 
 async function updateClient(env, request, s, id) {

@@ -118,7 +118,8 @@
       } catch (e) { msg(details.querySelector(".m"), e.message); }
     });
 
-    const editBox = el("div");
+    // built fresh for each tab: one element cannot sit in two places, which left "Work and status" on Overview empty
+    const workList = () => { const editBox = el("div");
     const services = table([
       ["Service", s => el("span", {}, el("b", {}, s.service), s.period ? " · " + s.period : "", s.notes ? el("div", { class: "muted" }, s.notes) : null)],
       ["Status", s => pill(s.status)],
@@ -132,7 +133,7 @@
         try { await api("/api/admin/services/" + s.id + "/remind", { method: "POST", body: {} }); openClient(c.id, "work"); } catch (e) { alert(e.message); ev.target.disabled = false; }
       } }, "Remind now") : ""],
       ["", s => el("button", { class: "btn line small", type: "button", onclick: () => editBox.replaceChildren(el("h3", {}, "Edit service"), serviceForm(c, s)) }, "Edit")],
-    ], d.services, "No services recorded yet.");
+    ], d.services, "No services recorded yet."); return [services, editBox]; };
 
     // ----- send a document to the client: final documents, submission receipt, certificate or letter, other
     const types = meta.docTypes || { draft: "Draft for the client to review", final: "Final documents", submitted: "Submission receipt", certificate: "Certificate or letter", general: "Other document" };
@@ -275,10 +276,28 @@
           pc.docs.length ? el("div", { class: "ptalk" }, el("b", {}, "Files"), pc.docs.map(x => el("div", {}, x.from_partner ? "From partner: " : "From us: ", el("a", { href: "/api/admin/partners/cases/docs/" + x.id }, "⬇ " + x.title)))) : null,
           el("div", { class: "row", style: "margin-top:8px;gap:6px;flex-wrap:wrap" }, st, note, save), pm);
       })) : null;
+    // One list, newest first: emails and WhatsApp, drafts and the client's comments, uploads, orders, letters, invoices, status changes.
+    const activityList = () => {
+      const all = d.activity || [];
+      if (!all.length) return el("p", { class: "muted" }, "Nothing recorded yet.");
+      const KIND = { all: "All", message: "Messages and comments", doc: "Documents", work: "Work and orders", money: "Quotes, letters and invoices" };
+      const list = el("div", { class: "actlist" }), bar = el("div", { class: "actbar" });
+      const show = k => {
+        [...bar.children].forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k));
+        const rows = all.filter(a => k === "all" || a.kind === k);
+        list.replaceChildren(...(rows.length ? rows.map(a => el("div", { class: "act who-" + a.who.toLowerCase() },
+          el("div", { class: "act-when" }, dateTime(a.at)),
+          el("div", {}, el("span", { class: "act-who" }, a.who), el("b", {}, a.text), a.detail ? el("div", { class: "act-detail" }, a.detail) : null))) : [el("p", { class: "muted" }, "Nothing of this kind yet.")]));
+      };
+      Object.keys(KIND).forEach(k => { const n = k === "all" ? all.length : all.filter(a => a.kind === k).length; bar.append(el("button", { type: "button", class: "btn line small", "data-k": k, onclick: () => show(k) }, KIND[k] + " (" + n + ")")); });
+      show("all");
+      return el("div", {}, bar, list);
+    };
+    const dateTime = v => { const x = new Date(v); return isNaN(x) ? "" : x.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" }); };
     const panes = {
       overview: [c.stage === "rejected" ? el("div", { class: "card" }, el("p", {}, "Rejected. " + (c.reject_reason || ""))) : (c.stage === "active" && !d.quote ? null : onboard),
-        el("div", { class: "card" }, el("h2", {}, "Work and status"), services, editBox), partnerOrders, checklist ? el("div", { class: "card" }, checklist) : null].filter(Boolean),
-      work: [el("div", { class: "card" }, el("h2", {}, "Work and status"), el("p", { class: "muted" }, "Under review → In progress → Completed. The client sees this in their portal."), services, editBox, el("h3", { style: "margin-top:22px" }, "Add work"), serviceForm(c, null)), partnerOrders].filter(Boolean),
+        el("div", { class: "card" }, el("h2", {}, "Work and status"), workList(), el("h3", { style: "margin-top:22px" }, "Everything that has happened"), activityList()), partnerOrders, checklist ? el("div", { class: "card" }, checklist) : null].filter(Boolean),
+      work: [el("div", { class: "card" }, el("h2", {}, "Work and status"), el("p", { class: "muted" }, "Under review → In progress → Completed. The client sees this in their portal."), workList(), el("h3", { style: "margin-top:22px" }, "Add work"), serviceForm(c, null)), el("div", { class: "card" }, el("h2", {}, "Everything that has happened"), activityList()), partnerOrders].filter(Boolean),
       docs: [el("div", { class: "card" }, el("h2", {}, "Send a document to the client"), up), el("div", { class: "card" }, el("h2", {}, "All documents"), docs)],
       billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), invoices), c.stage === "active" ? onboard : null].filter(Boolean),
       orders: [el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email }))))],

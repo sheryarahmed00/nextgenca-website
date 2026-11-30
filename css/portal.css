@@ -117,3 +117,6 @@ body.locked{overflow:hidden}
 @media (max-width:860px){.kpis{grid-template-columns:repeat(3,1fr)}}
 .tabs .refresh-btn{align-self:center;margin-bottom:6px;border:1px solid #c7cfdb;border-radius:4px;background:#fff;color:var(--navy);padding:6px 12px}
 .pill.Changes-requested{background:#fdecea;color:var(--err)}.pill.Replaced{background:#eef1f6;color:var(--muted)}
+
+.via-partner{color:#1d4f9c !important;font-weight:700}
+.via-partner-box{margin:12px 0 0;padding:10px 12px;background:#eef3fc;border:1px solid #c9d9f3;border-radius:6px;font-size:.9rem;color:#1d3f77}

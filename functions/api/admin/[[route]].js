@@ -9,6 +9,7 @@ import {
 import { backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
 
+import { ensurePartnerSchema, caseRef, PARTNER_SERVICES } from "../../_shared/partners.js";
 export async function onRequest(context) {
   const { request, env, params } = context;
   try {
@@ -87,12 +88,14 @@ export async function onRequest(context) {
 async function body(request) { try { return await request.json(); } catch { return {}; } }
 
 async function listClients(env, request) {
+  await ensurePartnerSchema(env);
   const q = cleanText(new URL(request.url).searchParams.get("q"), 100).toLowerCase();
   const like = "%" + q.replace(/[%_]/g, "") + "%";
   const r = await env.DB.prepare(`SELECT c.*,
       (SELECT COUNT(*) FROM services WHERE client_id = c.id) AS n_services,
       (SELECT COUNT(*) FROM documents WHERE client_id = c.id) AS n_docs,
-      (SELECT COUNT(*) FROM orders WHERE client_id = c.id AND status IN ('New','Accepted','In progress')) AS n_open
+      (SELECT COUNT(*) FROM orders WHERE client_id = c.id AND status IN ('New','Accepted','In progress')) AS n_open,
+      (SELECT p.name FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id WHERE pc.applicant_email = c.email ORDER BY pc.id DESC LIMIT 1) AS partner_name
     FROM clients c WHERE (? = '%%' OR lower(c.name) LIKE ? OR lower(c.email) LIKE ? OR lower(COALESCE(c.company,'')) LIKE ?)
     ORDER BY c.name COLLATE NOCASE LIMIT 500`).bind(like, like, like, like).all();
   return json({ items: r.results });
@@ -135,7 +138,14 @@ async function getClient(env, id, request) {
   const quote = await acceptedQuoteFor(env, id, c.results[0].email);
   const rem = await env.DB.prepare("SELECT r.service_id, r.days, r.days_left, r.sent_at FROM reminders r JOIN services s ON s.id = r.service_id WHERE s.client_id = ? AND r.sent_to IS NOT NULL ORDER BY r.id").bind(id).all();
   for (const x of sv.results) { x.days_left = x.due_date ? daysLeft(x.due_date) : null; x.reminders = rem.results.filter(r => r.service_id === x.id); }
-  return json({ quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
+  // clients sent to us by a partner firm: which partner, and which of the partner's cases
+  let partnerCases = [];
+  try {
+    await ensurePartnerSchema(env);
+    partnerCases = (await env.DB.prepare("SELECT pc.id, pc.service, pc.status, pc.partner_id, p.name AS partner_name FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id WHERE pc.applicant_email = ? ORDER BY pc.id DESC").bind(c.results[0].email).all())
+      .results.map(x => ({ ref: caseRef(x.id), service: (PARTNER_SERVICES[x.service] || {}).label || x.service, status: x.status, partner_id: x.partner_id, partner_name: x.partner_name }));
+  } catch (e) {}
+  return json({ partnerCases, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
 }
 
 async function updateClient(env, request, s, id) {

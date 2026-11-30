@@ -39,7 +39,7 @@
     $("clientList").replaceChildren(...(r.items.length ? r.items.map(c => el("button", {
       type: "button", "aria-current": c.id === currentId ? "true" : "false", onclick: () => openClient(c.id),
     }, el("b", {}, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), el("small", {}, c.email), el("small", {},
-      (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : ""))))
+      (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : "")), c.partner_name ? el("small", { class: "via-partner" }, "Partner: " + c.partner_name) : ""))
       : [el("p", { class: "muted", style: "padding:12px" }, "No clients yet.")]));
   }
 
@@ -247,6 +247,9 @@
         el("div", {}, el("b", {}, pendingApproval), el("span", {}, "Awaiting approval")),
         el("div", {}, el("b", {}, unpaid), el("span", {}, "Unpaid invoices")),
         el("div", {}, el("b", {}, d.orders.length), el("span", {}, "Orders"))),
+      (d.partnerCases || []).length ? el("p", { class: "via-partner-box" }, el("b", {}, "Partner client: " + d.partnerCases[0].partner_name), " · ",
+        d.partnerCases.map(x => x.ref + " " + x.service + " (" + x.status + ")").join(" · "),
+        el("br"), el("small", {}, "Sent to us by this partner firm. Update the case status in the Partners tab so the partner sees it.")) : "",
       el("p", { class: "muted", style: "margin:10px 0 0;font-size:.82rem" }, "Client since " + date(c.created_at)));
     const panes = {
       overview: [c.stage === "rejected" ? el("div", { class: "card" }, el("p", {}, "Rejected. " + (c.reject_reason || ""))) : (c.stage === "active" && !d.quote ? null : onboard),

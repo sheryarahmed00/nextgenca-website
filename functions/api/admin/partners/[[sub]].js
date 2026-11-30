@@ -132,6 +132,7 @@ export async function onRequest({ request, env, params }) {
       const total = c.fee_pence + c.gov_pence;
       await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, case_id, note, by) VALUES (?, ?, 'refund', ?, ?, ?, ?)")
         .bind(c.partner_id, nowIso(), total, c.id, `${caseRef(c.id)} refunded${b.note ? ": " + cleanText(b.note, 200) : ""}`, s.email).run();
+      if (c.quote_id) await env.DB.prepare("UPDATE quotes SET status = 'withdrawn', closed_at = ? WHERE id = ? AND status IN ('sent','viewed')").bind(nowIso(), c.quote_id).run(); // the applicant's ID link stops working
       await caseEvent(env, c.id, "Cancelled", "Fee returned to the balance" + (b.note ? ": " + cleanText(b.note, 200) : ""), s.email);
       await tellPartner(env, c.partner_id, `${caseRef(c.id)}: cancelled, ${gbp(total)} returned to your balance`, `Case ${caseRef(c.id)} (${c.applicant_name}) was cancelled and ${gbp(total)} has been returned to your prepaid balance.\n\n${site(env)}/partner\n\nNextGen Chartered Accountant`);
       await audit(env, request, s.email, "partner_case_refunded", `${caseRef(c.id)} ${gbp(total)}`);

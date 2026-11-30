@@ -1,124 +1,131 @@
 [
- {
-  "date": "2026-11-17",
-  "slug": "self-assessment-scams-how-to-spot-a-fake-hmrc-message",
-  "link": "https://nextgenca.co.uk/insights/self-assessment-scams-how-to-spot-a-fake-hmrc-message",
-  "facebook": true,
-  "instagram": true,
-  "linkedin": true
- },
- {
-  "date": "2026-11-17",
-  "slug": "hmrc-late-payment-interest-rises-to-8-percent",
-  "link": "https://nextgenca.co.uk/insights/hmrc-late-payment-interest-rises-to-8-percent",
-  "facebook": true,
-  "instagram": true,
-  "linkedin": true
- },
- {
-  "date": "2026-11-17",
-  "slug": "start-your-self-assessment-tax-return-now",
-  "link": "https://nextgenca.co.uk/insights/start-your-self-assessment-tax-return-now",
-  "facebook": true,
-  "instagram": true,
-  "linkedin": true
- },
- {
-  "date": "2026-11-17",
-  "slug": "making-tax-digital-income-tax-myths-and-next-deadline",
-  "link": "https://nextgenca.co.uk/insights/making-tax-digital-income-tax-myths-and-next-deadline",
-  "facebook": true,
-  "instagram": false,
-  "linkedin": true
- },
- {
-  "date": "2026-11-17",
-  "slug": "national-living-wage-april-2027-employers",
-  "link": "https://nextgenca.co.uk/insights/national-living-wage-april-2027-employers",
-  "facebook": true,
-  "instagram": false,
-  "linkedin": true
- },
- {
-  "date": "2026-11-17",
-  "slug": "companies-house-accounts-software-filing-from-april-2028",
-  "link": "https://nextgenca.co.uk/insights/companies-house-accounts-software-filing-from-april-2028",
-  "facebook": true,
-  "instagram": false,
-  "linkedin": true
- },
- {
-  "date": "2026-11-17",
-  "slug": "companies-house-identity-verification-for-directors",
-  "link": "https://nextgenca.co.uk/insights/companies-house-identity-verification-for-directors",
-  "facebook": true,
-  "instagram": false,
-  "linkedin": true
- },
- {
-  "date": "2026-11-17",
-  "slug": "dividend-tax-rates-2026-27-what-directors-pay",
-  "link": "https://nextgenca.co.uk/insights/dividend-tax-rates-2026-27-what-directors-pay",
-  "facebook": true,
-  "instagram": false,
-  "linkedin": true
- },
- {
-  "date": "2026-11-17",
-  "slug": "capital-gains-tax-2026-27-rates-and-badr",
-  "link": "https://nextgenca.co.uk/insights/capital-gains-tax-2026-27-rates-and-badr",
-  "facebook": true,
-  "instagram": false,
-  "linkedin": true
- },
- {
-  "date": "2026-11-17",
-  "slug": "vat-registration-threshold-90000-when-to-register",
-  "link": "https://nextgenca.co.uk/insights/vat-registration-threshold-90000-when-to-register",
-  "facebook": true,
-  "instagram": false,
-  "linkedin": true
- },
- {
-  "date": "2026-11-18",
-  "slug": "payroll-deadlines-fps-on-payday-pay-hmrc-by-22nd",
-  "link": "https://nextgenca.co.uk/insights/payroll-deadlines-fps-on-payday-pay-hmrc-by-22nd",
-  "facebook": true,
-  "instagram": true
- },
- {
-  "date": "2026-11-19",
-  "slug": "companies-house-identity-verification-one-year-on-missed-deadline",
-  "link": "https://nextgenca.co.uk/insights/companies-house-identity-verification-one-year-on-missed-deadline",
-  "facebook": true,
-  "instagram": true
- },
- {
-  "date": "2026-11-20",
-  "slug": "tax-adviser-registration-payroll-professionals-deadline-17-february-2027",
-  "link": "https://nextgenca.co.uk/insights/tax-adviser-registration-payroll-professionals-deadline-17-february-2027",
-  "facebook": true,
-  "instagram": true
- },
- {
-  "date": "2026-11-25",
-  "slug": "wrong-employer-paye-bill-hmrc-payroll-errors",
-  "link": "https://nextgenca.co.uk/insights/wrong-employer-paye-bill-hmrc-payroll-errors",
-  "facebook": true,
-  "instagram": true
- },
- {
-  "date": "2026-11-26",
-  "slug": "tax-code-notices-go-online-february-2027",
-  "link": "https://nextgenca.co.uk/insights/tax-code-notices-go-online-february-2027",
-  "facebook": true,
-  "instagram": true
- },
- {
-  "date": "2026-11-27",
-  "slug": "mtd-income-tax-31-january-2027-payments-two-accounts",
-  "link": "https://nextgenca.co.uk/insights/mtd-income-tax-31-january-2027-payments-two-accounts",
-  "facebook": true,
-  "instagram": true
- }
+  {
+    "date": "2026-11-17",
+    "slug": "self-assessment-scams-how-to-spot-a-fake-hmrc-message",
+    "link": "https://nextgenca.co.uk/insights/self-assessment-scams-how-to-spot-a-fake-hmrc-message",
+    "facebook": true,
+    "instagram": true,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-17",
+    "slug": "hmrc-late-payment-interest-rises-to-8-percent",
+    "link": "https://nextgenca.co.uk/insights/hmrc-late-payment-interest-rises-to-8-percent",
+    "facebook": true,
+    "instagram": true,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-17",
+    "slug": "start-your-self-assessment-tax-return-now",
+    "link": "https://nextgenca.co.uk/insights/start-your-self-assessment-tax-return-now",
+    "facebook": true,
+    "instagram": true,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-17",
+    "slug": "making-tax-digital-income-tax-myths-and-next-deadline",
+    "link": "https://nextgenca.co.uk/insights/making-tax-digital-income-tax-myths-and-next-deadline",
+    "facebook": true,
+    "instagram": false,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-17",
+    "slug": "national-living-wage-april-2027-employers",
+    "link": "https://nextgenca.co.uk/insights/national-living-wage-april-2027-employers",
+    "facebook": true,
+    "instagram": false,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-17",
+    "slug": "companies-house-accounts-software-filing-from-april-2028",
+    "link": "https://nextgenca.co.uk/insights/companies-house-accounts-software-filing-from-april-2028",
+    "facebook": true,
+    "instagram": false,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-17",
+    "slug": "companies-house-identity-verification-for-directors",
+    "link": "https://nextgenca.co.uk/insights/companies-house-identity-verification-for-directors",
+    "facebook": true,
+    "instagram": false,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-17",
+    "slug": "dividend-tax-rates-2026-27-what-directors-pay",
+    "link": "https://nextgenca.co.uk/insights/dividend-tax-rates-2026-27-what-directors-pay",
+    "facebook": true,
+    "instagram": false,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-17",
+    "slug": "capital-gains-tax-2026-27-rates-and-badr",
+    "link": "https://nextgenca.co.uk/insights/capital-gains-tax-2026-27-rates-and-badr",
+    "facebook": true,
+    "instagram": false,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-17",
+    "slug": "vat-registration-threshold-90000-when-to-register",
+    "link": "https://nextgenca.co.uk/insights/vat-registration-threshold-90000-when-to-register",
+    "facebook": true,
+    "instagram": false,
+    "linkedin": true
+  },
+  {
+    "date": "2026-11-18",
+    "slug": "payroll-deadlines-fps-on-payday-pay-hmrc-by-22nd",
+    "link": "https://nextgenca.co.uk/insights/payroll-deadlines-fps-on-payday-pay-hmrc-by-22nd",
+    "facebook": true,
+    "instagram": true
+  },
+  {
+    "date": "2026-11-19",
+    "slug": "companies-house-identity-verification-one-year-on-missed-deadline",
+    "link": "https://nextgenca.co.uk/insights/companies-house-identity-verification-one-year-on-missed-deadline",
+    "facebook": true,
+    "instagram": true
+  },
+  {
+    "date": "2026-11-20",
+    "slug": "tax-adviser-registration-payroll-professionals-deadline-17-february-2027",
+    "link": "https://nextgenca.co.uk/insights/tax-adviser-registration-payroll-professionals-deadline-17-february-2027",
+    "facebook": true,
+    "instagram": true
+  },
+  {
+    "date": "2026-11-25",
+    "slug": "wrong-employer-paye-bill-hmrc-payroll-errors",
+    "link": "https://nextgenca.co.uk/insights/wrong-employer-paye-bill-hmrc-payroll-errors",
+    "facebook": true,
+    "instagram": true
+  },
+  {
+    "date": "2026-11-26",
+    "slug": "tax-code-notices-go-online-february-2027",
+    "link": "https://nextgenca.co.uk/insights/tax-code-notices-go-online-february-2027",
+    "facebook": true,
+    "instagram": true
+  },
+  {
+    "date": "2026-11-27",
+    "slug": "mtd-income-tax-31-january-2027-payments-two-accounts",
+    "link": "https://nextgenca.co.uk/insights/mtd-income-tax-31-january-2027-payments-two-accounts",
+    "facebook": true,
+    "instagram": true
+  },
+  {
+    "date": "2026-11-30",
+    "slug": "mandatory-payrolling-benefits-in-kind-april-2027",
+    "link": "https://nextgenca.co.uk/insights/mandatory-payrolling-benefits-in-kind-april-2027",
+    "facebook": true,
+    "instagram": true
+  }
 ]

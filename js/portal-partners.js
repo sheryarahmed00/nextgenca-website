@@ -17,8 +17,9 @@
       $("partnerCount").textContent = review + ready ? "(" + (review + ready) + ")" : "";
       $("partnersBox").replaceChildren(table([
         ["Partner", p => el("span", {}, el("b", {}, p.name), el("br"), el("small", { class: "muted" }, p.email))],
+        ["Plan", p => el("span", {}, p.plan === "outsourcing" ? "Outsourcing" : "White-label", el("br"), el("small", { class: "muted" }, (r.billings[p.billing] || "").replace(/ \(.*/, "")))],
         ["Status", p => spill(p.status)],
-        ["Balance", p => gbp(p.balance)],
+        ["Balance", p => p.balance < 0 ? el("span", { class: "p-minus" }, "Owes " + gbp(-p.balance)) : gbp(p.balance)],
         ["Cases", p => p.open_cases + " open · " + p.completed + " completed"],
         ["", p => el("button", { class: "btn small", type: "button", onclick: () => open(p.id) }, "Open")],
       ], r.items, "No partners yet."));
@@ -31,10 +32,10 @@
     return table([
       ["No.", c => el("b", {}, c.ref)],
       ...(showPartner ? [["Partner", c => c.partner_name]] : []),
-      ["Applicant", c => el("span", {}, c.applicant_name, el("br"), el("small", { class: "muted" }, c.applicant_email + (c.applicant_phone ? " · " + c.applicant_phone : "")))],
-      ["Service", c => el("span", {}, c.service_label, c.note ? el("div", { class: "p-note" }, "Note: " + c.note) : "")],
+      ["Applicant / client", c => el("span", {}, c.applicant_name, c.is_task ? el("div", { class: "p-note" }, "the firm's own client") : [el("br"), el("small", { class: "muted" }, c.applicant_email + (c.applicant_phone ? " · " + c.applicant_phone : ""))])],
+      ["Service", c => el("span", {}, c.service_label, c.period ? el("div", { class: "p-note" }, c.period) : "", c.due_date ? el("div", { class: "p-note", style: "font-weight:700" }, "Needed by " + date(c.due_date)) : "", c.note ? el("div", { class: "p-note" }, "Note: " + c.note) : "")],
       ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "", c.result ? el("div", { class: "p-note" }, "Result: " + c.result) : "")],
-      ["Fee", c => gbp(c.fee_pence + c.gov_pence) + (c.refunded ? " (returned)" : c.charged ? "" : " (unpaid)")],
+      ["Fee", c => gbp(c.fee_pence + c.gov_pence) + (c.refunded ? " (returned)" : c.charged ? "" : c.started ? " (not billed yet)" : " (waiting)")],
       ["", c => caseEdit(c)],
     ], list, "Nothing here.");
   }
@@ -43,10 +44,11 @@
     const st = el("select", { "aria-label": "Status" }, meta.caseStatuses.map(s => el("option", { value: s, selected: s === c.status }, s)));
     const note = el("input", { placeholder: "Note the partner sees (needed for On hold)", maxlength: 500, value: c.status_note || "" });
     const res = el("input", { placeholder: "Result, e.g. UTR sent / company no. 12345678", maxlength: 300, value: c.result || "" });
+    const fee = c.charged ? null : el("input", { inputmode: "decimal", "aria-label": "Fee", placeholder: "Fee (£), can be changed until billed", value: (c.fee_pence / 100).toFixed(2) });
     const m = el("div", { class: "m", role: "status" });
     const save = el("button", { class: "btn small", type: "button", onclick: async () => {
       save.disabled = true;
-      try { await api("/api/admin/partners/cases/" + c.id, { method: "PUT", body: { status: st.value, note: note.value, result: res.value } }); await load(); }
+      try { await api("/api/admin/partners/cases/" + c.id, { method: "PUT", body: Object.assign({ status: st.value, note: note.value, result: res.value }, fee ? { fee: fee.value } : {}) }); await load(); }
       catch (e) { msg(m, e.message); save.disabled = false; }
     } }, "Save");
     const refund = c.charged && !c.refunded ? el("button", { class: "btn small danger", type: "button", onclick: async () => {
@@ -61,8 +63,8 @@
       try { const fd = new FormData(); fd.append("title", dtitle.value); fd.append("file", dfile.files[0]); await api("/api/admin/partners/cases/" + c.id + "/docs", { method: "POST", body: fd }); await load(); }
       catch (e) { msg(m, e.message); dbtn.disabled = false; }
     } }, "Send document to partner");
-    const docs = (c.docs || []).map(d => el("div", { class: "p-note" }, el("a", { href: "/api/admin/partners/cases/docs/" + d.id }, "⬇ " + d.title)));
-    return el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Update"), el("div", { style: "display:grid;gap:6px;min-width:230px;margin-top:6px" }, st, note, res, el("div", { class: "p-row" }, save, refund),
+    const docs = (c.docs || []).map(d => el("div", { class: "p-note" }, d.from_partner ? "From partner: " : "From us: ", el("a", { href: "/api/admin/partners/cases/docs/" + d.id }, "⬇ " + d.title)));
+    return el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Update"), el("div", { style: "display:grid;gap:6px;min-width:230px;margin-top:6px" }, st, note, res, fee, el("div", { class: "p-row" }, save, refund),
       el("hr", { style: "border:0;border-top:1px solid var(--rule);width:100%" }), docs, dtitle, dfile, dbtn, m));
   }
 
@@ -84,20 +86,20 @@
           !p.signed_at ? el("button", { class: "btn small", type: "button", onclick: () => act("resend", {}, "Registration email sent again.") }, "Resend registration email") : "")),
       m,
       el("div", { class: "p-kpis", style: "margin-top:14px" },
-        el("div", {}, el("b", {}, gbp(r.balance)), el("span", {}, "Prepaid balance")),
+        el("div", { class: r.balance < 0 ? "low" : "" }, el("b", {}, r.balance < 0 ? gbp(-r.balance) : gbp(r.balance)), el("span", {}, r.balance < 0 ? "Owes us" : r.billing === "prepaid" ? "Prepaid balance" : "Account balance")),
         el("div", {}, el("b", {}, String(r.cases.filter(c => !["Completed", "Cancelled"].includes(c.status)).length)), el("span", {}, "Open cases")),
         el("div", {}, el("b", {}, String(r.cases.filter(c => c.status === "Completed").length)), el("span", {}, "Completed (review at 50)")),
         el("div", {}, el("b", {}, p.signed_at ? "Signed" : "Not signed"), el("span", {}, p.signed_at ? date(p.signed_at) + " by " + p.signed_name + " (" + (p.signed_title || "") + ")" : "Agreement"))));
 
     // company + documents (the checks before activating)
     const company = el("div", { class: "card" }, el("h3", {}, "Company details and documents"),
-      p.details_at ? el("div", { class: "p-bank" }, info("Legal name", p.legal_name), info("Registration no.", p.company_no), info("Country", p.country), info("Address", p.address), info("Website", p.website), info("Director", p.director_name), info("Phone", p.phone))
+      p.details_at ? el("div", { class: "p-bank" }, info("Legal name", p.legal_name), info("Registration no.", p.company_no), info("Country", p.country), info("Address", p.address), info("Website", p.website), info("Director", p.director_name), info("Phone", p.phone), info("Professional body / AML supervisor", p.aml_supervisor))
         : el("p", { class: "muted" }, "Not filled in yet."),
       r.docs.length ? r.docs.map(d => el("div", { class: "p-doc" }, el("span", {}, el("b", {}, ({ certificate: "Company certificate", director_id: "Director's ID", other: "Other" })[d.kind] || d.kind), " · " + d.filename + " (" + size(d.size || 0) + ") · " + date(d.uploaded_at)),
         el("a", { href: "/api/admin/partners/docs/" + d.id }, "Download"))) : el("p", { class: "muted" }, "No documents uploaded yet."),
       el("p", { style: "margin-top:10px" }, el("b", {}, "Director's online ID check: "), r.kyc ? r.kyc.status + (r.kyc.summary ? " – " + r.kyc.summary : "") + " (" + date(r.kyc.updated_at) + ")" : "not done (check the uploaded ID instead)"),
       r.apiKey ? el("p", { class: "p-note" }, "API key " + r.apiKey.hint + ", made " + date(r.apiKey.created_at) + (r.apiKey.last_used ? ", last used " + dt(r.apiKey.last_used) : ", not used yet")) : "",
-      p.status === "review" ? el("p", { class: "msg ok", style: "margin-top:12px" }, "Check the company on its national register, compare the director's ID with the name above, then press Activate.") : "",
+      p.status === "review" ? el("p", { class: "msg ok", style: "margin-top:12px" }, "Check the company on its national register, compare the director's ID with the name above" + (r.plan === "outsourcing" ? ", confirm their professional body membership / AML supervision" : "") + ", then press Activate.") : "",
       p.agreement_text ? el("details", { style: "margin-top:12px" }, el("summary", { style: "cursor:pointer;font-weight:600" }, "Signed agreement"), el("div", { class: "p-agree", style: "margin-top:10px" }, p.agreement_text)) : "");
 
     // top-up
@@ -134,13 +136,29 @@
         try { await api("/api/admin/partners/" + id + "/prices", { method: "PUT", body }); msg(pm, "Prices saved.", true); } catch (e) { msg(pm, e.message); }
       } }, "Save prices")), pm);
 
+    // plan and payment terms
+    const tmm = el("div", { class: "m", role: "status" });
+    const planSel = el("select", { "aria-label": "Plan", disabled: !!p.signed_at }, Object.entries(r.plans).map(([k, v]) => el("option", { value: k, selected: k === r.plan }, v)));
+    const billSel = el("select", { "aria-label": "Payment terms" }, Object.entries(r.billings).map(([k, v]) => el("option", { value: k, selected: k === r.billing }, v)));
+    const fixedIn = el("input", { inputmode: "decimal", value: p.fixed_fee_pence ? (p.fixed_fee_pence / 100).toFixed(2) : "", placeholder: "e.g. 500" });
+    const limitIn = el("input", { inputmode: "decimal", value: p.credit_limit_pence ? (p.credit_limit_pence / 100).toFixed(2) : "", placeholder: "0 = no limit" });
+    const termsCard = el("div", { class: "card" }, el("h3", {}, "Plan and payment terms"),
+      el("p", { class: "muted" }, p.signed_at ? "The plan is fixed because the agreement is signed. Payment terms can still be changed; confirm any change with the partner in writing." : "Set these before the partner signs: they go into the agreement."),
+      el("div", { class: "grid2" }, el("div", {}, el("label", {}, "Plan"), planSel), el("div", {}, el("label", {}, "Payment terms"), billSel),
+        el("div", {}, el("label", {}, "Fixed monthly fee (£), for \"Fixed monthly fee\""), fixedIn), el("div", {}, el("label", {}, "Credit limit (£), for weekly / monthly invoice"), limitIn)),
+      el("p", { class: "p-note" }, { submit: "Fees go on the account when a job is submitted.", completion: "Fees go on the account when you mark a job Completed, and are invoiced " + (r.billing === "weekly" ? "every Monday." : "on the 1st of the month."), never: "Jobs are covered by the fixed fee, which goes on the account on the 1st of each month." }[r.chargeAt]),
+      el("p", { style: "margin-top:10px" }, el("button", { class: "btn", type: "button", onclick: async () => {
+        try { await api("/api/admin/partners/" + id + "/terms", { method: "PUT", body: { plan: planSel.value, billing: billSel.value, fixed_fee: fixedIn.value, credit_limit: limitIn.value } }); await load(); }
+        catch (e) { msg(tmm, e.message); }
+      } }, "Save terms")), tmm);
+
     // another login
     const um = el("div", { class: "m", role: "status" }), ue = el("input", { type: "email", placeholder: "colleague@partner.com", "aria-label": "Email" });
     const users = el("div", { class: "card" }, el("h3", {}, "Add another login for this partner"), el("div", { class: "p-row" }, ue,
       el("button", { class: "btn small", type: "button", onclick: async () => { try { await api("/api/admin/partners/" + id + "/users", { method: "POST", body: { email: ue.value } }); msg(um, "Added and emailed.", true); ue.value = ""; } catch (e) { msg(um, e.message); } } }, "Add")), um);
 
     $("partnersList").classList.add("hide");
-    $("partnerView").replaceChildren(head, company, el("div", { class: "card" }, el("h3", {}, "Cases"), caseTable(r.cases, false)), money, prices, users);
+    $("partnerView").replaceChildren(head, company, el("div", { class: "card" }, el("h3", {}, r.plan === "outsourcing" ? "Jobs" : "Cases"), caseTable(r.cases, false)), money, termsCard, prices, users);
   }
 
   $("newPartnerBtn").addEventListener("click", () => $("newPartnerForm").classList.toggle("hide"));

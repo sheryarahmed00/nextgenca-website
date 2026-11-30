@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/portal.css?v=20261130b">
-<link rel="stylesheet" href="/css/partner.css?v=20261130b">
+<link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261130a">
 </head>
 <body>
@@ -150,11 +150,19 @@
         <div class="card">
           <div class="row" style="justify-content:space-between"><h2>Partners</h2>
             <button class="btn gold small" id="newPartnerBtn" type="button">+ New partner</button></div>
-          <p class="muted">Firms that send us applicants (white-label). They register, sign the agreement and pay in advance into a balance.</p>
+          <p class="muted">Two plans. White-label: the firm sends applicants and we check each applicant's ID. Outsourcing: the firm deals with its own clients; we check the firm once and do the jobs it sends. Each partner has its own payment terms and prices.</p>
           <form id="newPartnerForm" class="hide" novalidate style="margin-top:12px">
             <div class="grid2">
               <div><label>Partner name *</label><input name="name" maxlength="120" placeholder="e.g. AccountBase Partners"></div>
               <div><label>Their email (they log in with it) *</label><input name="email" type="email"></div>
+              <div><label>Plan *</label><select name="plan">
+                <option value="whitelabel">White-label registrations: they send applicants, we check each applicant's ID</option>
+                <option value="outsourcing">Outsourcing: the firm deals with its clients, we check the firm once and do the work</option></select></div>
+              <div><label>Payment terms *</label><select name="billing">
+                <option value="prepaid">Prepaid balance (pay first)</option><option value="weekly">Weekly invoice (pay after)</option>
+                <option value="monthly">Monthly invoice (pay after)</option><option value="fixed">Fixed monthly fee</option></select></div>
+              <div><label>Fixed monthly fee (£), only for "Fixed monthly fee"</label><input name="fixed_fee" inputmode="decimal" placeholder="e.g. 500"></div>
+              <div><label>Credit limit (£), only for weekly / monthly invoice (0 = no limit)</label><input name="credit_limit" inputmode="decimal" placeholder="e.g. 500"></div>
             </div>
             <p style="margin-top:12px"><button class="btn" type="submit">Create and email the registration link</button></p>
             <div class="m" role="status"></div>
@@ -174,7 +182,7 @@
 <script src="/js/portal-common.js?v=20261130a"></script>
 <script src="/js/portal-admin.js?v=20261130b"></script>
 <script src="/js/portal-enquiries.js?v=20261130a"></script>
-<script src="/js/portal-partners.js?v=20261130c"></script>
+<script src="/js/portal-partners.js?v=20261130f"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>
 </body>
 </html>

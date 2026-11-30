@@ -104,6 +104,7 @@
         field("Website", "website", p.website, { maxlength: 150 }),
         field("Full name of a director *", "director_name", p.director_name, { maxlength: 120, required: true }),
         field("Phone", "phone", p.phone, { maxlength: 40 })),
+      el("label", {}, "Professional body or anti-money-laundering supervisor, and membership number" + (me.plan === "outsourcing" ? " *" : " (if any)")), el("input", { name: "aml_supervisor", maxlength: 200, value: p.aml_supervisor || "", placeholder: "e.g. ACCA 1234567, or ICAEW firm C001234567" }),
       el("label", {}, "Registered address *"), el("textarea", { name: "address", style: "min-height:70px", maxlength: 300 }, p.address || ""),
       el("p", { style: "margin-top:14px" }, el("button", { class: "btn gold", type: "submit" }, "Save and continue")), m);
     f.addEventListener("submit", async ev => {
@@ -182,32 +183,79 @@
       el("h3", { style: "margin-top:18px" }, "Your documents"), docList(true));
   }
 
+  // Upload records and write to NextGen on one job
+  function taskTools(oc) {
+    const um = el("div", { class: "m", role: "status" });
+    const file = el("input", { type: "file", multiple: true });
+    const ub = el("button", { class: "btn small", type: "button", onclick: async () => {
+      if (!file.files.length) { msg(um, "Choose one or more files."); return; }
+      ub.disabled = true; let done = 0;
+      try { for (const f of file.files) { const fd = new FormData(); fd.append("file", f); await api("/api/partner/cases/" + oc.id + "/docs", { method: "POST", body: fd }); done++; } await load(); }
+      catch (e) { msg(um, (done ? done + " uploaded. " : "") + e.message); ub.disabled = false; }
+    } }, "Upload files");
+    const rm = el("div", { class: "m", role: "status" });
+    const txt = el("textarea", { style: "min-height:70px", maxlength: 2000, placeholder: oc.status === "Query" ? "Your answer to our question" : "Message to NextGen about this job (optional)" });
+    const rb = el("button", { class: "btn small" + (oc.status === "Query" ? " gold" : ""), type: "button", onclick: async () => {
+      rb.disabled = true;
+      try { await api("/api/partner/cases/" + oc.id + "/reply", { method: "POST", body: { text: txt.value } }); await load(); }
+      catch (e) { msg(rm, e.message); rb.disabled = false; }
+    } }, oc.status === "Query" ? "Send answer" : "Send message");
+    return el("div", { class: "grid2", style: "margin-top:14px" },
+      el("div", {}, el("b", {}, "Upload records for this job"), el("p", { class: "p-note" }, "Bank statements, invoices, last year's accounts, exports from your software. PDF, Excel, CSV, Word or photos, up to 20 MB each."), file, el("p", { style: "margin-top:8px" }, ub), um),
+      el("div", {}, el("b", {}, oc.status === "Query" ? "Answer our question" : "Write to us"), txt, el("p", { style: "margin-top:8px" }, rb), rm));
+  }
+
   // ---------- active: dashboard ----------
   function dashboard() {
+    const out = me.plan === "outsourcing", prepaid = me.billing === "prepaid";
+    const W = out ? { one: "job", many: "jobs", who: "Client" } : { one: "case", many: "cases", who: "Applicant" };
     const p = me.partner, open = me.cases.filter(c => !["Completed", "Cancelled"].includes(c.status));
     const waiting = me.cases.filter(c => c.status === "Waiting for payment");
     const cheapest = Math.min(...Object.values(me.prices).filter(s => s.on).map(s => s.fee + s.gov));
-    const FILTERS = { all: ["All cases", () => true], open: ["Open cases", c => !["Completed", "Cancelled"].includes(c.status)], completed: ["Completed", c => c.status === "Completed"], waiting: ["Waiting for payment", c => c.status === "Waiting for payment"] };
+    const FILTERS = { all: ["All", () => true], open: ["Open", c => !["Completed", "Cancelled"].includes(c.status)], completed: ["Completed", c => c.status === "Completed"], waiting: ["Waiting for payment", c => c.status === "Waiting for payment"] };
     const go = f => { caseFilter = f; openCase = null; render(); const t = document.getElementById("casesCard"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); };
     const tile = (cls, big, label, onclick, on) => el("button", { type: "button", class: "p-tile " + cls + (on ? " on" : ""), onclick }, el("b", {}, big), el("span", {}, label));
     const kpis = el("div", { class: "p-kpis" },
-      tile(me.balance < cheapest ? "low" : "", gbp(me.balance), "Prepaid balance · top up", () => { const t = document.getElementById("topupCard"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }),
-      tile("", String(open.length), "Open cases · view", () => go("open"), caseFilter === "open"),
-      tile("", String(me.completed), "Completed (price review at 50) · view", () => go("completed"), caseFilter === "completed"),
-      tile(waiting.length ? "low" : "", String(waiting.length), "Waiting for payment · view", () => go("waiting"), caseFilter === "waiting"));
+      tile(prepaid ? (me.balance < cheapest ? "low" : "") : (me.balance < 0 ? "low" : ""), prepaid ? gbp(me.balance) : me.balance < 0 ? gbp(-me.balance) : gbp(me.balance),
+        prepaid ? "Prepaid balance · top up" : me.balance < 0 ? "Amount due · pay" : me.billing === "fixed" ? "Account in credit · fixed fee " + gbp(me.fixedFee) + " a month" : "Nothing to pay · " + me.billingLabel.toLowerCase(),
+        () => { const t = document.getElementById("topupCard"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }),
+      tile("", String(open.length), "Open " + W.many + " · view", () => go("open"), caseFilter === "open"),
+      tile("", String(me.completed), (out ? "Completed" : "Completed (price review at 50)") + " · view", () => go("completed"), caseFilter === "completed"),
+      tile(waiting.length ? "low" : "", String(waiting.length), (prepaid ? "Waiting for payment" : "On hold for payment") + " · view", () => go("waiting"), caseFilter === "waiting"));
 
     // new applicant
     const m = el("div", { class: "m", role: "status" });
-    const svc = el("select", { name: "service" }, Object.entries(me.prices).filter(([, s]) => s.on).map(([k, s]) => el("option", { value: k }, s.label + " – " + gbp(s.fee) + (s.gov ? " + " + gbp(s.gov) + " government fee" : ""))));
+    const priceText = s => me.billing === "fixed" ? "" : s.fee ? " – " + gbp(s.fee) + (s.gov ? " + " + gbp(s.gov) + " government fee" : "") : " – fee confirmed before we start";
+    const svc = el("select", { name: "service" }, Object.entries(me.prices).filter(([, s]) => s.on).map(([k, s]) => el("option", { value: k }, s.label + priceText(s))));
     const consent = el("input", { type: "checkbox", style: "width:auto" });
-    const f = el("form", { novalidate: true },
+    const payNote = { submit: prepaid ? "The fee is taken from your balance when you send the job." : "The fee is added to your account when you send the job.", completion: "The fee is added to your " + (me.billing === "weekly" ? "weekly" : "monthly") + " invoice when the job is completed.", never: "Covered by your fixed monthly fee." }[me.chargeAt];
+    const jm = el("div", { class: "m", role: "status" });
+    const jf = el("form", { novalidate: true },
+      el("label", {}, "Service *"), svc,
+      el("div", { class: "grid2" }, field("Your client's name, or your reference for them *", "client_label", "", { maxlength: 120 }), field("Period", "period", "", { maxlength: 80, placeholder: "e.g. YE 31 Mar 2026, or Oct 2026" }),
+        field("Needed by", "due_date", "", { type: "date" })),
+      el("label", {}, "Instructions for NextGen"), el("textarea", { name: "note", style: "min-height:80px", maxlength: 2000, placeholder: "What you need, anything unusual, software used, who to ask if we have a query." }),
+      el("p", { style: "margin-top:14px" }, el("button", { class: "btn gold", type: "submit" }, "Send job")),
+      el("p", { class: "p-note" }, payNote + " After sending, upload the records for the job. Your client stays yours: we never contact them."), jm);
+    jf.addEventListener("submit", async ev => {
+      ev.preventDefault(); busy(jf, true); msg(jm, "");
+      try {
+        const r = await api("/api/partner/cases", { method: "POST", body: Object.fromEntries(new FormData(jf)) });
+        caseFilter = "all"; await load();
+        const made = me.cases.find(c => c.ref === r.ref); if (made) { openCase = made.id; render(); }
+        const box = app.querySelector("#newMsg");
+        if (box) msg(box, r.started ? r.ref + " sent. Now upload the records for it in the tracker below." : r.ref + " saved, but it cannot start yet: " + (prepaid ? "your balance does not cover it (" + gbp(r.needed) + " needed). It starts automatically after your next top-up." : "your account is over its credit limit. It starts automatically once a payment is received."), r.started);
+        const t = document.getElementById("tracker"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (e) { msg(jm, e.message); busy(jf, false); }
+    });
+    const f = out ? jf : el("form", { novalidate: true },
       el("label", {}, "Service *"), svc,
       el("div", { class: "grid2" }, field("Applicant's full name *", "applicant_name", "", { maxlength: 120 }), field("Applicant's email *", "applicant_email", "", { type: "email" }),
         field("Applicant's mobile", "applicant_phone", "", { maxlength: 40 }), field("Note for NextGen (optional)", "note", "", { maxlength: 1000 })),
       el("label", { class: "row", style: "font-weight:600;margin-top:12px" }, consent, " The applicant has agreed to their details being shared with NextGen for this registration."),
       el("p", { style: "margin-top:14px" }, el("button", { class: "btn gold", type: "submit" }, "Submit applicant")),
-      el("p", { class: "p-note" }, "The fee is taken from your balance when you submit. We then email the applicant a secure link for their ID check. If they do not complete it within " + me.refundDays + " days, the fee goes back to your balance."), m);
-    f.addEventListener("submit", async ev => {
+      el("p", { class: "p-note" }, (prepaid ? "The fee is taken from your balance when you submit. " : "The fee is added to your account when you submit. ") + "We then email the applicant a secure link for their ID check. If they do not complete it within " + me.refundDays + " days, the fee " + (prepaid ? "goes back to your balance." : "is credited back.")), m);
+    if (!out) f.addEventListener("submit", async ev => {
       ev.preventDefault(); busy(f, true); msg(m, "");
       try {
         const body = Object.fromEntries(new FormData(f)); body.consent = consent.checked;
@@ -226,12 +274,12 @@
     const shown = me.cases.filter(FILTERS[caseFilter][1]);
     const cases = table([
       ["No.", c => el("b", {}, c.ref)],
-      ["Applicant", c => el("span", {}, c.applicant_name, el("br"), el("small", { class: "muted" }, c.applicant_email))],
-      ["Service", c => c.service_label],
+      [W.who, c => el("span", {}, c.applicant_name, c.is_task ? "" : [el("br"), el("small", { class: "muted" }, c.applicant_email)])],
+      ["Service", c => el("span", {}, c.service_label, c.period ? el("div", { class: "p-note" }, c.period) : "", c.due_date ? el("div", { class: "p-note" }, "Needed by " + date(c.due_date)) : "")],
       ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "")],
       ["Updated", c => dt(c.updated_at)],
       ["", c => el("button", { class: "btn small", type: "button", onclick: () => { openCase = openCase === c.id ? null : c.id; render(); const t = document.getElementById("tracker"); if (t) t.scrollIntoView({ behavior: "smooth", block: "nearest" }); } }, openCase === c.id ? "Close" : "Track")],
-    ], shown, me.cases.length ? "No cases in this view." : "No cases yet. Submit your first applicant above.");
+    ], shown, me.cases.length ? "Nothing in this view." : out ? "No jobs yet. Send your first job above." : "No cases yet. Submit your first applicant above.");
     const filterBar = el("div", { class: "p-row", style: "margin-bottom:10px" }, Object.entries(FILTERS).map(([k, v]) =>
       el("button", { type: "button", class: "p-chip" + (caseFilter === k ? " on" : ""), onclick: () => { caseFilter = k; openCase = null; render(); } }, v[0] + " " + me.cases.filter(v[1]).length)));
 
@@ -239,8 +287,10 @@
     let tracker = "";
     const oc = me.cases.find(c => c.id === openCase);
     if (oc) {
-      const FLOW = ["Submitted", "ID check sent", "ID verified", "Registration submitted", "Completed"];
-      const HELP = { "Waiting for payment": "Your balance does not cover this case yet. It starts automatically after your next top-up.", Submitted: "We have the case and the fee has been taken from your balance.",
+      const FLOW = oc.is_task ? ["Submitted", "In progress", "Ready for review", "Completed"] : ["Submitted", "ID check sent", "ID verified", "Registration submitted", "Completed"];
+      const HELP = { "Waiting for payment": prepaid ? "Your balance does not cover this yet. It starts automatically after your next top-up." : "Your account is over its credit limit. This starts automatically once a payment is received.",
+        Submitted: oc.is_task ? "We have the job. Upload the records below if you have not yet; we start as soon as they are complete." : "We have the case.", "In progress": "We are working on it.", Query: "We have a question. Please answer it below so we can continue.",
+        "Ready for review": "The work is ready. Download it below, review it, and tell us here if anything needs changing.",
         "ID check sent": "The applicant has been emailed their secure ID check link. Nothing more can happen until they complete it.", "ID verified": "The applicant passed the ID check. We are preparing the registration.",
         "Registration submitted": "We have submitted the registration. We are waiting for HMRC or Companies House.", Completed: "Finished. The result and any documents are below.",
         "On hold": "We need something before we can continue. See the note.", Cancelled: "This case was cancelled." };
@@ -249,11 +299,14 @@
       const hist = el("div", { id: "trackHist" }, el("p", { class: "muted" }, "Loading history…"));
       tracker = el("div", { class: "p-trackbox", id: "tracker" },
         el("div", { class: "p-row", style: "justify-content:space-between" }, el("h3", { style: "margin:0" }, oc.ref + " · " + oc.applicant_name), pill(oc.status)),
-        el("p", { class: "muted", style: "margin:4px 0 14px" }, oc.service_label + " · " + oc.applicant_email + (oc.applicant_phone ? " · " + oc.applicant_phone : "") + " · fee " + gbp(oc.fee_pence + oc.gov_pence) + (oc.refunded ? " (returned)" : oc.charged ? "" : " (not taken yet)")),
+        el("p", { class: "muted", style: "margin:4px 0 14px" }, [oc.service_label, oc.period, oc.due_date ? "needed by " + date(oc.due_date) : "", oc.applicant_email, oc.applicant_phone,
+          me.billing === "fixed" ? "covered by your fixed fee" : "fee " + (oc.fee_pence + oc.gov_pence ? gbp(oc.fee_pence + oc.gov_pence) : "to be confirmed") + (oc.refunded ? " (returned)" : oc.charged ? "" : me.chargeAt === "completion" ? " (invoiced on completion)" : " (not taken yet)")].filter(Boolean).join(" · ")),
         stepsBox,
-        el("p", { class: ["On hold", "Waiting for payment", "Cancelled"].includes(oc.status) ? "msg err" : "msg ok" }, HELP[oc.status] || "", oc.status_note ? " " + oc.status_note : ""),
+        el("p", { class: ["On hold", "Waiting for payment", "Cancelled", "Query"].includes(oc.status) ? "msg err" : "msg ok" }, HELP[oc.status] || "", oc.status_note ? " " + oc.status_note : ""),
         oc.result ? el("p", {}, el("b", {}, "Result: "), oc.result) : "",
-        (oc.docs || []).length ? el("div", {}, el("b", {}, "Documents"), oc.docs.map(d => el("div", { class: "p-doc" }, el("span", {}, d.title + " (" + size(d.size || 0) + ")"), el("a", { href: "/api/partner/cases/docs/" + d.id }, "Download")))) : "",
+        (oc.docs || []).filter(d => d.from_us).length ? el("div", {}, el("b", {}, "From NextGen"), oc.docs.filter(d => d.from_us).map(d => el("div", { class: "p-doc" }, el("span", {}, d.title + " (" + size(d.size || 0) + ")"), el("a", { href: "/api/partner/cases/docs/" + d.id }, "Download")))) : "",
+        (oc.docs || []).filter(d => !d.from_us).length ? el("div", { style: "margin-top:10px" }, el("b", {}, "Your files"), oc.docs.filter(d => !d.from_us).map(d => el("div", { class: "p-doc" }, el("span", {}, d.title + " (" + size(d.size || 0) + ")"), el("a", { href: "/api/partner/cases/docs/" + d.id }, "Download")))) : "",
+        oc.is_task && !["Completed", "Cancelled"].includes(oc.status) ? taskTools(oc) : "",
         el("h4", { style: "margin:16px 0 6px" }, "History"), hist);
       api("/api/partner/cases/" + oc.id).then(r => {
         const box = document.getElementById("trackHist"); if (!box) return;
@@ -266,7 +319,7 @@
 
     // ----- several applicants at once
     const bm = el("div", { class: "m", role: "status" });
-    const btxt = el("textarea", { style: "min-height:110px;font-family:ui-monospace,monospace;font-size:.85rem", placeholder: "sole_trader, John Smith, john@example.com, 07123456789\nltd, Mary Jones, mary@example.com" });
+    const btxt = el("textarea", { style: "min-height:110px;font-family:ui-monospace,monospace;font-size:.85rem", placeholder: out ? "o_vat_return, ABC Trading Ltd, Q3 2026, 2026-12-20\no_accounts, Client ref 1042, YE 31 Mar 2026" : "sole_trader, John Smith, john@example.com, 07123456789\nltd, Mary Jones, mary@example.com" });
     const bfile = el("input", { type: "file", accept: ".csv,.txt,text/csv,text/plain" });
     bfile.addEventListener("change", async () => { if (bfile.files[0]) btxt.value = await bfile.files[0].text(); });
     const bconsent = el("input", { type: "checkbox", style: "width:auto" });
@@ -274,22 +327,22 @@
     const bres = el("div", {});
     const bbtn = el("button", { class: "btn", type: "button", onclick: async () => {
       msg(bm, ""); bres.replaceChildren();
-      const rows = btxt.value.split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^service\s*,/i.test(l)).map(l => { const c = l.split(/\s*[,;\t]\s*/); return { service: (c[0] || "").toLowerCase(), applicant_name: c[1] || "", applicant_email: c[2] || "", applicant_phone: c[3] || "", note: c.slice(4).join(", ") }; });
+      const rows = btxt.value.split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^service\s*,/i.test(l)).map(l => { const c = l.split(/\s*[,;\t]\s*/); return out ? { service: (c[0] || "").toLowerCase(), client_label: c[1] || "", period: c[2] || "", due_date: /^20\d\d-\d\d-\d\d$/.test(c[3] || "") ? c[3] : "", note: c.slice(4).join(", ") } : { service: (c[0] || "").toLowerCase(), applicant_name: c[1] || "", applicant_email: c[2] || "", applicant_phone: c[3] || "", note: c.slice(4).join(", ") }; });
       if (!rows.length) { msg(bm, "Add at least one line."); return; }
-      if (!confirm("Submit " + rows.length + " applicant" + (rows.length === 1 ? "" : "s") + "? The fees are taken from your balance.")) return;
+      if (!confirm("Send " + rows.length + " " + (rows.length === 1 ? W.one : W.many) + "?")) return;
       bbtn.disabled = true;
       try {
         const r = await api("/api/partner/cases/bulk", { method: "POST", body: { rows, consent: bconsent.checked } });
         const res = r.results;
         await load();
         const box = app.querySelector("#bulkRes");
-        if (box) box.replaceChildren(el("p", { class: "msg ok" }, r.created + " of " + res.length + " created."), table([["Applicant", x => x.applicant_name + " <" + x.applicant_email + ">"], ["Result", x => x.ok ? x.ref + (x.started ? " – ID link sent" : " – waiting for payment") : "Not created: " + x.error]], res, ""));
+        if (box) box.replaceChildren(el("p", { class: "msg ok" }, r.created + " of " + res.length + " created."), table([[W.who, x => x.applicant_name + (x.applicant_email ? " <" + x.applicant_email + ">" : "")], ["Result", x => x.ok ? x.ref + (x.started ? (out ? " – sent" : " – ID link sent") : " – waiting for payment") : "Not created: " + x.error]], res, ""));
       } catch (e) { msg(bm, e.message); bbtn.disabled = false; }
     } }, "Submit all");
-    const bulk = el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Submit several applicants at once"),
-      el("p", { class: "p-note" }, "One applicant per line: service code, full name, email, mobile (optional). Up to 50. Or choose a .csv file. Service codes: " + codes),
+    const bulk = el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, out ? "Send several jobs at once" : "Submit several applicants at once"),
+      el("p", { class: "p-note" }, (out ? "One job per line: service code, client name or reference, period, deadline as YYYY-MM-DD (optional). " : "One applicant per line: service code, full name, email, mobile (optional). ") + "Up to 50. Or choose a .csv file. Service codes: " + codes),
       btxt, el("p", {}, bfile),
-      el("label", { class: "row", style: "font-weight:600" }, bconsent, " All these applicants have agreed to their details being shared with NextGen."),
+      out ? "" : el("label", { class: "row", style: "font-weight:600" }, bconsent, " All these applicants have agreed to their details being shared with NextGen."),
       el("p", { style: "margin-top:10px" }, bbtn), bm, el("div", { id: "bulkRes" }), bres);
 
     // ----- top-up by card
@@ -328,7 +381,7 @@
         catch (e) { msg(am, e.message); }
       } }, me.apiKey ? "Make a new key" : "Make an API key")), am, ashow,
       el("pre", { style: "white-space:pre-wrap;font-size:.8rem;background:#f6f8fb;padding:12px;border-radius:6px" },
-        "Base URL: https://nextgenca.co.uk/api/partner-api/v1\nHeader:   Authorization: Bearer YOUR_KEY\n\nGET  /balance             your balance and prices (pence)\nGET  /cases               all cases, newest first (?status=Completed)\nGET  /cases/P-0001        one case with its history\nPOST /cases               submit an applicant, JSON body:\n  { \"service\": \"sole_trader\", \"applicant_name\": \"John Smith\",\n    \"applicant_email\": \"john@example.com\", \"applicant_phone\": \"07123456789\",\n    \"consent\": true }\n\nService codes: " + Object.keys(me.prices).filter(k => me.prices[k].on).join(", ") + ". Keep the key on your server; never put it in a web page or app."));
+        "Base URL: https://nextgenca.co.uk/api/partner-api/v1\nHeader:   Authorization: Bearer YOUR_KEY\n\nGET  /balance             your balance and prices (pence)\nGET  /cases               all cases, newest first (?status=Completed)\nGET  /cases/P-0001        one case with its history\n" + (out ? "POST /cases               send a job, JSON body:\n  { \"service\": \"o_vat_return\", \"client_label\": \"ABC Trading Ltd\",\n    \"period\": \"Q3 2026\", \"due_date\": \"2026-12-20\", \"note\": \"instructions\" }" : "POST /cases               submit an applicant, JSON body:\n  { \"service\": \"sole_trader\", \"applicant_name\": \"John Smith\",\n    \"applicant_email\": \"john@example.com\", \"applicant_phone\": \"07123456789\",\n    \"consent\": true }") + "\n\nService codes: " + Object.keys(me.prices).filter(k => me.prices[k].on).join(", ") + ". Keep the key on your server; never put it in a web page or app."));
 
     const ledger = table([
       ["Date", l => dt(l.at)],
@@ -341,9 +394,10 @@
         el("button", { class: "btn small", type: "button", onclick: load }, "↻ Refresh"))),
       kpis,
       paidNote,
-      el("div", { class: "card" }, el("h2", {}, "Submit an applicant"), el("div", { id: "newMsg" }), f, el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), bulk),
-      el("div", { class: "card", id: "casesCard" }, el("h2", {}, "Your cases"), filterBar, cases, tracker),
-      el("div", { class: "card", id: "topupCard" }, el("h2", {}, "Top up your balance"),
+      el("div", { class: "card" }, el("h2", {}, out ? "Send a job" : "Submit an applicant"), el("div", { id: "newMsg" }), f, el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), bulk),
+      el("div", { class: "card", id: "casesCard" }, el("h2", {}, "Your " + W.many), filterBar, cases, tracker),
+      el("div", { class: "card", id: "topupCard" }, el("h2", {}, prepaid ? "Top up your balance" : "Pay your account"),
+        prepaid ? "" : el("p", {}, el("b", {}, me.billingLabel + ". "), me.balance < 0 ? "Amount due now: " + gbp(-me.balance) + "." : "Nothing is due at the moment.", me.creditLimit ? " Credit limit: " + gbp(me.creditLimit) + "." : ""),
         cardBox, me.card ? el("h3", { style: "margin:0 0 6px" }, "By bank transfer (no fee)") : "",
         el("p", {}, "Pay any amount by bank transfer using your reference. We add it to your balance as soon as it arrives and email you a confirmation."), bank),
       el("div", { class: "card" }, el("h2", {}, "Statement"), stmt, ledger),

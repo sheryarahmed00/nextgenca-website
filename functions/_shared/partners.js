@@ -11,14 +11,38 @@ import { nowIso, sendEmail, gbp, hmac, randomToken, cleanText, cleanEmail, audit
 import { ensureQuoteTables, nextQuoteNumber, quoteEvent } from "./autoflow.js";
 
 // What a partner can order. fee = NextGen's fee per case, gov = government fee passed on at cost.
+// Two separate plans:
+//   whitelabel   the partner sends us applicants; NextGen checks each applicant's ID and registers them (NextGen is visible to the applicant)
+//   outsourcing  the partner firm deals with its own clients; NextGen checks the FIRM once, then does the tasks the firm sends (NextGen stays in the background)
+export const PLANS = { whitelabel: "White-label registrations (we check each applicant's ID)", outsourcing: "Outsourcing (the firm deals with its clients; we do the work behind the scenes)" };
+// How the partner pays:
+//   prepaid  tops up a balance first; each job is taken from it when submitted
+//   weekly / monthly  we invoice the work at the end of each week / month (up to a credit limit)
+//   fixed    one fixed fee per month covers the agreed work
+export const BILLING = { prepaid: "Prepaid balance (pay first)", weekly: "Weekly invoice (pay after)", monthly: "Monthly invoice (pay after)", fixed: "Fixed monthly fee" };
+export const planOf = p => (PLANS[p.plan] ? p.plan : "whitelabel");
+export const billingOf = p => (BILLING[p.billing] ? p.billing : "prepaid");
+// when the fee of a job is put on the account
+export const chargeAt = p => billingOf(p) === "fixed" ? "never" : (planOf(p) === "outsourcing" && billingOf(p) !== "prepaid") ? "completion" : "submit";
+
+// What a partner can order. fee = NextGen's fee per job, gov = government fee passed on at cost.
 export const PARTNER_SERVICES = {
-  sole_trader: { label: "Sole Trader (Self Assessment) registration", fee: 3500, gov: 0, portalService: "HMRC registrations" },
-  ltd: { label: "Limited Company formation", fee: 5000, gov: 10000, portalService: "Company formation" },
-  ct: { label: "Corporation Tax registration", fee: 3500, gov: 0, portalService: "HMRC registrations" },
-  vat: { label: "VAT registration", fee: 9000, gov: 0, portalService: "VAT registration" },
-  paye: { label: "PAYE employer registration", fee: 6500, gov: 0, portalService: "HMRC registrations" },
+  sole_trader: { plan: "whitelabel", label: "Sole Trader (Self Assessment) registration", fee: 3500, gov: 0, portalService: "HMRC registrations" },
+  ltd: { plan: "whitelabel", label: "Limited Company formation", fee: 5000, gov: 10000, portalService: "Company formation" },
+  ct: { plan: "whitelabel", label: "Corporation Tax registration", fee: 3500, gov: 0, portalService: "HMRC registrations" },
+  vat: { plan: "whitelabel", label: "VAT registration", fee: 9000, gov: 0, portalService: "VAT registration" },
+  paye: { plan: "whitelabel", label: "PAYE employer registration", fee: 6500, gov: 0, portalService: "HMRC registrations" },
+  o_bookkeeping: { plan: "outsourcing", label: "Bookkeeping (one month)", fee: 6000, gov: 0 },
+  o_vat_return: { plan: "outsourcing", label: "VAT return", fee: 5000, gov: 0 },
+  o_accounts: { plan: "outsourcing", label: "Year-end accounts (limited company)", fee: 18000, gov: 0 },
+  o_ct600: { plan: "outsourcing", label: "Corporation Tax return (CT600)", fee: 7000, gov: 0 },
+  o_sa: { plan: "outsourcing", label: "Self Assessment tax return", fee: 6000, gov: 0 },
+  o_sole_accounts: { plan: "outsourcing", label: "Sole trader accounts", fee: 9000, gov: 0 },
+  o_payroll: { plan: "outsourcing", label: "Payroll run (per pay run)", fee: 1500, gov: 0 },
+  o_mgmt: { plan: "outsourcing", label: "Management accounts", fee: 9000, gov: 0 },
+  o_other: { plan: "outsourcing", label: "Other work (we confirm the fee)", fee: 0, gov: 0 },
 };
-export const CASE_STATUSES = ["Waiting for payment", "Submitted", "ID check sent", "ID verified", "Registration submitted", "Completed", "On hold", "Cancelled"];
+export const CASE_STATUSES = ["Waiting for payment", "Submitted", "ID check sent", "ID verified", "In progress", "Query", "Ready for review", "Registration submitted", "Completed", "On hold", "Cancelled"];
 export const PARTNER_STATUSES = ["invited", "registering", "review", "active", "suspended"];
 export const REFUND_DAYS = 14;
 
@@ -42,8 +66,8 @@ NextGen may refuse or stop any case where its checks are not satisfied, and is n
 (c) Tell applicants that the ID check and the HMRC / Companies House authorisation are carried out by NextGen, a UK regulated firm working in partnership with the Partner.
 (d) Provide its own company and director details so NextGen can complete its checks on the Partner.
 
-4. Prepaid balance and payment
-The Partner pays in advance by topping up a balance of any amount. The fee for a case (and any government fee) is deducted when the case is submitted. A case starts only when the balance covers it. NextGen issues a monthly statement. If an applicant does not complete their ID check within ${REFUND_DAYS} days, the fee for that case is returned to the balance. Once NextGen has started the registration, the fee is not refundable. Any unused balance is returned to the Partner within 14 days of this agreement ending.
+4. Payment
+{{payment}}
 
 5. Confidentiality
 Each party keeps the other's business information, prices and client lists confidential and uses them only for this agreement. This continues for 3 years after the agreement ends.
@@ -103,6 +127,10 @@ export async function ensurePartnerSchema(env) {
   try { await env.DB.prepare("ALTER TABLE partner_ledger ADD COLUMN ext_ref TEXT").run(); } catch (e) {}
   // card fee passed on to the partner on card top-ups, in hundredths of a percent (250 = 2.5%), plus 20p per payment
   try { await env.DB.prepare("ALTER TABLE partners ADD COLUMN card_fee_bp INTEGER NOT NULL DEFAULT 250").run(); } catch (e) {}
+  for (const c of ["plan TEXT NOT NULL DEFAULT 'whitelabel'", "billing TEXT NOT NULL DEFAULT 'prepaid'", "fixed_fee_pence INTEGER NOT NULL DEFAULT 0", "credit_limit_pence INTEGER NOT NULL DEFAULT 0", "aml_supervisor TEXT"]) {
+    try { await env.DB.prepare("ALTER TABLE partners ADD COLUMN " + c).run(); } catch (e) {}
+  }
+  for (const c of ["period TEXT", "due_date TEXT"]) { try { await env.DB.prepare("ALTER TABLE partner_cases ADD COLUMN " + c).run(); } catch (e) {} }
   try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS u_pledger_ext ON partner_ledger(ext_ref) WHERE ext_ref IS NOT NULL").run(); } catch (e) {}
   ready = true;
 }
@@ -113,19 +141,83 @@ export function pricesOf(p) {
   try { o = JSON.parse(p.prices || "{}"); } catch (e) {}
   const out = {};
   for (const [k, s] of Object.entries(PARTNER_SERVICES)) {
+    if (s.plan !== planOf(p)) continue;
     const x = o[k] || {};
-    out[k] = { label: s.label, fee: Number.isInteger(x.fee) ? x.fee : s.fee, gov: Number.isInteger(x.gov) ? x.gov : s.gov, on: x.on !== false };
+    out[k] = { label: s.label, fee: Number.isInteger(x.fee) ? x.fee : s.fee, gov: Number.isInteger(x.gov) ? x.gov : s.gov, on: x.on !== undefined ? x.on !== false : k !== "o_other" || billingOf(p) !== "prepaid" };
   }
   return out;
 }
 export function scheduleText(p) {
-  return Object.values(pricesOf(p)).filter(s => s.on).map(s => `- ${s.label}: ${gbp(s.fee)}${s.gov ? ` plus the government fee (currently ${gbp(s.gov)}) at cost` : ""}`).join("\n");
+  if (billingOf(p) === "fixed") return `- Fixed fee: ${gbp(p.fixed_fee_pence || 0)} per month, covering: ${Object.values(pricesOf(p)).filter(s => s.on).map(s => s.label).join("; ")}`;
+  return Object.values(pricesOf(p)).filter(s => s.on).map(s => `- ${s.label}: ${s.fee ? gbp(s.fee) : "fee confirmed per job before we start"}${s.gov ? ` plus the government fee (currently ${gbp(s.gov)}) at cost` : ""}`).join("\n");
 }
+const PAY_CLAUSE = {
+  prepaid: `The Firm pays in advance by topping up a balance of any amount. The fee for a job is deducted when the job is submitted, and a job starts only when the balance covers it. NextGen issues a monthly statement. Any unused balance is returned within 14 days of this agreement ending.`,
+  weekly: `NextGen invoices the work completed each week on the following Monday. Invoices are payable within 7 days. NextGen may pause new work while an invoice is overdue or the unpaid amount is above the agreed credit limit.`,
+  monthly: `NextGen invoices the work completed each month on the first day of the following month. Invoices are payable within 14 days. NextGen may pause new work while an invoice is overdue or the unpaid amount is above the agreed credit limit.`,
+  fixed: `The Firm pays the fixed monthly fee in the Schedule, invoiced on the first day of each month and payable within 7 days. Work outside the Schedule is agreed and priced separately before it starts.`,
+};
+export const OUTSOURCING_AGREEMENT = `OUTSOURCING SERVICES AGREEMENT
+
+Between NextGen Chartered Accountant ("NextGen") and {{partner_name}}{{company_no}} of {{address}} ("the Firm").
+
+1. Purpose
+The Firm provides accountancy services to its own clients. The Firm asks NextGen to carry out some of that work as its subcontractor. The services and prices are listed in the Schedule below.
+
+2. Who deals with the clients
+The Firm's clients remain the Firm's clients. The Firm is the only point of contact for them. NextGen does not contact the Firm's clients and works in the background, unless the Firm asks in writing for direct contact on a particular job.
+
+3. The Firm's responsibilities
+(a) Carry out its own client identification and anti-money-laundering checks on every client whose work it sends to NextGen, and keep the records the law requires.
+(b) Have each client's agreement to their information being shared with a subcontractor.
+(c) Send complete and accurate records and instructions for each job, and answer NextGen's queries promptly.
+(d) Review NextGen's work before it is issued or filed. Unless agreed otherwise in writing for a job, the Firm files returns and accounts under its own authorisation and remains responsible to its clients for the work.
+(e) Tell NextGen immediately if it knows or suspects that a job involves money laundering or tax evasion.
+
+4. NextGen's responsibilities
+(a) Carry out each job with reasonable skill and care, by the deadline agreed for the job, counted from the day complete records are received.
+(b) Raise queries through the partner portal and keep the status of every job up to date there.
+(c) Carry out its own checks on the Firm before work starts, and refuse or stop any job where the law or its professional rules require it.
+
+5. Payment
+{{payment}}
+
+6. Confidentiality
+Each party keeps the other's business information, prices, client lists and client data confidential and uses them only for this agreement. This continues for 3 years after the agreement ends.
+
+7. Non-solicitation
+For as long as this agreement runs and for 24 months afterwards, NextGen will not approach the Firm's clients to offer them services, and will not accept work directly from a client it knows only through the Firm, unless the Firm agrees in writing.
+
+8. Data protection
+For client data sent under this agreement the Firm is the controller and NextGen is its processor. NextGen processes the data only on the Firm's instructions, keeps it secure, uses only staff bound by confidentiality, tells the Firm without delay about any personal data breach, and deletes or returns the data when the Firm asks or this agreement ends, except where the law requires NextGen to keep it.
+
+9. Liability
+NextGen is responsible to the Firm for the work it carries out. It is not responsible for errors caused by incomplete or incorrect information from the Firm or its clients, or for work the Firm changed after NextGen delivered it. Neither party is liable for indirect or consequential loss. Nothing limits liability that cannot be limited by law.
+
+10. Term and ending
+This agreement starts when both parties have accepted it and continues until either party ends it with 30 days' written notice. Either party may end it immediately if the other seriously breaches it. Jobs already started are completed and paid for.
+
+11. Law
+This agreement is governed by the law of England and Wales.
+
+SCHEDULE - services and prices
+{{schedule}}
+NextGen is not VAT registered, so no VAT is added.`;
+
 export function agreementFor(p) {
+  if (planOf(p) === "outsourcing") return OUTSOURCING_AGREEMENT
+    .replace("{{partner_name}}", p.legal_name || p.name)
+    .replace("{{company_no}}", p.company_no ? ` (registration number ${p.company_no}${p.country ? ", " + p.country : ""})` : "")
+    .replace("{{address}}", p.address || "the address given in the partner portal")
+    .replace("{{payment}}", PAY_CLAUSE[billingOf(p)] + (["weekly", "monthly"].includes(billingOf(p)) && p.credit_limit_pence ? ` The credit limit is ${gbp(p.credit_limit_pence)}.` : ""))
+    .replace("{{schedule}}", scheduleText(p));
   return DEFAULT_PARTNER_AGREEMENT
     .replace("{{partner_name}}", p.legal_name || p.name)
     .replace("{{company_no}}", p.company_no ? ` (registration number ${p.company_no}${p.country ? ", " + p.country : ""})` : "")
     .replace("{{address}}", p.address || "the address given in the partner portal")
+    .replace("{{payment}}", billingOf(p) === "prepaid"
+      ? `The Partner pays in advance by topping up a balance of any amount. The fee for a case (and any government fee) is deducted when the case is submitted. A case starts only when the balance covers it. NextGen issues a monthly statement. If an applicant does not complete their ID check within ${REFUND_DAYS} days, the fee for that case is returned to the balance. Once NextGen has started the registration, the fee is not refundable. Any unused balance is returned to the Partner within 14 days of this agreement ending.`
+      : PAY_CLAUSE[billingOf(p)].replace(/the Firm/g, "the Partner").replace(/The Firm/g, "The Partner") + ` If an applicant does not complete their ID check within ${REFUND_DAYS} days, the fee for that case is credited back.`)
     .replace("{{schedule}}", scheduleText(p));
 }
 export async function balanceOf(env, partnerId) {
@@ -173,29 +265,48 @@ async function inviteApplicant(env, p, c, actor) {
   return qid;
 }
 
-// Charge a case against the prepaid balance and start it. Returns true if it started.
-export async function startCase(env, p, c, actor) {
-  if (c.charged) return true;
+// What the partner owes that is not on the account yet: open jobs that are billed on completion.
+async function unbilledOf(env, partnerId) {
+  const r = await env.DB.prepare("SELECT COALESCE(SUM(fee_pence + gov_pence), 0) AS t FROM partner_cases WHERE partner_id = ? AND charged = 0 AND started_at IS NOT NULL AND status NOT IN ('Completed', 'Cancelled')").bind(partnerId).first();
+  return r.t || 0;
+}
+export async function postCharge(env, p, c, actor) {
   const total = c.fee_pence + c.gov_pence;
-  if ((await balanceOf(env, p.id)) < total) return false;
+  const u = await env.DB.prepare("UPDATE partner_cases SET charged = 1, updated_at = ? WHERE id = ? AND charged = 0").bind(nowIso(), c.id).run();
+  if (!u.meta.changes) return false; // a job is only ever charged once
+  if (total > 0) await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, case_id, note, by) VALUES (?, ?, 'charge', ?, ?, ?, ?)")
+    .bind(p.id, nowIso(), -total, c.id, `${caseRef(c.id)} ${PARTNER_SERVICES[c.service].label}${c.applicant_email ? "" : " – " + c.applicant_name}${c.gov_pence ? " incl. government fee " + gbp(c.gov_pence) : ""}`, actor).run();
+  return true;
+}
+
+// Start a job if the payment terms allow it. Returns true if it started.
+//   prepaid: the balance must cover it.   weekly / monthly: the unpaid amount must stay inside the credit limit.   fixed: always.
+export async function startCase(env, p, c, actor) {
+  if (c.started_at) return true;
+  const total = c.fee_pence + c.gov_pence, mode = billingOf(p);
+  const bal = await balanceOf(env, p.id);
+  if (mode === "prepaid") { if (bal < total) return false; }
+  else if (mode !== "fixed" && p.credit_limit_pence > 0) {
+    if (Math.max(0, -bal) + (await unbilledOf(env, p.id)) + total > p.credit_limit_pence) return false;
+  }
   const now = nowIso();
-  // the charge is tied to the case; a case can only ever be charged once
-  const u = await env.DB.prepare("UPDATE partner_cases SET charged = 1, status = 'Submitted', started_at = ?, updated_at = ? WHERE id = ? AND charged = 0").bind(now, now, c.id).run();
+  const u = await env.DB.prepare("UPDATE partner_cases SET status = 'Submitted', started_at = ?, updated_at = ? WHERE id = ? AND started_at IS NULL").bind(now, now, c.id).run();
   if (!u.meta.changes) return true;
-  await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, case_id, note, by) VALUES (?, ?, 'charge', ?, ?, ?, ?)")
-    .bind(p.id, now, -total, c.id, `${caseRef(c.id)} ${PARTNER_SERVICES[c.service].label}${c.gov_pence ? " incl. government fee " + gbp(c.gov_pence) : ""}`, actor).run();
-  await caseEvent(env, c.id, "Submitted", "Fee taken from the prepaid balance", actor);
-  try {
-    const qid = await inviteApplicant(env, p, c, actor);
-    await env.DB.prepare("UPDATE partner_cases SET quote_id = ?, status = 'ID check sent', updated_at = ? WHERE id = ?").bind(qid, nowIso(), c.id).run();
-    await caseEvent(env, c.id, "ID check sent", "Onboarding link emailed to the applicant", "system");
-  } catch (e) { console.log("applicant invite failed", e && e.message); }
+  if (chargeAt(p) === "submit") await postCharge(env, p, c, actor);
+  await caseEvent(env, c.id, "Submitted", chargeAt(p) === "submit" ? (mode === "prepaid" ? "Fee taken from the prepaid balance" : "Fee added to your account") : chargeAt(p) === "completion" ? "The fee is invoiced when the job is completed" : "Covered by your fixed monthly fee", actor);
+  if (c.applicant_email) { // white-label: the applicant gets the ID check link
+    try {
+      const qid = await inviteApplicant(env, p, c, actor);
+      await env.DB.prepare("UPDATE partner_cases SET quote_id = ?, status = 'ID check sent', updated_at = ? WHERE id = ?").bind(qid, nowIso(), c.id).run();
+      await caseEvent(env, c.id, "ID check sent", "Onboarding link emailed to the applicant", "system");
+    } catch (e) { console.log("applicant invite failed", e && e.message); }
+  }
   return true;
 }
 
 // After a top-up: start the cases that were waiting for payment, oldest first, while the balance lasts.
 export async function startWaiting(env, p, actor) {
-  const r = await env.DB.prepare("SELECT * FROM partner_cases WHERE partner_id = ? AND status = 'Waiting for payment' AND charged = 0 ORDER BY id").bind(p.id).all();
+  const r = await env.DB.prepare("SELECT * FROM partner_cases WHERE partner_id = ? AND status = 'Waiting for payment' AND started_at IS NULL ORDER BY id").bind(p.id).all();
   let n = 0;
   for (const c of r.results) { if (!(await startCase(env, p, c, actor))) break; n++; }
   return n;
@@ -218,7 +329,8 @@ export async function syncCases(env, partnerId) {
 export function publicCase(c) {
   return { id: c.id, ref: caseRef(c.id), service: c.service, service_label: (PARTNER_SERVICES[c.service] || {}).label || c.service, applicant_name: c.applicant_name, applicant_email: c.applicant_email,
     applicant_phone: c.applicant_phone, note: c.note, status: c.status, status_note: c.status_note, result: c.result, fee_pence: c.fee_pence, gov_pence: c.gov_pence,
-    charged: !!c.charged, refunded: !!c.refunded, created_at: c.created_at, updated_at: c.updated_at, completed_at: c.completed_at };
+    charged: !!c.charged, refunded: !!c.refunded, created_at: c.created_at, updated_at: c.updated_at, completed_at: c.completed_at,
+    is_task: !c.applicant_email, period: c.period || null, due_date: c.due_date || null, started: !!c.started_at };
 }
 
 // ---------------------------------------------------------------- one place that creates a case (portal form, bulk upload, API)
@@ -226,23 +338,33 @@ export async function createCase(env, request, p, input, actor) {
   if (p.status !== "active") return { error: "Your account is not active yet." };
   const price = pricesOf(p)[input.service];
   if (!price || !price.on) return { error: "Choose a service you are set up for: " + Object.entries(pricesOf(p)).filter(([, s]) => s.on).map(([k]) => k).join(", ") + "." };
-  const name = cleanText(input.applicant_name, 120), email = cleanEmail(input.applicant_email);
-  if (!name || name.split(/\s+/).length < 2) return { error: "Enter the applicant's full name." };
-  if (!email) return { error: "Enter the applicant's email address." };
-  if (input.consent !== true) return { error: "Confirm the applicant has agreed to their details being shared with NextGen." };
-  const dup = await env.DB.prepare("SELECT id FROM partner_cases WHERE partner_id = ? AND applicant_email = ? AND service = ? AND status NOT IN ('Completed', 'Cancelled')").bind(p.id, email, input.service).first();
-  if (dup) return { error: `This applicant already has an open case for this service (${caseRef(dup.id)}).` };
+  const task = planOf(p) === "outsourcing";
+  // outsourcing: the firm's own client is named only by the name or reference the firm chooses; we never contact them
+  const name = cleanText(task ? (input.client_label || input.applicant_name) : input.applicant_name, 120), email = task ? "" : cleanEmail(input.applicant_email);
+  if (task) {
+    if (!name) return { error: "Enter your client's name or your reference for them." };
+    if (input.due_date && !/^20\d\d-\d\d-\d\d$/.test(String(input.due_date))) return { error: "Check the deadline date." };
+  } else {
+    if (!name || name.split(/\s+/).length < 2) return { error: "Enter the applicant's full name." };
+    if (!email) return { error: "Enter the applicant's email address." };
+    if (input.consent !== true) return { error: "Confirm the applicant has agreed to their details being shared with NextGen." };
+    const dup = await env.DB.prepare("SELECT id FROM partner_cases WHERE partner_id = ? AND applicant_email = ? AND service = ? AND status NOT IN ('Completed', 'Cancelled')").bind(p.id, email, input.service).first();
+    if (dup) return { error: `This applicant already has an open case for this service (${caseRef(dup.id)}).` };
+  }
+  const fixed = billingOf(p) === "fixed";
   const now = nowIso();
-  const r = await env.DB.prepare(`INSERT INTO partner_cases (partner_id, service, applicant_name, applicant_email, applicant_phone, note, status, fee_pence, gov_pence, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'Waiting for payment', ?, ?, ?, ?, ?)`)
-    .bind(p.id, input.service, name, email, cleanText(input.applicant_phone, 40) || null, cleanText(input.note, 1000) || null, price.fee, price.gov, actor, now, now).run();
+  const r = await env.DB.prepare(`INSERT INTO partner_cases (partner_id, service, applicant_name, applicant_email, applicant_phone, note, status, fee_pence, gov_pence, created_by, created_at, updated_at, period, due_date) VALUES (?, ?, ?, ?, ?, ?, 'Waiting for payment', ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(p.id, input.service, name, email, task ? null : cleanText(input.applicant_phone, 40) || null, cleanText(input.note, 2000) || null, fixed ? 0 : price.fee, fixed ? 0 : price.gov, actor, now, now,
+      task ? cleanText(input.period, 80) || null : null, task && input.due_date ? String(input.due_date) : null).run();
   const id = r.meta.last_row_id;
   await caseEvent(env, id, "Created", null, actor);
   const c = await env.DB.prepare("SELECT * FROM partner_cases WHERE id = ?").bind(id).first();
   const started = await startCase(env, p, c, actor);
-  await audit(env, request, actor, "partner_case_created", `${caseRef(id)} ${input.service} ${email}${started ? "" : " (waiting for payment)"}`);
-  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Partner case ${caseRef(id)}: ${PARTNER_SERVICES[input.service].label}`,
-    `${p.name} submitted ${caseRef(id)}: ${PARTNER_SERVICES[input.service].label} for ${name} <${email}>.\n${started ? "The fee was taken from their balance and the applicant has been emailed the ID check link." : "Their balance does not cover it yet (" + gbp(price.fee + price.gov) + " needed), so it is waiting for a top-up."}`);
-  return { ok: true, id, ref: caseRef(id), started, needed: price.fee + price.gov };
+  await audit(env, request, actor, "partner_case_created", `${caseRef(id)} ${input.service} ${email || name}${started ? "" : " (waiting for payment)"}`);
+  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Partner ${task ? "job" : "case"} ${caseRef(id)}: ${PARTNER_SERVICES[input.service].label}`,
+    task ? `${p.name} sent job ${caseRef(id)}: ${PARTNER_SERVICES[input.service].label} for their client "${name}"${c.period ? ", " + c.period : ""}${c.due_date ? ", needed by " + c.due_date : ""}.${c.note ? "\n\nInstructions: " + c.note : ""}\n\n${started ? "It is ready to start. They may still be uploading the records." : "It cannot start yet: " + (billingOf(p) === "prepaid" ? "their balance does not cover it." : "they are over their credit limit.")}\n\nOpen it in the Partners tab.`
+      : `${p.name} submitted ${caseRef(id)}: ${PARTNER_SERVICES[input.service].label} for ${name} <${email}>.\n${started ? "The applicant has been emailed the ID check link." : "It cannot start yet (" + gbp(price.fee + price.gov) + " needed), so it is waiting for payment."}`);
+  return { ok: true, id, ref: caseRef(id), started, needed: c.fee_pence + c.gov_pence, task };
 }
 
 // ---------------------------------------------------------------- fee back when the applicant never does the ID check
@@ -285,26 +407,62 @@ export function statementCsv(st) {
     ["", "Closing balance", "", "", money(st.closing)]];
   return rows.map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
 }
-// On the 1st (or the first run after it): email every active partner last month's statement. Once per month.
+// A fixed-fee partner: put this month's fee on the account (once per month).
+export async function postFixedFee(env, p, month) {
+  if (billingOf(p) !== "fixed" || !(p.fixed_fee_pence > 0)) return false;
+  const label = new Date(month + "-01T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  try {
+    await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, note, by, ext_ref) VALUES (?, ?, 'charge', ?, ?, 'system', ?)").bind(p.id, nowIso(), -p.fixed_fee_pence, `Fixed monthly fee, ${label}`, `fixed:${p.id}:${month}`).run();
+    return true;
+  } catch (e) { return false; } // already posted for this month
+}
+function statementText(env, p, st, label) {
+  const due = st.closing < 0 ? `\nAMOUNT DUE: ${gbp(-st.closing)}. Please pay by bank transfer or card in the partner portal${billingOf(p) === "monthly" ? " within 14 days" : billingOf(p) === "prepaid" ? "" : " within 7 days"}.\n` : "";
+  return `Statement for ${p.legal_name || p.name}, ${label}\n\nOpening balance: ${gbp(st.opening)}\nPayments received: +${gbp(st.topups)}\nFees: -${gbp(st.charges)}\nReturned: +${gbp(st.refunds)}\nClosing balance: ${gbp(st.closing)}\n${due}\n` +
+    st.lines.map(l => `${l.at.slice(0, 10)}  ${(l.amount_pence >= 0 ? "+" : "-") + gbp(Math.abs(l.amount_pence))}  ${l.note || l.kind}`).join("\n") +
+    `\n\nSee it, download it and pay in the partner portal: ${(env.SITE_URL || "https://nextgenca.co.uk")}/partner\n\nNextGen Chartered Accountant is not VAT registered, so no VAT is included.\n\nNextGen Chartered Accountant`;
+}
+// Statements and invoices by email. Monthly on the 1st (and the fixed fee for the new month); weekly-invoice partners also every Monday.
 export async function maybeSendStatements(env) {
   try {
     await ensurePartnerSchema(env);
     const now = new Date();
+    let n = 0;
+    const thisMonth = now.toISOString().slice(0, 7);
     const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
     const last = await env.DB.prepare("SELECT v FROM settings WHERE k = 'partner_stmt_month'").first();
-    if (last && last.v >= prev) return 0;
-    await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('partner_stmt_month', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(prev).run();
-    const ps = await env.DB.prepare("SELECT * FROM partners WHERE status = 'active'").all();
-    let n = 0;
-    for (const p of ps.results) {
-      const st = await statementFor(env, p.id, prev);
-      if (!st.lines.length && !st.opening) continue;
-      const label = new Date(prev + "-01T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-      await tellPartner(env, p.id, `NextGen statement for ${label}`,
-        `Statement for ${p.legal_name || p.name}, ${label}\n\nOpening balance: ${gbp(st.opening)}\nTop-ups: +${gbp(st.topups)}\nCase fees: -${gbp(st.charges)}\nReturned: +${gbp(st.refunds)}\nClosing balance: ${gbp(st.closing)}\n\n` +
-        st.lines.map(l => `${l.at.slice(0, 10)}  ${(l.amount_pence >= 0 ? "+" : "-") + gbp(Math.abs(l.amount_pence))}  ${l.note || l.kind}`).join("\n") +
-        `\n\nDownload it as a spreadsheet file in the partner portal: ${(env.SITE_URL || "https://nextgenca.co.uk")}/partner\n\nNextGen Chartered Accountant is not VAT registered, so no VAT is included.\n\nNextGen Chartered Accountant`);
-      n++;
+    if (!last || last.v < prev) {
+      await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('partner_stmt_month', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(prev).run();
+      const ps = await env.DB.prepare("SELECT * FROM partners WHERE status = 'active'").all();
+      for (const p of ps.results) {
+        await postFixedFee(env, p, thisMonth);
+        if (billingOf(p) === "weekly") continue; // weekly partners get theirs every Monday
+        const st = await statementFor(env, p.id, prev);
+        if (!st.lines.length && !st.opening) continue;
+        const label = new Date(prev + "-01T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+        await tellPartner(env, p.id, `NextGen statement for ${label}`, statementText(env, p, st, label));
+        n++;
+      }
+    }
+    // weekly invoices: the 7 days up to last Sunday, sent on Monday (or the first run after it)
+    const dow = (now.getUTCDay() + 6) % 7; // 0 = Monday
+    const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - dow));
+    const wkKey = monday.toISOString().slice(0, 10);
+    const lw = await env.DB.prepare("SELECT v FROM settings WHERE k = 'partner_stmt_week'").first();
+    if (!lw || lw.v < wkKey) {
+      await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('partner_stmt_week', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(wkKey).run();
+      const from = new Date(monday.getTime() - 7 * 864e5).toISOString(), to = monday.toISOString();
+      const ps = await env.DB.prepare("SELECT * FROM partners WHERE status = 'active' AND billing = 'weekly'").all();
+      for (const p of ps.results) {
+        const open = await env.DB.prepare("SELECT COALESCE(SUM(amount_pence), 0) AS b FROM partner_ledger WHERE partner_id = ? AND at < ?").bind(p.id, from).first();
+        const lines = (await env.DB.prepare("SELECT at, kind, amount_pence, case_id, note FROM partner_ledger WHERE partner_id = ? AND at >= ? AND at < ? ORDER BY id").bind(p.id, from, to).all()).results;
+        const sum = k => lines.filter(l => l.kind === k).reduce((t, l) => t + l.amount_pence, 0);
+        const st = { opening: open.b || 0, topups: sum("topup"), charges: -sum("charge"), refunds: sum("refund"), closing: (open.b || 0) + lines.reduce((t, l) => t + l.amount_pence, 0), lines };
+        if (!lines.length && st.closing >= 0) continue;
+        const label = "week to " + new Date(monday.getTime() - 864e5).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+        await tellPartner(env, p.id, `NextGen weekly invoice, ${label}`, statementText(env, p, st, label));
+        n++;
+      }
     }
     return n;
   } catch (e) { console.log("statements", e && e.message); return 0; }

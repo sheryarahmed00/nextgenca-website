@@ -25,3 +25,5 @@
 .p-trackbox{margin-top:16px;padding:18px;border:1px solid var(--rule);border-top:3px solid var(--gold);border-radius:6px;background:#fcfcfd}
 .p-track{grid-template-columns:repeat(5,1fr);margin-bottom:14px}.p-track li small{display:block;font-weight:500;color:var(--muted);font-size:.7rem;margin-top:2px}
 @media (max-width:760px){.p-track{grid-template-columns:1fr;gap:10px}.p-track li{text-align:left;padding:4px 0 4px 40px}.p-track li::before{left:0;transform:none}}
+.pill.In-progress{background:#e6eefb;color:#1d4f9c}.pill.Query{background:#fdecea;color:#b42318}.pill.Ready-for-review{background:#fff4e0;color:#8a5a00}
+.p-kpis .low b{color:#b42318}

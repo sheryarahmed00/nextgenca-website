@@ -11,7 +11,7 @@ import {
   checkUpload, sniffOk, files, downloadResponse, randomToken, getSettings, sendEmail, rateLimit,
 } from "../../_shared/portal.js";
 import {
-  ensurePartnerSchema, partnerOfEmail, pricesOf, agreementFor, balanceOf, syncCases, publicCase, caseRef, createCase, statementFor, statementCsv, newPartnerKey, cardFee, CARD_FIXED_PENCE,
+  ensurePartnerSchema, partnerOfEmail, pricesOf, agreementFor, balanceOf, syncCases, publicCase, caseRef, createCase, statementFor, statementCsv, newPartnerKey, cardFee, CARD_FIXED_PENCE, planOf, billingOf, chargeAt, caseEvent, PLANS, BILLING,
   PARTNER_SERVICES, REFUND_DAYS,
 } from "../../_shared/partners.js";
 import { diditOn, diditSession } from "../../_shared/autoflow.js";
@@ -42,7 +42,7 @@ export async function onRequest({ request, env, params }) {
     const m = request.method;
     const docsOf = async () => (await env.DB.prepare("SELECT id, kind, filename, size, uploaded_at FROM partner_docs WHERE partner_id = ? ORDER BY id").bind(p.id).all()).results;
     let b = {};
-    if (m === "POST" && !/^documents$/.test(route)) { try { b = await request.json(); } catch {} }
+    if (m === "POST" && !/^(documents|cases\/\d+\/docs)$/.test(route)) { try { b = await request.json(); } catch {} }
     const kycOf = async () => env.DB.prepare("SELECT status, updated_at FROM partner_kyc WHERE partner_id = ? ORDER BY CASE status WHEN 'Approved' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1").bind(p.id).first();
 
     if (route === "me" && m === "GET") {
@@ -54,7 +54,8 @@ export async function onRequest({ request, env, params }) {
       try { hasPassword = !!(await env.DB.prepare("SELECT 1 FROM partner_logins WHERE email = ?").bind(s.email).first()); } catch (e) {}
       const out = {
         email: s.email, step, hasPassword, docKinds: DOC_KINDS, refundDays: REFUND_DAYS, idCheck: diditOn(env), kyc: kyc ? kyc.status : null,
-        partner: { name: p.name, legal_name: p.legal_name, company_no: p.company_no, country: p.country, address: p.address, website: p.website, director_name: p.director_name, phone: p.phone,
+        plan: planOf(p), billing: billingOf(p), planLabel: PLANS[planOf(p)], billingLabel: BILLING[billingOf(p)], chargeAt: chargeAt(p), creditLimit: p.credit_limit_pence || 0, fixedFee: p.fixed_fee_pence || 0,
+        partner: { aml_supervisor: p.aml_supervisor, name: p.name, legal_name: p.legal_name, company_no: p.company_no, country: p.country, address: p.address, website: p.website, director_name: p.director_name, phone: p.phone,
           signed_at: p.signed_at, signed_name: p.signed_name, status: p.status },
         docs, prices: pricesOf(p), agreement: p.signed_at ? p.agreement_text : agreementFor(p),
       };
@@ -68,7 +69,8 @@ export async function onRequest({ request, env, params }) {
         out.completed = out.cases.filter(c => c.status === "Completed").length;
         out.card = !!env.STRIPE_SECRET_KEY;
         out.cardFee = { bp: Number.isInteger(p.card_fee_bp) ? p.card_fee_bp : 250, fixed: CARD_FIXED_PENCE };
-        const cd = await env.DB.prepare("SELECT id, case_id, title, filename, size, uploaded_at FROM partner_case_docs WHERE partner_id = ? ORDER BY id").bind(p.id).all();
+        const cd = await env.DB.prepare("SELECT id, case_id, title, filename, size, uploaded_at, uploaded_by FROM partner_case_docs WHERE partner_id = ? ORDER BY id").bind(p.id).all();
+        for (const d of cd.results) { d.from_us = d.uploaded_by !== "partner"; delete d.uploaded_by; }
         for (const c of out.cases) c.docs = cd.results.filter(d => d.case_id === c.id);
         const k = await env.DB.prepare("SELECT hint, created_at, last_used FROM partner_keys WHERE partner_id = ? AND revoked_at IS NULL").bind(p.id).first();
         out.apiKey = k || null;
@@ -87,8 +89,10 @@ export async function onRequest({ request, env, params }) {
       if (!addr) return bad("Enter the registered address.");
       if (!director) return bad("Enter the full name of a director.");
       const now = nowIso();
-      await env.DB.prepare("UPDATE partners SET legal_name = ?, company_no = ?, country = ?, address = ?, website = ?, director_name = ?, phone = ?, details_at = ?, status = CASE WHEN status = 'invited' THEN 'registering' ELSE status END, updated_at = ? WHERE id = ?")
-        .bind(legal, cleanText(b.company_no, 40) || null, country, addr, cleanText(b.website, 150) || null, director, cleanText(b.phone, 40) || null, now, now, p.id).run();
+      const aml = cleanText(b.aml_supervisor, 200) || null;
+      if (planOf(p) === "outsourcing" && !aml) return bad("Enter your professional body or anti-money-laundering supervisor (and membership number if you have one).");
+      await env.DB.prepare("UPDATE partners SET legal_name = ?, company_no = ?, country = ?, address = ?, website = ?, director_name = ?, phone = ?, aml_supervisor = ?, details_at = ?, status = CASE WHEN status = 'invited' THEN 'registering' ELSE status END, updated_at = ? WHERE id = ?")
+        .bind(legal, cleanText(b.company_no, 40) || null, country, addr, cleanText(b.website, 150) || null, director, cleanText(b.phone, 40) || null, aml, now, now, p.id).run();
       await audit(env, request, s.email, "partner_details_saved", `partner#${p.id} ${legal}`);
       return json({ ok: true });
     }
@@ -150,12 +154,12 @@ export async function onRequest({ request, env, params }) {
       const rows = Array.isArray(b.rows) ? b.rows : [];
       if (!rows.length) return bad("Add at least one applicant.");
       if (rows.length > 50) return bad("Up to 50 applicants at a time.");
-      if (b.consent !== true) return bad("Confirm the applicants have agreed to their details being shared with NextGen.");
+      if (planOf(p) !== "outsourcing" && b.consent !== true) return bad("Confirm the applicants have agreed to their details being shared with NextGen.");
       if (!(await rateLimit(env, "pcase:" + p.id, 300, 24 * 60 * 60 * 1000))) return bad("Too many cases today. Please contact NextGen.", 429);
       const results = [];
       for (const row of rows) {
         const r = await createCase(env, request, p, { ...row, consent: true }, s.email);
-        results.push({ applicant_email: String(row.applicant_email || "").slice(0, 120), applicant_name: String(row.applicant_name || "").slice(0, 120), ok: !r.error, ref: r.ref || null, started: !!r.started, error: r.error || null });
+        results.push({ applicant_email: String(row.applicant_email || "").slice(0, 120), applicant_name: String(row.applicant_name || row.client_label || "").slice(0, 120), ok: !r.error, ref: r.ref || null, started: !!r.started, error: r.error || null });
       }
       return json({ ok: true, results, created: results.filter(x => x.ok).length });
     }
@@ -222,6 +226,40 @@ export async function onRequest({ request, env, params }) {
       const key = await newPartnerKey(env, p.id, s.email);
       await audit(env, request, s.email, "partner_api_key_created", `partner#${p.id}`);
       return json({ key });
+    }
+
+    // the partner's own files for a job (records, bank statements, last year's accounts)
+    if ((x = route.match(/^cases\/(\d+)\/docs$/)) && m === "POST") {
+      const c = await env.DB.prepare("SELECT * FROM partner_cases WHERE id = ? AND partner_id = ?").bind(Number(x[1]), p.id).first();
+      if (!c) return bad("Not found.", 404);
+      if (["Completed", "Cancelled"].includes(c.status)) return bad("This job is closed. Please start a new one.");
+      if (!(await rateLimit(env, "pcdoc:" + p.id, 200, 60 * 60 * 1000))) return bad("Too many uploads. Please try again later.", 429);
+      const form = await request.formData();
+      const file = form.get("file");
+      const chk = checkUpload(file);
+      if (chk.error) return bad(chk.error);
+      if (!(await sniffOk(file, chk.ext))) return bad("This file does not look like a real " + chk.ext.toUpperCase() + " file.");
+      const key = `partner/${p.id}/cases/${c.id}/${randomToken(16)}.${chk.ext}`;
+      await files(env).put(key, file, chk.type);
+      await env.DB.prepare("INSERT INTO partner_case_docs (case_id, partner_id, title, filename, content_type, size, storage_key, uploaded_by, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'partner', ?)")
+        .bind(c.id, p.id, cleanText(form.get("title"), 120) || chk.name, chk.name, chk.type, file.size, key, nowIso()).run();
+      await caseEvent(env, c.id, c.status, "File sent by the partner: " + chk.name, s.email);
+      await audit(env, request, s.email, "partner_case_file_uploaded", `${caseRef(c.id)} ${chk.name}`);
+      return json({ ok: true });
+    }
+    // answer a query from NextGen, or add a message to a job
+    if ((x = route.match(/^cases\/(\d+)\/reply$/)) && m === "POST") {
+      const c = await env.DB.prepare("SELECT * FROM partner_cases WHERE id = ? AND partner_id = ?").bind(Number(x[1]), p.id).first();
+      if (!c) return bad("Not found.", 404);
+      const text = cleanText(b.text, 2000);
+      if (!text || text.length < 2) return bad("Write your message first.");
+      if (!(await rateLimit(env, "preply:" + p.id, 100, 60 * 60 * 1000))) return bad("Too many messages. Please try again later.", 429);
+      const back = c.status === "Query";
+      if (back) await env.DB.prepare("UPDATE partner_cases SET status = 'In progress', status_note = NULL, updated_at = ? WHERE id = ?").bind(nowIso(), c.id).run();
+      await caseEvent(env, c.id, back ? "In progress" : c.status, "Partner: " + text, s.email);
+      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `${caseRef(c.id)}: message from ${p.name}`, `${p.name} wrote on ${caseRef(c.id)} (${c.applicant_name}):\n\n${text}\n\nOpen it in the Partners tab.`);
+      await audit(env, request, s.email, "partner_case_reply", caseRef(c.id));
+      return json({ ok: true });
     }
 
     if ((x = route.match(/^cases\/docs\/(\d+)$/)) && m === "GET") {

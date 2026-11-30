@@ -30,6 +30,18 @@
     } catch (e) { msg(m, e.message); }
     busy(f, false);
   });
+  // ---------- login with password (no email needed)
+  $("passForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const f = ev.target, m = f.querySelector(".m"); msg(m, "");
+    const email = $("pEmail").value.trim(), password = $("pPass").value;
+    if (!email || !password) { msg(m, "Enter your email and password."); return; }
+    busy(f, true);
+    try { await api("/api/partner-auth/login", { method: "POST", body: { email, password } }); $("pPass").value = ""; await load(); }
+    catch (e) { msg(m, e.message); $("pPass").value = ""; }
+    busy(f, false);
+  });
+  $("showCode").addEventListener("click", ev => { ev.preventDefault(); $("loginForm").classList.toggle("hide"); $("lEmail").value = $("pEmail").value; $("lEmail").focus(); });
   $("logoutBtn").addEventListener("click", async () => { try { await api("/api/portal/logout", { method: "POST" }); } catch (e) {} location.replace("/partner"); });
 
   async function load() {
@@ -51,8 +63,29 @@
   }
   function field(label, name, value, attrs) { return el("div", {}, el("label", {}, label), el("input", Object.assign({ name, value: value || "" }, attrs || {}))); }
 
+  // Asked once after the first email-code login (and available later under "Change password").
+  function passwordCard(first) {
+    const m = el("div", { class: "m", role: "status" });
+    const p1 = el("input", { type: "password", autocomplete: "new-password", maxlength: 200 }), p2 = el("input", { type: "password", autocomplete: "new-password", maxlength: 200 });
+    const f = el("form", { novalidate: true },
+      el("input", { type: "email", autocomplete: "username", value: me.email, readonly: true, class: "hide", "aria-hidden": "true", tabindex: "-1" }),
+      el("div", { class: "grid2" }, el("div", {}, el("label", {}, "New password (at least 10 characters)"), p1), el("div", {}, el("label", {}, "Type it again"), p2)),
+      el("p", { style: "margin-top:14px" }, el("button", { class: "btn gold", type: "submit" }, first ? "Save password and continue" : "Change password")), m);
+    f.addEventListener("submit", async ev => {
+      ev.preventDefault(); msg(m, "");
+      if (p1.value !== p2.value) { msg(m, "The two passwords are not the same."); return; }
+      busy(f, true);
+      try { await api("/api/partner-auth/password", { method: "POST", body: { password: p1.value } }); if (first) await load(); else { p1.value = p2.value = ""; msg(m, "Password changed.", true); busy(f, false); } }
+      catch (e) { msg(m, e.message); busy(f, false); }
+    });
+    return first
+      ? el("div", { class: "card" }, el("h2", {}, "Choose a password"), el("p", { class: "muted" }, "Next time you log in with your email and this password, so you do not have to wait for an email code. If you ever forget it, use \"Email me a code\" on the login page and choose a new one."), f)
+      : el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Change password"), el("div", { style: "margin-top:10px" }, f)));
+  }
+
   function render() {
     const p = me.partner;
+    if (!me.hasPassword) { app.replaceChildren(el("div", { class: "p-wrap" }, el("div", { class: "card" }, el("h1", { style: "margin:0 0 4px" }, p.legal_name || p.name), el("p", { class: "muted", style: "margin:0" }, "NextGen partner portal")), passwordCard(true))); return; }
     const head = el("div", { class: "card" }, el("h1", { style: "margin:0 0 4px" }, p.legal_name || p.name), el("p", { class: "muted", style: "margin:0" }, "NextGen partner portal"));
     if (me.step === "suspended") { app.replaceChildren(el("div", { class: "p-wrap" }, head, el("div", { class: "card" }, el("p", {}, "This partner account is paused. Please contact NextGen at info@nextgenca.co.uk.")))); return; }
     if (me.step === "active") { app.replaceChildren(el("div", { class: "p-wrap" }, dashboard())); return; }
@@ -315,6 +348,7 @@
         el("p", {}, "Pay any amount by bank transfer using your reference. We add it to your balance as soon as it arrives and email you a confirmation."), bank),
       el("div", { class: "card" }, el("h2", {}, "Statement"), stmt, ledger),
       el("div", { class: "card" }, apiBox),
+      passwordCard(false),
       el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Partnership agreement (signed " + date(p.signed_at) + " by " + (p.signed_name || "") + ")"), el("div", { class: "p-agree", style: "margin-top:10px" }, me.agreement))),
     ];
   }

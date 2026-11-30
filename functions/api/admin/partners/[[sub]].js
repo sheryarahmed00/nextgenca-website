@@ -18,7 +18,7 @@ import {
 const site = env => env.SITE_URL || "https://nextgenca.co.uk";
 async function invite(env, p, to) {
   await sendEmail(env, to, "Register your firm on the NextGen partner portal",
-    `Hello,\n\nThank you for partnering with NextGen Chartered Accountant. Your partner account for ${p.name} is ready to set up.\n\nOpen the partner portal and log in with this email address (we send a 6-digit code, no password needed):\n${site(env)}/partner\n\nIt takes about 10 minutes, in three steps:\n1. Company details: your registered company information\n2. Verification: upload your company registration certificate and a director's photo ID\n3. Agreement: read and sign the partnership agreement online\n\nWe then check the details and activate your account. After that you can top up your balance, submit applicants and follow every case in the portal.\n\nKind regards,\nSheryar Ahmed ACA FCCA\nNextGen Chartered Accountant`);
+    `Hello,\n\nThank you for partnering with NextGen Chartered Accountant. Your partner account for ${p.name} is ready to set up.\n\nOpen the partner portal:\n${site(env)}/partner\n\nThe first time, press \"First time here? Email me a code\", enter this email address and type the 6-digit code we send you. You then choose a password and use that from then on.\n\nIt takes about 10 minutes, in three steps:\n1. Company details: your registered company information\n2. Verification: upload your company registration certificate and a director's photo ID\n3. Agreement: read and sign the partnership agreement online\n\nWe then check the details and activate your account. After that you can top up your balance, submit applicants and follow every case in the portal.\n\nKind regards,\nSheryar Ahmed ACA FCCA\nNextGen Chartered Accountant`);
 }
 
 export async function onRequest({ request, env, params }) {
@@ -168,7 +168,7 @@ export async function onRequest({ request, env, params }) {
       if (await env.DB.prepare("SELECT 1 FROM partner_users WHERE email = ?").bind(email).first()) return bad("This email already belongs to a partner.");
       if (await env.DB.prepare("SELECT 1 FROM clients WHERE email = ?").bind(email).first()) return bad("This email is already a client login.");
       await env.DB.prepare("INSERT INTO partner_users (email, partner_id, created_at) VALUES (?, ?, ?)").bind(email, p.id, nowIso()).run();
-      await sendEmail(env, email, `You can now log in to the NextGen partner portal for ${p.name}`, `Hello,\n\nYou have been added to the NextGen partner portal for ${p.name}.\n\nLog in with this email address (we send a 6-digit code): ${site(env)}/partner\n\nNextGen Chartered Accountant`);
+      await sendEmail(env, email, `You can now log in to the NextGen partner portal for ${p.name}`, `Hello,\n\nYou have been added to the NextGen partner portal for ${p.name}.\n\nOpen ${site(env)}/partner, press \"First time here? Email me a code\" and enter this email address. You then choose a password and use that from then on.\n\nNextGen Chartered Accountant`);
       await audit(env, request, s.email, "partner_user_added", `partner#${p.id} ${email}`);
       return json({ ok: true });
     }

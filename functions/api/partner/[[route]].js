@@ -50,8 +50,10 @@ export async function onRequest({ request, env, params }) {
       const docs = await docsOf();
       const kyc = await kycOf();
       const step = stepOf(p, docs, kyc && kyc.status === "Approved");
+      let hasPassword = false;
+      try { hasPassword = !!(await env.DB.prepare("SELECT 1 FROM partner_logins WHERE email = ?").bind(s.email).first()); } catch (e) {}
       const out = {
-        email: s.email, step, docKinds: DOC_KINDS, refundDays: REFUND_DAYS, idCheck: diditOn(env), kyc: kyc ? kyc.status : null,
+        email: s.email, step, hasPassword, docKinds: DOC_KINDS, refundDays: REFUND_DAYS, idCheck: diditOn(env), kyc: kyc ? kyc.status : null,
         partner: { name: p.name, legal_name: p.legal_name, company_no: p.company_no, country: p.country, address: p.address, website: p.website, director_name: p.director_name, phone: p.phone,
           signed_at: p.signed_at, signed_name: p.signed_name, status: p.status },
         docs, prices: pricesOf(p), agreement: p.signed_at ? p.agreement_text : agreementFor(p),

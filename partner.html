@@ -23,15 +23,24 @@
   <section class="login" id="loginBox">
     <div class="card">
       <h1>Partner login</h1>
-      <p class="muted">For firms working with NextGen. Enter your work email and we will send you a 6-digit code. No password needed.</p>
-      <form id="loginForm" novalidate>
+      <p class="muted">For firms working with NextGen.</p>
+      <form id="passForm" novalidate>
+        <label for="pEmail">Work email</label>
+        <input id="pEmail" name="email" type="email" autocomplete="username" required>
+        <label for="pPass">Password</label>
+        <input id="pPass" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+        <p style="margin-top:16px"><button class="btn gold wide" type="submit">Log in</button></p>
+        <div class="m" role="status" aria-live="polite"></div>
+      </form>
+      <p style="margin-top:14px;font-size:.9rem"><a href="#" id="showCode">First time here, or forgot your password? Email me a code</a></p>
+      <form id="loginForm" class="hide" novalidate>
         <label for="lEmail">Work email</label>
         <input id="lEmail" name="email" type="email" autocomplete="username" required>
         <div id="lCodeBox" class="hide">
           <label for="lCode">6-digit code from your email</label>
           <input id="lCode" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
         </div>
-        <p style="margin-top:16px"><button class="btn gold wide" type="submit" id="lBtn">Email me a code</button></p>
+        <p style="margin-top:16px"><button class="btn wide" type="submit" id="lBtn">Email me a code</button></p>
         <div class="m" role="status" aria-live="polite"></div>
       </form>
       <p class="muted" style="margin-top:14px;font-size:.85rem">Are you a client? <a href="/portal">Client portal</a></p>
@@ -41,6 +50,6 @@
 </main>
 
 <script src="/js/portal-common.js?v=20261130a"></script>
-<script src="/js/partner.js?v=20261130d"></script>
+<script src="/js/partner.js?v=20261130e"></script>
 </body>
 </html>

@@ -56,11 +56,13 @@
   // Their turn: 15 days with no reply from the client = "No reply", 30 days = "Lost". A new email brings them back.
   const lastTouch = e => { const m = lastMail(e); return Math.max(m ? t(m.at) : 0, t(e.form_at) || 0, e.call_at && t(e.call_at) <= now() ? t(e.call_at) : 0); };
   const quietDays = e => { const x = lastTouch(e); return x ? (now() - x) / 864e5 : 0; };
-  const early = e => !WON.includes(e.status) && e.status !== "Not a lead";
+  // Ongoing monthly client (set by hand): never drifts to No reply / Lost and is not reset when one piece of work completes.
+  const monthly = e => e.status === "Monthly client";
+  const early = e => !WON.includes(e.status) && e.status !== "Not a lead" && !monthly(e);
   const autoLost = e => e.status !== "Lost" && early(e) && !callUpcoming(e) && !ourTurn(e) && quietDays(e) > 30;
   const lost = e => e.status === "Lost" || autoLost(e);
   const notLead = e => e.status === "Not a lead";
-  const closed = e => won(e) || completed(e) || lost(e) || notLead(e);
+  const closed = e => won(e) || completed(e) || lost(e) || notLead(e) || monthly(e);
   const waiting = e => !lost(e) && !notLead(e) && !completed(e) && !!ourTurn(e);
   const noReply = e => !closed(e) && !callUpcoming(e) && !ourTurn(e) && quietDays(e) > 15;
   const active = e => !closed(e) && !noReply(e);
@@ -68,6 +70,7 @@
     ["all", "All", () => true],
     ["active", "Active", active],
     ["won", "In progress", won],
+    ["monthly", "Monthly clients", monthly],
     ["done", "Completed", completed],
     ["noreply", "No reply from client", noReply],
     ["lost", "Lost", lost],
@@ -85,6 +88,7 @@
     if (callOpen(e)) return ["warn", "Call time passed (" + ago(e.call_at) + ") – mark it Done or Missed"];
     if (callState(e) === "missed" && early(e)) return ["late", "Call missed on " + day(e.call_at) + " – rebook"];
     if (noReply(e)) return ["warn", "No reply from client for over 15 days" + (m ? " (since " + day(m.at) + ")" : "") + " – follow up?"];
+    if (monthly(e)) return ["ok", "Monthly client – ongoing work" + (m ? " · last email " + ago(m.at) : "")];
     if (e.status === "Paid") return ["ok", "Paid – start the work"];
     if (e.status === "Draft shared") return ["calm", "Draft shared – waiting for the client to approve"];
     if (e.status === "Draft approved") return ["ok", "Draft approved – file it"];

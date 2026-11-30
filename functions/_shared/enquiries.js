@@ -5,7 +5,7 @@
 
 import { sendEmail } from "./portal.js";
 
-export const ENQ_STATUSES = ["New", "Call booked", "Quote sent", "Engagement sent", "Paid", "Draft shared", "Draft approved", "Completed", "Lost", "Not a lead"];
+export const ENQ_STATUSES = ["New", "Call booked", "Quote sent", "Engagement sent", "Paid", "Draft shared", "Draft approved", "Completed", "Monthly client", "Lost", "Not a lead"]; // "Monthly client" is set by hand and sits after Completed, so the automatic portal link never moves it
 export const MAILBOXES = { Sheryar: "sheryar", Fiza: "fiza" };
 
 let ready = false;

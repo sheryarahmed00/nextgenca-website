@@ -9,7 +9,7 @@ import {
 import { backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
 
-import { ensurePartnerSchema, caseRef, PARTNER_SERVICES } from "../../_shared/partners.js";
+import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES } from "../../_shared/partners.js";
 export async function onRequest(context) {
   const { request, env, params } = context;
   try {
@@ -142,10 +142,17 @@ async function getClient(env, id, request) {
   let partnerCases = [];
   try {
     await ensurePartnerSchema(env);
-    partnerCases = (await env.DB.prepare("SELECT pc.id, pc.service, pc.status, pc.partner_id, p.name AS partner_name FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id WHERE pc.applicant_email = ? ORDER BY pc.id DESC").bind(c.results[0].email).all())
-      .results.map(x => ({ ref: caseRef(x.id), service: (PARTNER_SERVICES[x.service] || {}).label || x.service, status: x.status, partner_id: x.partner_id, partner_name: x.partner_name }));
+    const pcs = (await env.DB.prepare("SELECT pc.*, p.name AS partner_name FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id WHERE pc.applicant_email = ? ORDER BY pc.id DESC").bind(c.results[0].email).all()).results;
+    for (const x of pcs) {
+      // everything said on the order: the partner's note when ordering, messages, status changes, files
+      const ev = (await env.DB.prepare("SELECT at, status, note, by FROM partner_events WHERE case_id = ? ORDER BY id").bind(x.id).all()).results;
+      const docs = (await env.DB.prepare("SELECT id, title, size, uploaded_at, uploaded_by FROM partner_case_docs WHERE case_id = ? ORDER BY id").bind(x.id).all()).results;
+      partnerCases.push({ id: x.id, ref: caseRef(x.id), service: (PARTNER_SERVICES[x.service] || {}).label || x.service, status: x.status, status_note: x.status_note, result: x.result,
+        note: x.note, fee_pence: x.fee_pence, gov_pence: x.gov_pence, charged: !!x.charged, started: !!x.started_at, created_at: x.created_at, created_by: x.created_by, updated_at: x.updated_at,
+        partner_id: x.partner_id, partner_name: x.partner_name, events: ev, docs: docs.map(d => ({ id: d.id, title: d.title, size: d.size, at: d.uploaded_at, from_partner: d.uploaded_by === "partner" })) });
+    }
   } catch (e) {}
-  return json({ partnerCases, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
+  return json({ partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
 }
 
 async function updateClient(env, request, s, id) {

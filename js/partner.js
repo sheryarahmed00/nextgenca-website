@@ -194,14 +194,14 @@
       catch (e) { msg(um, (done ? done + " uploaded. " : "") + e.message); ub.disabled = false; }
     } }, "Upload files");
     const rm = el("div", { class: "m", role: "status" });
-    const txt = el("textarea", { style: "min-height:70px", maxlength: 2000, placeholder: oc.status === "Query" ? "Your answer to our question" : "Message to NextGen about this job (optional)" });
+    const txt = el("textarea", { style: "min-height:70px", maxlength: 2000, placeholder: oc.status === "Query" ? "Your answer to our question" : "Message to NextGen about this " + (oc.is_task ? "job" : "case") });
     const rb = el("button", { class: "btn small" + (oc.status === "Query" ? " gold" : ""), type: "button", onclick: async () => {
       rb.disabled = true;
       try { await api("/api/partner/cases/" + oc.id + "/reply", { method: "POST", body: { text: txt.value } }); await load(); }
       catch (e) { msg(rm, e.message); rb.disabled = false; }
     } }, oc.status === "Query" ? "Send answer" : "Send message");
     return el("div", { class: "grid2", style: "margin-top:14px" },
-      el("div", {}, el("b", {}, "Upload records for this job"), el("p", { class: "p-note" }, "Bank statements, invoices, last year's accounts, exports from your software. PDF, Excel, CSV, Word or photos, up to 20 MB each."), file, el("p", { style: "margin-top:8px" }, ub), um),
+      el("div", {}, el("b", {}, oc.is_task ? "Upload records for this job" : "Send us a file for this case"), el("p", { class: "p-note" }, oc.is_task ? "Bank statements, invoices, last year's accounts, exports from your software. PDF, Excel, CSV, Word or photos, up to 20 MB each." : "Anything we need for this case. PDF, Excel, CSV, Word or photos, up to 20 MB each."), file, el("p", { style: "margin-top:8px" }, ub), um),
       el("div", {}, el("b", {}, oc.status === "Query" ? "Answer our question" : "Write to us"), txt, el("p", { style: "margin-top:8px" }, rb), rm));
   }
 
@@ -306,7 +306,7 @@
         oc.result ? el("p", {}, el("b", {}, "Result: "), oc.result) : "",
         (oc.docs || []).filter(d => d.from_us).length ? el("div", {}, el("b", {}, "From NextGen"), oc.docs.filter(d => d.from_us).map(d => el("div", { class: "p-doc" }, el("span", {}, d.title + " (" + size(d.size || 0) + ")"), el("a", { href: "/api/partner/cases/docs/" + d.id }, "Download")))) : "",
         (oc.docs || []).filter(d => !d.from_us).length ? el("div", { style: "margin-top:10px" }, el("b", {}, "Your files"), oc.docs.filter(d => !d.from_us).map(d => el("div", { class: "p-doc" }, el("span", {}, d.title + " (" + size(d.size || 0) + ")"), el("a", { href: "/api/partner/cases/docs/" + d.id }, "Download")))) : "",
-        oc.is_task && !["Completed", "Cancelled"].includes(oc.status) ? taskTools(oc) : "",
+        !["Completed", "Cancelled"].includes(oc.status) ? taskTools(oc) : "",
         el("h4", { style: "margin:16px 0 6px" }, "History"), hist);
       api("/api/partner/cases/" + oc.id).then(r => {
         const box = document.getElementById("trackHist"); if (!box) return;

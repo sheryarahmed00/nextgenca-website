@@ -96,3 +96,4 @@
 .enq-callbar{padding:10px 16px 12px 96px;font-size:.88rem;font-weight:600;color:var(--warn);background:#fffaf0;border-top:1px dashed #f0dcb4}
 .btn.ghost{background:#fff;color:var(--ink);border:1px solid #c7cfdb}
 @media (max-width:760px){.enq-callbar{padding-left:16px}}
+.pill.Monthly-client{background:#eef3fc;color:#1d3f77}

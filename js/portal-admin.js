@@ -250,12 +250,35 @@
         el("div", {}, el("b", {}, d.orders.length), el("span", {}, "Orders"))),
       (d.partnerCases || []).length ? el("p", { class: "via-partner-box" }, el("b", {}, "Partner client: " + d.partnerCases[0].partner_name), " · ",
         d.partnerCases.map(x => x.ref + " " + x.service + " (" + x.status + ")").join(" · "),
-        el("br"), el("small", {}, "Sent to us by this partner firm. Update the case status in the Partners tab so the partner sees it.")) : "",
+        el("br"), el("small", {}, "Sent to us by this partner firm. Every order, with the partner's notes and messages, is listed under \"Partner orders\" below.")) : "",
       el("p", { class: "muted", style: "margin:10px 0 0;font-size:.82rem" }, "Client since " + date(c.created_at)));
+    // Orders a partner firm placed for this client: one block each, with the partner's note, messages, files and a status box.
+    const partnerOrders = (d.partnerCases || []).length ? el("div", { class: "card" },
+      el("h2", {}, "Partner orders (" + d.partnerCases.length + ")"),
+      el("p", { class: "muted" }, "Placed by " + d.partnerCases[0].partner_name + " for this client. The partner sees the status and your note in their portal."),
+      d.partnerCases.map(pc => {
+        const st = el("select", {}, (d.caseStatuses || [pc.status]).map(x => el("option", { value: x, selected: x === pc.status ? "" : null }, x)));
+        const note = el("input", { maxlength: 500, placeholder: "Note or question for the partner (optional)" });
+        const pm = el("div", { class: "m", role: "status" });
+        const save = el("button", { class: "btn small", type: "button", onclick: async () => {
+          save.disabled = true;
+          try { await api("/api/admin/partners/cases/" + pc.id, { method: "PUT", body: { status: st.value, note: note.value } }); openClient(id); }
+          catch (e) { msg(pm, e.message); save.disabled = false; }
+        } }, "Save");
+        const talk = pc.events.filter(e => e.note);
+        return el("div", { class: "porder" },
+          el("div", { class: "row", style: "justify-content:space-between" }, el("b", {}, pc.ref + " · " + pc.service), pill(pc.status)),
+          el("div", { class: "muted" }, "Ordered " + date(pc.created_at) + (pc.created_by ? " by " + pc.created_by : "") + " · fee " + gbp(pc.fee_pence + pc.gov_pence) + (pc.charged ? " (taken)" : pc.started ? "" : " (not started: waiting for the partner's payment)")),
+          pc.note ? el("p", { class: "pnote" }, el("b", {}, "Partner's note: "), pc.note) : null,
+          pc.result ? el("p", {}, el("b", {}, "Result: "), pc.result) : null,
+          talk.length ? el("div", { class: "ptalk" }, el("b", {}, "Notes and messages"), talk.map(e => el("div", {}, el("span", { class: "muted" }, date(e.at) + (e.by ? " · " + e.by : "") + " · "), e.note))) : el("div", { class: "muted" }, "No messages on this order yet."),
+          pc.docs.length ? el("div", { class: "ptalk" }, el("b", {}, "Files"), pc.docs.map(x => el("div", {}, x.from_partner ? "From partner: " : "From us: ", el("a", { href: "/api/admin/partners/cases/docs/" + x.id }, "⬇ " + x.title)))) : null,
+          el("div", { class: "row", style: "margin-top:8px;gap:6px;flex-wrap:wrap" }, st, note, save), pm);
+      })) : null;
     const panes = {
       overview: [c.stage === "rejected" ? el("div", { class: "card" }, el("p", {}, "Rejected. " + (c.reject_reason || ""))) : (c.stage === "active" && !d.quote ? null : onboard),
-        el("div", { class: "card" }, el("h2", {}, "Work and status"), services, editBox), checklist ? el("div", { class: "card" }, checklist) : null].filter(Boolean),
-      work: [el("div", { class: "card" }, el("h2", {}, "Work and status"), el("p", { class: "muted" }, "Under review → In progress → Completed. The client sees this in their portal."), services, editBox, el("h3", { style: "margin-top:22px" }, "Add work"), serviceForm(c, null))],
+        el("div", { class: "card" }, el("h2", {}, "Work and status"), services, editBox), partnerOrders, checklist ? el("div", { class: "card" }, checklist) : null].filter(Boolean),
+      work: [el("div", { class: "card" }, el("h2", {}, "Work and status"), el("p", { class: "muted" }, "Under review → In progress → Completed. The client sees this in their portal."), services, editBox, el("h3", { style: "margin-top:22px" }, "Add work"), serviceForm(c, null)), partnerOrders].filter(Boolean),
       docs: [el("div", { class: "card" }, el("h2", {}, "Send a document to the client"), up), el("div", { class: "card" }, el("h2", {}, "All documents"), docs)],
       billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), invoices), c.stage === "active" ? onboard : null].filter(Boolean),
       orders: [el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email }))))],

@@ -442,7 +442,7 @@ async function findQuote(env, token) {
 }
 function publicQuote(q) {
   return { number: q.number, name: q.name, email: q.email, service: q.service, period: q.period, scope: q.scope,
-    fee: gbp(q.fee_pence), status: q.status, valid_until: q.valid_until, paid: !!q.prepaid, invite: q.kind === "invite" };
+    fee: gbp(q.fee_pence), status: q.status, valid_until: q.valid_until, paid: !!q.prepaid, invite: q.kind === "invite", noId: !!q.no_kyc };
 }
 async function viewQuote(env, request, token) {
   if (!(await rateLimit(env, "qview:" + clientIp(request), 60, 60 * 60 * 1000))) return bad("Too many requests.", 429);
@@ -478,6 +478,19 @@ async function acceptQuote(env, request, token) {
     await env.DB.prepare("UPDATE quotes SET status = 'accepted', accepted_at = ?, accepted_ip = ?, client_id = ? WHERE id = ?").bind(nowIso(), ip, c.id, q.id).run();
     await quoteEvent(env, q.id, "accepted", `${ip} ${cleanText(request.headers.get("user-agent"), 120)}`);
     await audit(env, request, q.email, "quote_accepted", q.number);
+    // A client who was let in without an ID check must do it before any work that needs one.
+    if (c.stage === "active" && c.id_skipped && !q.no_kyc) {
+      await env.DB.prepare("UPDATE clients SET stage = 'kyc' WHERE id = ?").bind(c.id).run(); c.stage = "kyc";
+      await audit(env, request, q.email, "id_check_now_required", q.number);
+    }
+    // Staff chose "no ID check" for this quote: skip that step and issue the agreement + invoice now.
+    if (q.no_kyc && c.stage === "kyc") {
+      await env.DB.prepare("UPDATE clients SET id_skipped = 1 WHERE id = ?").bind(c.id).run();
+      await quoteEvent(env, q.id, "id_check_skipped", `chosen by ${q.created_by}`);
+      await audit(env, request, q.created_by, "id_check_skipped", `client#${c.id} ${q.number} ${q.service}`);
+      const fresh = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(q.id).first();
+      await invoiceFromQuote(env, request, c, fresh, "client-accepted-quote", false);
+    } else
     // Existing, already verified client: no ID check needed, issue the agreement + invoice straight away
     if (c.stage === "active") {
       const fresh = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(q.id).first();

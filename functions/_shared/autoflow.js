@@ -183,6 +183,7 @@ export async function diditApply(env, request, sessionId, status, decision, acto
   if (!c || c.stage !== "kyc") return { ok: true, stage: c && c.stage };
   if (status === "Approved") {
     await env.DB.prepare("UPDATE clients SET stage = 'review' WHERE id = ? AND stage = 'kyc'").bind(c.id).run();
+    try { await env.DB.prepare("UPDATE clients SET id_skipped = 0 WHERE id = ?").bind(c.id).run(); } catch (e) {}
     await audit(env, request, actor, "kyc_auto_passed", `client#${c.id} didit ${sessionId} ${summary}`);
     // A fee agreed in an accepted quote means no one needs to set it: send the agreement + invoice now.
     const q = await acceptedQuoteFor(env, c.id, c.email);
@@ -226,6 +227,9 @@ export async function ensureQuoteTables(env) {
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN prepaid INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }
   // kind: 'quote' (fee, letter, invoice) or 'invite' (ID check and portal only, no fee)
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN kind TEXT NOT NULL DEFAULT 'quote'").run(); } catch (e) { /* column already there */ }
+  // no_kyc: staff chose to skip the ID check for this quote (e.g. a one-off consultation). id_skipped marks a client who has never been ID checked.
+  try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN no_kyc INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }
+  try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_skipped INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }
   for (const col of ["due_date TEXT", "due_label TEXT"]) { try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN " + col).run(); } catch (e) { /* column already there */ } }
 }
 export async function quoteEvent(env, quoteId, event, detail = "") {

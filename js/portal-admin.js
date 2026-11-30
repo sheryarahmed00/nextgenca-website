@@ -209,6 +209,7 @@
       c.wanted_service ? el("p", {}, "Signed up for: ", el("b", {}, c.wanted_service), c.signup_note ? el("div", { class: "muted" }, "Note: " + c.signup_note) : null) : null,
       kycDocs.length ? el("div", { class: "row", style: "margin:8px 0 14px" }, kycDocs.map(x => el("a", { class: "btn line small", href: "/api/admin/documents/" + x.id + "/download" }, "Open " + x.title))) : null,
       (d.kyc && d.kyc[0]) ? el("p", {}, "Automatic ID check: ", el("b", {}, d.kyc[0].status), d.kyc[0].summary ? el("div", { class: "muted" }, d.kyc[0].summary) : null, el("div", { class: "muted" }, "ID photos, selfie and details are saved under Documents → ID check.")) : null,
+      c.id_skipped ? el("p", { class: "msg" }, "No ID check on file: it was skipped for this client (one-off work). If you send them a normal quote later, they are asked for the ID check before it proceeds.") : null,
       c.stage === "kyc" ? el("p", { class: "muted" }, "Waiting for the client to complete the ID check.") : approveForm(c, d.quote),
       ["kyc", "review"].includes(c.stage) ? el("p", { style: "margin-top:10px" }, el("button", { class: "btn danger small", type: "button", onclick: async () => {
         const reason = prompt("Reason sent to the client (optional):", ""); if (reason === null) return;
@@ -361,7 +362,7 @@
     $("newQuoteForm").addEventListener("submit", async ev => {
       ev.preventDefault(); const f = ev.target; const box = f.querySelector(".m"); busy(f, true); msg(box, "");
       const fd = Object.fromEntries(new FormData(f));
-      fd.checklist = String(fd.checklist || "").split("\n"); fd.paid = fd.paid === "1";
+      fd.checklist = String(fd.checklist || "").split("\n"); fd.paid = fd.paid === "1"; fd.no_kyc = fd.no_kyc === "1";
       try {
         const r = await api("/api/admin/quotes", { method: "POST", body: fd });
         const wasInvite = fd.kind === "invite"; f.reset(); fillCk(); setKind(); msg(box, (wasInvite ? "Portal invite " : "Quote ") + r.number + " created and emailed to the client.", true);
@@ -378,7 +379,7 @@
     $("quotesBox").replaceChildren(table([
       ["Quote", q => el("span", {}, el("b", {}, q.number), el("div", { class: "muted" }, date(q.created_at)))],
       ["Client", q => el("span", {}, el("b", {}, q.name), el("div", { class: "muted" }, q.email))],
-      ["Service", q => q.service], ["Fee", q => q.kind === "invite" ? el("span", { class: "muted" }, "Invite only") : el("span", {}, gbp(q.fee_pence), q.prepaid ? el("div", { class: "muted" }, "Already paid") : null)],
+      ["Service", q => q.service], ["Fee", q => q.kind === "invite" ? el("span", { class: "muted" }, "Invite only") : el("span", {}, gbp(q.fee_pence), q.prepaid ? el("div", { class: "muted" }, "Already paid") : null, q.no_kyc ? el("div", { class: "muted" }, "No ID check") : null)],
       ["Status", q => el("span", {}, pill(q.kind === "invite" && q.status === "invoiced" ? "Closed – portal open" : QSTATUS[q.status] || q.status), q.invoice_number ? el("div", { class: "muted" }, q.invoice_number) : null)],
       ["", q => el("button", { class: "btn line small", type: "button", onclick: () => openQuote(q.id) }, "Open")],
     ], r.items, "No quotes yet."));
@@ -401,9 +402,10 @@
         el("div", {}, el("span", {}, "Client"), el("span", {}, q.name + " <" + q.email + ">")),
         q.company ? el("div", {}, el("span", {}, "Company"), el("span", {}, q.company)) : null,
         el("div", {}, el("span", {}, "Service"), el("b", {}, q.service + (q.period ? " (" + q.period + ")" : ""))),
-        el("div", {}, el("span", {}, "Type"), el("span", {}, q.kind === "invite" ? "Portal invite only (ID check, no fee)" : "Quote")),
+        el("div", {}, el("span", {}, "Type"), el("span", {}, q.kind === "invite" ? (q.no_kyc ? "Portal invite only (no fee)" : "Portal invite only (ID check, no fee)") : "Quote")),
         q.kind === "invite" ? null : el("div", {}, el("span", {}, "Fee"), el("b", {}, gbp(q.fee_pence))),
         q.kind === "invite" ? null : el("div", {}, el("span", {}, "Payment"), el("span", {}, q.prepaid ? "Already paid (no payment step for the client)" : "To pay in the portal after signing")),
+        el("div", {}, el("span", {}, "ID check"), el("span", {}, q.no_kyc ? "Skipped for this quote (chosen by " + q.created_by + ")" : "Required for a new client")),
         el("div", {}, el("span", {}, "Valid until"), el("span", {}, date(q.valid_until))),
         el("div", {}, el("span", {}, "Created by"), el("span", {}, q.created_by)),
         d.invoice ? el("div", {}, el("span", {}, "Invoice"), el("span", {}, d.invoice.number + " · " + gbp(d.invoice.amount_pence) + " · " + (d.invoice.status === "paid" ? "Paid " + date(d.invoice.paid_at) + " (" + (d.invoice.paid_method || "") + ")" : d.invoice.status))) : null),

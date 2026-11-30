@@ -320,6 +320,7 @@ async function approve(env, request, s, id) {
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(id).first();
   if (!c) return bad("Client not found.", 404);
   if (c.stage === "kyc") return bad("The client has not uploaded ID yet.");
+  if (c.stage === "review") { try { await env.DB.prepare("UPDATE clients SET id_skipped = 0 WHERE id = ?").bind(c.id).run(); } catch (e) {} }
   const inv = await acceptedQuoteFor(env, c.id, c.email);
   if (inv && inv.kind === "invite") { await activateFromInvite(env, request, c, inv, s.email, true); return json({ ok: true, invite: true }); }
   const b = await body(request);
@@ -376,15 +377,21 @@ async function sendQuoteEmail(env, q, token) {
   const sign = "Kind regards,\nSheryar Ahmed ACA FCCA\nNextGen Chartered Accountant";
   const idStep = "ID check: a quick photo of your ID and a selfie (UK law requires accountants to check who their clients are)";
   const list = a => a.map((x, i) => `${i + 1}. ${x}`).join("\n");
+  if (q.kind === "invite" && q.no_kyc) {
+    await sendEmail(env, q.email, "Set up your NextGen client portal",
+      `Dear ${q.name},\n\nThank you for choosing NextGen Chartered Accountant. We have set up your secure client portal for ${q.service}${q.period ? " (" + q.period + ")" : ""}.\n${q.scope ? "\n" + q.scope + "\n" : ""}\nTo open it, use this link:\n${site}/portal?quote=${token}\n\nThis link works until ${until}.\n\n${sign}`);
+    return;
+  }
   if (q.kind === "invite") {
     await sendEmail(env, q.email, "Set up your NextGen client portal",
       `Dear ${q.name},\n\nThank you for choosing NextGen Chartered Accountant. We have set up your secure client portal for ${q.service}${q.period ? " (" + q.period + ")" : ""}.\n${q.scope ? "\n" + q.scope + "\n" : ""}\nTo get started, open this link:\n${site}/portal?quote=${token}\n\nIt takes a few minutes on your phone, in two steps:\n${list([idStep, "Documents: upload your documents securely in the portal"])}\n\nThis link works until ${until}.\n\n${sign}`);
     return;
   }
   const steps = ["Form: confirm your details and accept the quote", idStep, "Engagement letter: read and sign it online"];
+  if (q.no_kyc) steps.splice(1, 1);
   if (!q.prepaid) steps.push("Payment: pay securely by card, Apple Pay, Google Pay or bank transfer");
   await sendEmail(env, q.email, `Your quote from NextGen Chartered Accountant (${q.number})`,
-    `Dear ${q.name},\n\nThank you for speaking with us. Here is your quote:\n\nService: ${q.service}${q.period ? " (" + q.period + ")" : ""}\nFee: ${gbp(q.fee_pence)} (NextGen is not VAT registered, so no VAT is added)${q.prepaid ? "\nPayment: already received, thank you" : ""}\n${q.scope ? "\nWhat is included:\n" + q.scope + "\n" : ""}\nValid until: ${until}\n\nTo get started, open this link:\n${site}/portal?quote=${token}\n\nIt takes a few minutes on your phone, in ${steps.length === 4 ? "four" : "three"} steps:\n${list(steps)}\n\nAfter that you can upload your documents securely in the portal.\n\n${sign}`);
+    `Dear ${q.name},\n\nThank you for speaking with us. Here is your quote:\n\nService: ${q.service}${q.period ? " (" + q.period + ")" : ""}\nFee: ${gbp(q.fee_pence)} (NextGen is not VAT registered, so no VAT is added)${q.prepaid ? "\nPayment: already received, thank you" : ""}\n${q.scope ? "\nWhat is included:\n" + q.scope + "\n" : ""}\nValid until: ${until}\n\nTo get started, open this link:\n${site}/portal?quote=${token}\n\nIt takes a few minutes on your phone, in ${["", "one", "two", "three", "four"][steps.length]} steps:\n${list(steps)}\n\nAfter that you can upload your documents securely in the portal.\n\n${sign}`);
 }
 
 async function listQuotes(env, request) {
@@ -400,7 +407,7 @@ async function listQuotes(env, request) {
   const st = new URL(request.url).searchParams.get("status") || "";
   const groups = { open: "('sent','viewed')", accepted: "('accepted')", closed: "('invoiced')", ended: "('expired','withdrawn','replaced','declined')" };
   const where = groups[st] ? `WHERE status IN ${groups[st]}` : "";
-  const r = await env.DB.prepare(`SELECT id, number, email, name, company, service, fee_pence, kind, prepaid, status, valid_until, created_at, viewed_at, accepted_at, invoice_number, closed_at FROM quotes ${where} ORDER BY id DESC LIMIT 300`).all();
+  const r = await env.DB.prepare(`SELECT id, number, email, name, company, service, fee_pence, kind, prepaid, no_kyc, status, valid_until, created_at, viewed_at, accepted_at, invoice_number, closed_at FROM quotes ${where} ORDER BY id DESC LIMIT 300`).all();
   return json({ items: r.results });
 }
 
@@ -417,6 +424,7 @@ async function createQuote(env, request, s) {
   if (!service) return bad("Choose the service.");
   if (!invite && !pence) return bad("Enter the fee, e.g. 150.");
   const prepaid = b.paid === true || b.paid === "on" || b.paid === "1" ? 1 : 0;
+  const noKyc = b.no_kyc === true || b.no_kyc === "on" || b.no_kyc === "1" ? 1 : 0;
   const days = Math.min(90, Math.max(1, Number(b.valid_days) || 30));
   const checklist = (Array.isArray(b.checklist) ? b.checklist : []).map(x => cleanText(x, 150)).filter(Boolean).slice(0, 30);
   // an open quote for the same email is replaced by the new one
@@ -425,16 +433,16 @@ async function createQuote(env, request, s) {
   const number = await nextQuoteNumber(env, invite ? "NGCA-INVITE" : "NGCA-Q");
   const now = nowIso();
   const c = await env.DB.prepare("SELECT id FROM clients WHERE email = ?").bind(email).first();
-  const r = await env.DB.prepare(`INSERT INTO quotes (number, token_hash, email, name, company, phone, service, period, scope, checklist, fee_pence, status, valid_until, created_by, created_at, client_id, prepaid, kind, due_date, due_label) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'sent', ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const r = await env.DB.prepare(`INSERT INTO quotes (number, token_hash, email, name, company, phone, service, period, scope, checklist, fee_pence, status, valid_until, created_by, created_at, client_id, prepaid, kind, due_date, due_label, no_kyc) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'sent', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(number, await hmac(env, "q:" + token), email, name, cleanText(b.company, 150) || null, cleanText(b.phone, 40) || null, service,
       cleanText(b.period, 80) || null, cleanText(b.scope, 3000) || null, JSON.stringify(checklist), pence,
-      new Date(Date.now() + days * 864e5).toISOString(), s.email, now, c ? c.id : null, prepaid, invite ? "invite" : "quote", cleanDate(b.due_date) || null, cleanDate(b.due_date) ? (cleanText(b.due_label, 80) || null) : null).run();
+      new Date(Date.now() + days * 864e5).toISOString(), s.email, now, c ? c.id : null, prepaid, invite ? "invite" : "quote", cleanDate(b.due_date) || null, cleanDate(b.due_date) ? (cleanText(b.due_label, 80) || null) : null, noKyc).run();
   const id = r.meta.last_row_id;
   for (const o of old.results) {
     await env.DB.prepare("UPDATE quotes SET status = 'replaced', closed_at = ? WHERE id = ?").bind(now, o.id).run();
     await quoteEvent(env, o.id, "replaced", `by ${number}`);
   }
-  await quoteEvent(env, id, "created", `${service} ${invite ? "invite (no fee)" : gbp(pence) + (prepaid ? " (already paid)" : "")} by ${s.email}`);
+  await quoteEvent(env, id, "created", `${service} ${invite ? "invite (no fee)" : gbp(pence) + (prepaid ? " (already paid)" : "")}${noKyc ? " · no ID check" : ""} by ${s.email}`);
   const q = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(id).first();
   await sendQuoteEmail(env, q, token);
   await quoteEvent(env, id, "emailed", email);

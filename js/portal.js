@@ -47,6 +47,9 @@
           $("qFeeRow").classList.add("hide");
           $("qHow").textContent = "Next: a quick ID check (UK law requires accountants to check who their clients are), then your secure portal opens and you can upload your documents. About 3 minutes on your phone.";
           $("qBtn").textContent = "Get started";
+          if (q.noId) $("qHow").textContent = "Next: your secure portal opens and you can upload your documents.";
+        } else if (q.noId) {
+          $("qHow").textContent = q.paid ? "Next: read and sign the engagement letter online. About 2 minutes on your phone." : "Next: read and sign the engagement letter online, then pay securely. About 2 minutes on your phone.";
         }
         show("stepQuote");
         return true;

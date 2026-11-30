@@ -1,0 +1,207 @@
+// Partner portal page. All data is inserted with textContent (never innerHTML).
+(function () {
+  const { api, el, msg, date, size, pill, table, busy } = window.P;
+  const $ = id => document.getElementById(id);
+  const gbp = p => "£" + (p / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dt = v => v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+  const app = $("app");
+  let me = null;
+
+  // ---------- login (email code) ----------
+  let sent = false;
+  $("loginForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const f = ev.target, m = f.querySelector(".m"); msg(m, "");
+    const email = $("lEmail").value.trim();
+    if (!email) { msg(m, "Enter your work email."); return; }
+    busy(f, true);
+    try {
+      if (!sent) {
+        await api("/api/portal/login/request", { method: "POST", body: { email } });
+        sent = true; $("lEmail").readOnly = true; $("lCodeBox").classList.remove("hide"); $("lBtn").textContent = "Log in";
+        msg(m, "If this email belongs to a partner account, a 6-digit code is on its way. It expires in 10 minutes.", true);
+        $("lCode").focus();
+      } else {
+        const r = await api("/api/portal/login/verify", { method: "POST", body: { email, code: $("lCode").value.trim() } });
+        if (r.role === "admin") { location.replace("/portal-admin"); return; }
+        if (r.role !== "partner") { location.replace("/portal"); return; }
+        await load();
+      }
+    } catch (e) { msg(m, e.message); }
+    busy(f, false);
+  });
+  $("logoutBtn").addEventListener("click", async () => { try { await api("/api/portal/logout", { method: "POST" }); } catch (e) {} location.replace("/partner"); });
+
+  async function load() {
+    try {
+      me = await api("/api/partner/me");
+    } catch (e) {
+      if (e.status === 403) { location.replace("/portal"); return; }
+      $("loginBox").classList.remove("hide"); app.classList.add("hide"); $("who").classList.add("hide"); return;
+    }
+    $("loginBox").classList.add("hide"); app.classList.remove("hide");
+    $("who").classList.remove("hide"); $("whoEmail").textContent = me.email;
+    render();
+  }
+
+  const STEPS = [["details", "Company details"], ["documents", "Verification"], ["agreement", "Agreement"], ["review", "Activation"]];
+  function stepBar() {
+    const i = STEPS.findIndex(s => s[0] === me.step);
+    return el("ol", { class: "steps p-steps" }, STEPS.map((s, n) => el("li", { class: n < i ? "done" : n === i ? "now" : "" }, s[1])));
+  }
+  function field(label, name, value, attrs) { return el("div", {}, el("label", {}, label), el("input", Object.assign({ name, value: value || "" }, attrs || {}))); }
+
+  function render() {
+    const p = me.partner;
+    const head = el("div", { class: "card" }, el("h1", { style: "margin:0 0 4px" }, p.legal_name || p.name), el("p", { class: "muted", style: "margin:0" }, "NextGen partner portal"));
+    if (me.step === "suspended") { app.replaceChildren(el("div", { class: "p-wrap" }, head, el("div", { class: "card" }, el("p", {}, "This partner account is paused. Please contact NextGen at info@nextgenca.co.uk.")))); return; }
+    if (me.step === "active") { app.replaceChildren(el("div", { class: "p-wrap" }, dashboard())); return; }
+    const body = { details: detailsCard, documents: docsCard, agreement: agreementCard, review: reviewCard }[me.step]();
+    app.replaceChildren(el("div", { class: "p-wrap" }, head, stepBar(), body));
+  }
+
+  // ---------- step 1: company details ----------
+  function detailsCard() {
+    const p = me.partner, m = el("div", { class: "m", role: "status" });
+    const f = el("form", { novalidate: true },
+      el("div", { class: "grid2" },
+        field("Legal name of the company *", "legal_name", p.legal_name || p.name, { maxlength: 150, required: true }),
+        field("Company registration number", "company_no", p.company_no, { maxlength: 40 }),
+        field("Country of registration *", "country", p.country, { maxlength: 60, required: true }),
+        field("Website", "website", p.website, { maxlength: 150 }),
+        field("Full name of a director *", "director_name", p.director_name, { maxlength: 120, required: true }),
+        field("Phone", "phone", p.phone, { maxlength: 40 })),
+      el("label", {}, "Registered address *"), el("textarea", { name: "address", style: "min-height:70px", maxlength: 300 }, p.address || ""),
+      el("p", { style: "margin-top:14px" }, el("button", { class: "btn gold", type: "submit" }, "Save and continue")), m);
+    f.addEventListener("submit", async ev => {
+      ev.preventDefault(); busy(f, true); msg(m, "");
+      try { await api("/api/partner/company", { method: "POST", body: Object.fromEntries(new FormData(f)) }); await load(); }
+      catch (e) { msg(m, e.message); busy(f, false); }
+    });
+    return el("div", { class: "card" }, el("h2", {}, "1. Company details"),
+      el("p", { class: "muted" }, "NextGen is a regulated UK firm, so we check the firms we work with as well as their applicants. These details also go into the partnership agreement."), f);
+  }
+
+  // ---------- step 2: verification documents ----------
+  function docList(withLinks) {
+    return me.docs.length ? me.docs.map(d => el("div", { class: "p-doc" },
+      el("span", {}, el("b", {}, me.docKinds[d.kind] || d.kind), " · " + d.filename + " (" + size(d.size || 0) + ")"),
+      withLinks ? el("a", { href: "/api/partner/documents/" + d.id }, "Download") : el("span", { class: "muted" }, date(d.uploaded_at))))
+      : el("p", { class: "muted" }, "Nothing uploaded yet.");
+  }
+  function docsCard() {
+    const has = k => me.docs.some(d => d.kind === k);
+    const m = el("div", { class: "m", role: "status" });
+    const kind = el("select", { name: "kind" }, Object.entries(me.docKinds).map(([k, v]) => el("option", { value: k, selected: k === (has("certificate") ? "director_id" : "certificate") }, v)));
+    const file = el("input", { type: "file", name: "file", accept: ".pdf,.jpg,.jpeg,.png,.heic,.webp" });
+    const f = el("form", { novalidate: true }, el("div", { class: "grid2" }, el("div", {}, el("label", {}, "What is this document?"), kind), el("div", {}, el("label", {}, "File (PDF or photo, up to 20 MB)"), file)),
+      el("p", { style: "margin-top:14px" }, el("button", { class: "btn", type: "submit" }, "Upload")), m);
+    f.addEventListener("submit", async ev => {
+      ev.preventDefault(); msg(m, "");
+      if (!file.files[0]) { msg(m, "Choose a file first."); return; }
+      busy(f, true);
+      try { const fd = new FormData(); fd.append("kind", kind.value); fd.append("file", file.files[0]); await api("/api/partner/documents", { method: "POST", body: fd }); await load(); }
+      catch (e) { msg(m, e.message); busy(f, false); }
+    });
+    const need = (k, t) => el("li", { style: has(k) ? "color:var(--ok);font-weight:700" : "" }, (has(k) ? "✓ " : "") + t);
+    return el("div", { class: "card" }, el("h2", {}, "2. Verification"),
+      el("p", { class: "muted" }, "Please upload both documents. They are stored securely and only NextGen staff can see them."),
+      el("ul", {}, need("certificate", "Company registration certificate (or an official extract from your company register)"), need("director_id", "Photo ID of the director named in step 1 (passport or national ID card)")),
+      docList(false), el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), f);
+  }
+
+  // ---------- step 3: agreement ----------
+  function agreementCard() {
+    const m = el("div", { class: "m", role: "status" });
+    const name = el("input", { name: "name", maxlength: 120, value: me.partner.director_name || "" }), title = el("input", { name: "title", maxlength: 80, placeholder: "e.g. Director" });
+    const tick = el("input", { type: "checkbox", style: "width:auto" });
+    const f = el("form", { novalidate: true },
+      el("div", { class: "grid2" }, el("div", {}, el("label", {}, "Your full name (this is your signature) *"), name), el("div", {}, el("label", {}, "Your position in the company *"), title)),
+      el("label", { class: "row", style: "font-weight:600;margin-top:12px" }, tick, " I have read the agreement, I am authorised to sign for " + (me.partner.legal_name || me.partner.name) + ", and I agree to it."),
+      el("p", { style: "margin-top:14px" }, el("button", { class: "btn gold", type: "submit" }, "Sign the agreement")), m);
+    f.addEventListener("submit", async ev => {
+      ev.preventDefault(); busy(f, true); msg(m, "");
+      try { await api("/api/partner/agreement", { method: "POST", body: { name: name.value, title: title.value, agree: tick.checked } }); await load(); }
+      catch (e) { msg(m, e.message); busy(f, false); }
+    });
+    return el("div", { class: "card" }, el("h2", {}, "3. Partnership agreement"),
+      el("p", { class: "muted" }, "Please read it in full. Your prices are in the Schedule at the end."),
+      el("div", { class: "p-agree", tabindex: "0" }, me.agreement), el("div", { style: "margin-top:16px" }, f));
+  }
+
+  function reviewCard() {
+    return el("div", { class: "card" }, el("h2", {}, "4. Activation"),
+      el("p", {}, "Thank you. The agreement was signed by ", el("b", {}, me.partner.signed_name || ""), " on " + date(me.partner.signed_at) + "."),
+      el("p", {}, "We are checking your company details and documents. You will get an email as soon as your account is active, and then you can top up your balance and submit applicants here."),
+      el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Read the signed agreement"), el("div", { class: "p-agree", style: "margin-top:10px" }, me.agreement)),
+      el("h3", { style: "margin-top:18px" }, "Your documents"), docList(true));
+  }
+
+  // ---------- active: dashboard ----------
+  function dashboard() {
+    const p = me.partner, open = me.cases.filter(c => !["Completed", "Cancelled"].includes(c.status));
+    const waiting = me.cases.filter(c => c.status === "Waiting for payment");
+    const cheapest = Math.min(...Object.values(me.prices).filter(s => s.on).map(s => s.fee + s.gov));
+    const kpis = el("div", { class: "p-kpis" },
+      el("div", { class: me.balance < cheapest ? "low" : "" }, el("b", {}, gbp(me.balance)), el("span", {}, "Prepaid balance")),
+      el("div", {}, el("b", {}, String(open.length)), el("span", {}, "Open cases")),
+      el("div", {}, el("b", {}, String(me.completed)), el("span", {}, "Completed (price review at 50)")),
+      el("div", { class: waiting.length ? "low" : "" }, el("b", {}, String(waiting.length)), el("span", {}, "Waiting for payment")));
+
+    // new applicant
+    const m = el("div", { class: "m", role: "status" });
+    const svc = el("select", { name: "service" }, Object.entries(me.prices).filter(([, s]) => s.on).map(([k, s]) => el("option", { value: k }, s.label + " – " + gbp(s.fee) + (s.gov ? " + " + gbp(s.gov) + " government fee" : ""))));
+    const consent = el("input", { type: "checkbox", style: "width:auto" });
+    const f = el("form", { novalidate: true },
+      el("label", {}, "Service *"), svc,
+      el("div", { class: "grid2" }, field("Applicant's full name *", "applicant_name", "", { maxlength: 120 }), field("Applicant's email *", "applicant_email", "", { type: "email" }),
+        field("Applicant's mobile", "applicant_phone", "", { maxlength: 40 }), field("Note for NextGen (optional)", "note", "", { maxlength: 1000 })),
+      el("label", { class: "row", style: "font-weight:600;margin-top:12px" }, consent, " The applicant has agreed to their details being shared with NextGen for this registration."),
+      el("p", { style: "margin-top:14px" }, el("button", { class: "btn gold", type: "submit" }, "Submit applicant")),
+      el("p", { class: "p-note" }, "The fee is taken from your balance when you submit. We then email the applicant a secure link for their ID check. If they do not complete it within " + me.refundDays + " days, the fee goes back to your balance."), m);
+    f.addEventListener("submit", async ev => {
+      ev.preventDefault(); busy(f, true); msg(m, "");
+      try {
+        const body = Object.fromEntries(new FormData(f)); body.consent = consent.checked;
+        const r = await api("/api/partner/cases", { method: "POST", body });
+        await load();
+        const box = app.querySelector("#newMsg");
+        if (box) msg(box, r.started ? r.ref + " submitted. The applicant has been emailed their ID check link." : r.ref + " saved, but your balance does not cover it yet (" + gbp(r.needed) + " needed). It starts automatically after your next top-up.", r.started);
+      } catch (e) { msg(m, e.message); busy(f, false); }
+    });
+
+    const bank = me.bank && me.bank.account_number
+      ? el("div", { class: "p-bank" }, el("span", {}, "Account name"), el("span", {}, me.bank.account_name || ""), el("span", {}, "Sort code"), el("span", {}, me.bank.sort_code || ""),
+          el("span", {}, "Account number"), el("span", {}, me.bank.account_number), el("span", {}, "Your reference"), el("span", {}, me.bank.reference), me.bank.bank_name ? [el("span", {}, "Bank"), el("span", {}, me.bank.bank_name)] : "")
+      : el("p", { class: "muted" }, "Please ask NextGen for the bank details. Your payment reference is " + (me.bank ? me.bank.reference : "") + ".");
+
+    const cases = table([
+      ["No.", c => el("b", {}, c.ref)],
+      ["Applicant", c => el("span", {}, c.applicant_name, el("br"), el("small", { class: "muted" }, c.applicant_email))],
+      ["Service", c => c.service_label],
+      ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "", c.result ? el("div", { class: "p-note" }, "Result: " + c.result) : "")],
+      ["Fee", c => gbp(c.fee_pence + c.gov_pence) + (c.refunded ? " (returned)" : c.charged ? "" : " (not taken yet)")],
+      ["Updated", c => dt(c.updated_at)],
+    ], me.cases, "No cases yet. Submit your first applicant above.");
+
+    const ledger = table([
+      ["Date", l => dt(l.at)],
+      ["What", l => ({ topup: "Top-up", charge: "Case fee", refund: "Returned" }[l.kind] || l.kind) + (l.note ? " – " + l.note : "")],
+      ["Amount", l => el("span", { class: l.amount_pence >= 0 ? "p-plus" : "p-minus" }, (l.amount_pence >= 0 ? "+" : "−") + gbp(Math.abs(l.amount_pence)))],
+    ], me.ledger, "No payments yet.");
+
+    return [
+      el("div", { class: "card" }, el("div", { class: "p-row", style: "justify-content:space-between" }, el("div", {}, el("h1", { style: "margin:0 0 4px" }, p.legal_name || p.name), el("p", { class: "muted", style: "margin:0" }, "NextGen partner portal")),
+        el("button", { class: "btn small", type: "button", onclick: load }, "↻ Refresh"))),
+      kpis,
+      el("div", { class: "card" }, el("h2", {}, "Submit an applicant"), el("div", { id: "newMsg" }), f),
+      el("div", { class: "card" }, el("h2", {}, "Your cases"), cases),
+      el("div", { class: "card" }, el("h2", {}, "Top up your balance"),
+        el("p", {}, "Pay any amount by bank transfer using your reference. We add it to your balance as soon as it arrives and email you a confirmation."), bank),
+      el("div", { class: "card" }, el("h2", {}, "Statement"), ledger),
+      el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Partnership agreement (signed " + date(p.signed_at) + " by " + (p.signed_name || "") + ")"), el("div", { class: "p-agree", style: "margin-top:10px" }, me.agreement))),
+    ];
+  }
+
+  load();
+})();

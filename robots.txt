@@ -1,6 +1,7 @@
 User-agent: *
 Disallow: /portal
 Disallow: /portal-admin
+Disallow: /partner
 Disallow: /api/portal/
 Disallow: /api/admin/
 Allow: /
@@ -26,6 +27,7 @@ User-agent: DuckAssistBot
 User-agent: MistralAI-User
 Disallow: /portal
 Disallow: /portal-admin
+Disallow: /partner
 Disallow: /api/portal/
 Disallow: /api/admin/
 Allow: /

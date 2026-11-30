@@ -1,0 +1,195 @@
+// Staff side of the partner portal.
+//   GET    /api/admin/partners                     list with balance and case counts (+ meta)
+//   POST   /api/admin/partners                     { name, email }  create and email the registration link
+//   GET    /api/admin/partners/:id                 everything about one partner
+//   POST   /api/admin/partners/:id/activate | suspend | resend
+//   POST   /api/admin/partners/:id/users           { email }   another person at the partner who may log in
+//   PUT    /api/admin/partners/:id/prices          { prices: { sole_trader: { fee: "35", gov: "0", on: true }, ... } }
+//   POST   /api/admin/partners/:id/topup           { amount, note }   money received (bank transfer); starts waiting cases
+//   GET    /api/admin/partners/docs/:docId         download a partner's verification document
+//   PUT    /api/admin/partners/cases/:id           { status, note, result }
+//   POST   /api/admin/partners/cases/:id/refund    fee back to the balance (once)
+import { json, bad, ensureSchema, sameOrigin, getSession, audit, cleanEmail, cleanText, nowIso, gbp, parsePence, sendEmail, files, downloadResponse, isAdminEmail } from "../../../_shared/portal.js";
+import {
+  ensurePartnerSchema, pricesOf, balanceOf, startWaiting, syncCases, publicCase, caseRef, caseEvent, tellPartner, partnerEmails,
+  PARTNER_SERVICES, CASE_STATUSES,
+} from "../../../_shared/partners.js";
+
+const site = env => env.SITE_URL || "https://nextgenca.co.uk";
+async function invite(env, p, to) {
+  await sendEmail(env, to, "Register your firm on the NextGen partner portal",
+    `Hello,\n\nThank you for partnering with NextGen Chartered Accountant. Your partner account for ${p.name} is ready to set up.\n\nOpen the partner portal and log in with this email address (we send a 6-digit code, no password needed):\n${site(env)}/partner\n\nIt takes about 10 minutes, in three steps:\n1. Company details: your registered company information\n2. Verification: upload your company registration certificate and a director's photo ID\n3. Agreement: read and sign the partnership agreement online\n\nWe then check the details and activate your account. After that you can top up your balance, submit applicants and follow every case in the portal.\n\nKind regards,\nSheryar Ahmed ACA FCCA\nNextGen Chartered Accountant`);
+}
+
+export async function onRequest({ request, env, params }) {
+  try {
+    await ensureSchema(env); await ensurePartnerSchema(env);
+    if (!sameOrigin(request)) return bad("Request blocked.", 403);
+    const s = await getSession(env, request);
+    if (!s) return bad("Please log in.", 401);
+    if (s.role !== "admin") return bad("Not allowed.", 403);
+    const sub = params.sub || [];
+    const route = sub.join("/");
+    const m = request.method;
+    let b = {};
+    if (m === "POST" || m === "PUT") { try { b = await request.json(); } catch {} }
+    let x;
+
+    if (route === "" && m === "GET") {
+      await syncCases(env);
+      const r = await env.DB.prepare(`SELECT p.*, (SELECT COALESCE(SUM(amount_pence), 0) FROM partner_ledger l WHERE l.partner_id = p.id) AS balance,
+        (SELECT COUNT(*) FROM partner_cases c WHERE c.partner_id = p.id) AS cases,
+        (SELECT COUNT(*) FROM partner_cases c WHERE c.partner_id = p.id AND c.status = 'Completed') AS completed,
+        (SELECT COUNT(*) FROM partner_cases c WHERE c.partner_id = p.id AND c.status IN ('Submitted', 'ID check sent', 'ID verified', 'Registration submitted', 'On hold')) AS open_cases
+        FROM partners p ORDER BY p.id DESC`).all();
+      const todo = await env.DB.prepare(`SELECT c.*, p.name AS partner_name FROM partner_cases c JOIN partners p ON p.id = c.partner_id
+        WHERE c.status IN ('ID verified', 'Registration submitted', 'On hold', 'Submitted', 'ID check sent', 'Waiting for payment') ORDER BY CASE c.status WHEN 'ID verified' THEN 0 WHEN 'Registration submitted' THEN 1 WHEN 'On hold' THEN 2 ELSE 3 END, c.id`).all();
+      return json({
+        items: r.results.map(p => ({ id: p.id, name: p.name, email: p.email, status: p.status, legal_name: p.legal_name, country: p.country, signed_at: p.signed_at, balance: p.balance, cases: p.cases, completed: p.completed, open_cases: p.open_cases, created_at: p.created_at })),
+        queue: todo.results.map(c => ({ ...publicCase(c), partner_id: c.partner_id, partner_name: c.partner_name })),
+        services: PARTNER_SERVICES, caseStatuses: CASE_STATUSES,
+      });
+    }
+
+    if (route === "" && m === "POST") {
+      const name = cleanText(b.name, 120), email = cleanEmail(b.email);
+      if (!name) return bad("Enter the partner's name.");
+      if (!email) return bad("Enter a valid email address.");
+      if (isAdminEmail(env, email)) return bad("That is a staff email.");
+      if (await env.DB.prepare("SELECT 1 FROM partner_users WHERE email = ?").bind(email).first()) return bad("This email already belongs to a partner.");
+      if (await env.DB.prepare("SELECT 1 FROM clients WHERE email = ?").bind(email).first()) return bad("This email is already a client login. Use a different email for the partner account.");
+      const now = nowIso();
+      const r = await env.DB.prepare("INSERT INTO partners (name, email, status, created_by, created_at, updated_at) VALUES (?, ?, 'invited', ?, ?, ?)").bind(name, email, s.email, now, now).run();
+      const id = r.meta.last_row_id;
+      await env.DB.prepare("INSERT INTO partner_users (email, partner_id, created_at) VALUES (?, ?, ?)").bind(email, id, now).run();
+      await invite(env, { name }, email);
+      await audit(env, request, s.email, "partner_created", `partner#${id} ${name} ${email}`);
+      return json({ ok: true, id });
+    }
+
+    if ((x = route.match(/^docs\/(\d+)$/)) && m === "GET") {
+      const d = await env.DB.prepare("SELECT * FROM partner_docs WHERE id = ?").bind(Number(x[1])).first();
+      if (!d) return bad("Not found.", 404);
+      const body = await files(env).get(d.storage_key);
+      if (!body) return bad("File not found.", 404);
+      await audit(env, request, s.email, "partner_doc_downloaded", `partner#${d.partner_id} ${d.filename}`);
+      return downloadResponse(body, d.filename, d.content_type);
+    }
+
+    if ((x = route.match(/^cases\/(\d+)$/)) && m === "PUT") {
+      const c = await env.DB.prepare("SELECT * FROM partner_cases WHERE id = ?").bind(Number(x[1])).first();
+      if (!c) return bad("Not found.", 404);
+      const status = CASE_STATUSES.includes(b.status) ? b.status : null;
+      if (!status) return bad("Choose a status.");
+      if (!c.charged && !["Waiting for payment", "Cancelled"].includes(status)) return bad("This case has not been paid for yet. It starts by itself when the partner's balance covers it.");
+      const note = cleanText(b.note, 500) || null, result = cleanText(b.result, 300) || null;
+      if (status === "On hold" && !note) return bad("Write the reason for the hold (the partner sees it).");
+      const now = nowIso();
+      await env.DB.prepare("UPDATE partner_cases SET status = ?, status_note = ?, result = COALESCE(?, result), completed_at = CASE WHEN ? = 'Completed' THEN ? ELSE completed_at END, updated_at = ? WHERE id = ?")
+        .bind(status, note, result, status, now, now, c.id).run();
+      if (status !== c.status || note) {
+        await caseEvent(env, c.id, status, note, s.email);
+        if (status !== c.status) await tellPartner(env, c.partner_id, `${caseRef(c.id)}: ${status}`,
+          `Case ${caseRef(c.id)} (${PARTNER_SERVICES[c.service].label}, ${c.applicant_name}) is now: ${status}.${note ? "\n\nNote: " + note : ""}${result ? "\n\nResult: " + result : ""}\n\nSee all your cases: ${site(env)}/partner\n\nNextGen Chartered Accountant`);
+      }
+      await audit(env, request, s.email, "partner_case_updated", `${caseRef(c.id)} ${status}`);
+      return json({ ok: true });
+    }
+
+    if ((x = route.match(/^cases\/(\d+)\/refund$/)) && m === "POST") {
+      const c = await env.DB.prepare("SELECT * FROM partner_cases WHERE id = ?").bind(Number(x[1])).first();
+      if (!c) return bad("Not found.", 404);
+      if (!c.charged) return bad("Nothing was charged for this case.");
+      const u = await env.DB.prepare("UPDATE partner_cases SET refunded = 1, status = 'Cancelled', updated_at = ? WHERE id = ? AND refunded = 0").bind(nowIso(), c.id).run();
+      if (!u.meta.changes) return bad("This case was already refunded.");
+      const total = c.fee_pence + c.gov_pence;
+      await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, case_id, note, by) VALUES (?, ?, 'refund', ?, ?, ?, ?)")
+        .bind(c.partner_id, nowIso(), total, c.id, `${caseRef(c.id)} refunded${b.note ? ": " + cleanText(b.note, 200) : ""}`, s.email).run();
+      await caseEvent(env, c.id, "Cancelled", "Fee returned to the balance" + (b.note ? ": " + cleanText(b.note, 200) : ""), s.email);
+      await tellPartner(env, c.partner_id, `${caseRef(c.id)}: cancelled, ${gbp(total)} returned to your balance`, `Case ${caseRef(c.id)} (${c.applicant_name}) was cancelled and ${gbp(total)} has been returned to your prepaid balance.\n\n${site(env)}/partner\n\nNextGen Chartered Accountant`);
+      await audit(env, request, s.email, "partner_case_refunded", `${caseRef(c.id)} ${gbp(total)}`);
+      return json({ ok: true });
+    }
+
+    if (!(x = route.match(/^(\d+)(?:\/(\w+))?$/))) return bad("Not found.", 404);
+    const p = await env.DB.prepare("SELECT * FROM partners WHERE id = ?").bind(Number(x[1])).first();
+    if (!p) return bad("Partner not found.", 404);
+    const act = x[2] || "";
+
+    if (act === "" && m === "GET") {
+      await syncCases(env, p.id);
+      const [docs, cases, ledger, users] = await Promise.all([
+        env.DB.prepare("SELECT id, kind, filename, size, uploaded_at, uploaded_by FROM partner_docs WHERE partner_id = ? ORDER BY id").bind(p.id).all(),
+        env.DB.prepare("SELECT * FROM partner_cases WHERE partner_id = ? ORDER BY id DESC LIMIT 500").bind(p.id).all(),
+        env.DB.prepare("SELECT id, at, kind, amount_pence, case_id, note, by FROM partner_ledger WHERE partner_id = ? ORDER BY id DESC LIMIT 300").bind(p.id).all(),
+        partnerEmails(env, p.id),
+      ]);
+      return json({ partner: p, prices: pricesOf(p), balance: await balanceOf(env, p.id), docs: docs.results, users,
+        cases: cases.results.map(publicCase), ledger: ledger.results.map(l => ({ ...l, ref: l.case_id ? caseRef(l.case_id) : null })), caseStatuses: CASE_STATUSES });
+    }
+
+    if (act === "resend" && m === "POST") { await invite(env, p, p.email); await audit(env, request, s.email, "partner_invite_resent", `partner#${p.id}`); return json({ ok: true }); }
+
+    if (act === "users" && m === "POST") {
+      const email = cleanEmail(b.email);
+      if (!email) return bad("Enter a valid email address.");
+      if (isAdminEmail(env, email)) return bad("That is a staff email.");
+      if (await env.DB.prepare("SELECT 1 FROM partner_users WHERE email = ?").bind(email).first()) return bad("This email already belongs to a partner.");
+      if (await env.DB.prepare("SELECT 1 FROM clients WHERE email = ?").bind(email).first()) return bad("This email is already a client login.");
+      await env.DB.prepare("INSERT INTO partner_users (email, partner_id, created_at) VALUES (?, ?, ?)").bind(email, p.id, nowIso()).run();
+      await sendEmail(env, email, `You can now log in to the NextGen partner portal for ${p.name}`, `Hello,\n\nYou have been added to the NextGen partner portal for ${p.name}.\n\nLog in with this email address (we send a 6-digit code): ${site(env)}/partner\n\nNextGen Chartered Accountant`);
+      await audit(env, request, s.email, "partner_user_added", `partner#${p.id} ${email}`);
+      return json({ ok: true });
+    }
+
+    if (act === "activate" && m === "POST") {
+      if (!p.signed_at) return bad("The partner has not signed the agreement yet.");
+      const now = nowIso();
+      await env.DB.prepare("UPDATE partners SET status = 'active', activated_at = COALESCE(activated_at, ?), activated_by = COALESCE(activated_by, ?), updated_at = ? WHERE id = ?").bind(now, s.email, now, p.id).run();
+      await tellPartner(env, p.id, "Your NextGen partner account is active",
+        `Good news: ${p.legal_name || p.name} is now active on the NextGen partner portal.\n\nWhat to do next:\n1. Top up your balance: the bank details and your payment reference are in the portal. You can pay any amount.\n2. Submit an applicant: choose the service and enter their name, email and mobile. The fee is taken from your balance and we email the applicant their ID check link.\n3. Follow each case: every case has a reference (for example P-0001) and a live status.\n\n${site(env)}/partner\n\nKind regards,\nSheryar Ahmed ACA FCCA\nNextGen Chartered Accountant`);
+      await audit(env, request, s.email, "partner_activated", `partner#${p.id} ${p.name}`);
+      return json({ ok: true });
+    }
+
+    if (act === "suspend" && m === "POST") {
+      await env.DB.prepare("UPDATE partners SET status = 'suspended', updated_at = ? WHERE id = ?").bind(nowIso(), p.id).run();
+      await audit(env, request, s.email, "partner_suspended", `partner#${p.id} ${p.name}`);
+      return json({ ok: true });
+    }
+
+    if (act === "prices" && m === "PUT") {
+      const out = {};
+      for (const k of Object.keys(PARTNER_SERVICES)) {
+        const v = (b.prices || {})[k] || {};
+        const fee = parsePence(v.fee), gov = v.gov === "" || v.gov == null || Number(v.gov) === 0 ? 0 : parsePence(v.gov);
+        if (!fee) return bad("Enter a fee for " + PARTNER_SERVICES[k].label + ".");
+        if (gov == null || gov < 0) return bad("Check the government fee for " + PARTNER_SERVICES[k].label + ".");
+        out[k] = { fee, gov: gov || 0, on: v.on !== false };
+      }
+      await env.DB.prepare("UPDATE partners SET prices = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(out), nowIso(), p.id).run();
+      await audit(env, request, s.email, "partner_prices_set", `partner#${p.id} ` + Object.entries(out).map(([k, v]) => `${k}=${gbp(v.fee)}`).join(" "));
+      return json({ ok: true, signed: !!p.signed_at });
+    }
+
+    if (act === "topup" && m === "POST") {
+      const pence = parsePence(b.amount);
+      if (!pence || pence < 100) return bad("Enter the amount received, e.g. 250.");
+      if (pence > 5000000) return bad("That amount looks too large. Please check it.");
+      const note = cleanText(b.note, 200) || "Top-up received";
+      const dup = await env.DB.prepare("SELECT id FROM partner_ledger WHERE partner_id = ? AND kind = 'topup' AND amount_pence = ? AND at > ?").bind(p.id, pence, new Date(Date.now() - 60000).toISOString()).first();
+      if (dup) return bad("The same top-up was recorded a moment ago.");
+      await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, note, by) VALUES (?, ?, 'topup', ?, ?, ?)").bind(p.id, nowIso(), pence, note, s.email).run();
+      const started = p.status === "active" ? await startWaiting(env, p, s.email) : 0;
+      const bal = await balanceOf(env, p.id);
+      await tellPartner(env, p.id, `Top-up received: ${gbp(pence)}`, `We have received ${gbp(pence)} and added it to your prepaid balance.${started ? `\n\n${started} waiting case${started === 1 ? " has" : "s have"} now started.` : ""}\n\nBalance now: ${gbp(bal)}\n\n${site(env)}/partner\n\nNextGen Chartered Accountant`);
+      await audit(env, request, s.email, "partner_topup", `partner#${p.id} ${gbp(pence)} (${note})`);
+      return json({ ok: true, balance: bal, started });
+    }
+
+    return bad("Not found.", 404);
+  } catch (e) {
+    console.log("admin partners error", e && e.message);
+    return bad("Server error.", 500);
+  }
+}

@@ -1,0 +1,19 @@
+.p-wrap{max-width:1040px;margin:26px auto;padding:0 18px}
+.p-steps{grid-template-columns:repeat(4,1fr)}
+.p-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.p-kpis div{background:#fff;border:1px solid var(--rule);border-radius:6px;padding:14px 16px}
+.p-kpis b{display:block;font-family:var(--display);font-size:1.9rem;color:var(--navy);line-height:1.1}
+.p-kpis span{font-size:.8rem;color:var(--muted)}
+.p-kpis .low b{color:#b42318}
+.p-agree{white-space:pre-wrap;font-size:.9rem;line-height:1.55;background:#fafbfd;border:1px solid var(--rule);border-radius:6px;padding:18px;max-height:420px;overflow:auto}
+.p-bank{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:.92rem;margin:10px 0}
+.p-bank span:nth-child(odd){color:var(--muted)}
+.p-bank span:nth-child(even){font-weight:700}
+.p-note{font-size:.82rem;color:var(--muted)}
+.p-doc{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:.9rem}
+.pill.Waiting-for-payment{background:#fdecea;color:#b42318}.pill.Submitted,.pill.ID-check-sent{background:#eef1f7;color:#33415c}
+.pill.ID-verified{background:#fff4e0;color:#8a5a00}.pill.Registration-submitted{background:#e6eefb;color:#1d4f9c}.pill.On-hold{background:#fdecea;color:#b42318}.pill.Cancelled{background:#f2f2f2;color:#666}
+.pill.ps-invited,.pill.ps-registering{background:#eef1f7;color:#33415c}.pill.ps-review{background:#fff4e0;color:#8a5a00}.pill.ps-active{background:#e8f5ee;color:#1c7a43}.pill.ps-suspended{background:#fdecea;color:#b42318}
+.p-plus{color:#1c7a43;font-weight:700}.p-minus{color:#b42318;font-weight:700}
+.p-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+@media (max-width:760px){.p-kpis{grid-template-columns:1fr 1fr}}

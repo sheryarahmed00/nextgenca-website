@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/portal.css?v=20261128j">
+<link rel="stylesheet" href="/css/partner.css?v=20261130a">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261130a">
 </head>
 <body>
@@ -26,6 +27,7 @@
       <button role="tab" aria-selected="false" data-tab="tQuotes">Quotes <span id="quoteCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tOrders">Orders <span id="newCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tEnquiries">Enquiries &amp; Calls <span id="enqCount"></span></button>
+      <button role="tab" aria-selected="false" data-tab="tPartners">Partners <span id="partnerCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tAudit">Activity log</button>
       <button role="tab" aria-selected="false" data-tab="tSettings">Settings</button>
       <span style="flex:1"></span>
@@ -143,14 +145,36 @@
       </div>
     </div>
 
+    <div class="tab hide" id="tPartners">
+      <div id="partnersList">
+        <div class="card">
+          <div class="row" style="justify-content:space-between"><h2>Partners</h2>
+            <button class="btn gold small" id="newPartnerBtn" type="button">+ New partner</button></div>
+          <p class="muted">Firms that send us applicants (white-label). They register, sign the agreement and pay in advance into a balance.</p>
+          <form id="newPartnerForm" class="hide" novalidate style="margin-top:12px">
+            <div class="grid2">
+              <div><label>Partner name *</label><input name="name" maxlength="120" placeholder="e.g. AccountBase Partners"></div>
+              <div><label>Their email (they log in with it) *</label><input name="email" type="email"></div>
+            </div>
+            <p style="margin-top:12px"><button class="btn" type="submit">Create and email the registration link</button></p>
+            <div class="m" role="status"></div>
+          </form>
+          <div id="partnersBox" style="margin-top:14px"></div>
+        </div>
+        <div class="card"><h2>Cases to work on</h2><p class="muted">Across all partners. "ID verified" means the applicant is ready for us to register.</p><div id="partnerQueue"></div></div>
+      </div>
+      <div id="partnerView"></div>
+    </div>
+
     <div class="tab hide" id="tAudit">
       <div class="card"><h2>Activity log</h2><p class="muted">Every login, upload, download and change, newest first.</p><div id="auditBox"></div></div>
     </div>
   </section>
 </main>
-<script src="/js/portal-common.js?v=20261128d"></script>
+<script src="/js/portal-common.js?v=20261130a"></script>
 <script src="/js/portal-admin.js?v=20261128z"></script>
 <script src="/js/portal-enquiries.js?v=20261130a"></script>
+<script src="/js/portal-partners.js?v=20261130a"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>
 </body>
 </html>

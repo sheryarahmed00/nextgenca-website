@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partner portal | NextGen Chartered Accountant</title>
+<meta name="description" content="Secure partner portal for firms working with NextGen Chartered Accountant.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/img/mark.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/portal.css?v=20261128j">
+<link rel="stylesheet" href="/css/partner.css?v=20261130a">
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="/"><img src="/img/mark.jpg" alt="" width="54" height="40"><span><b>NEXT<i>GEN</i></b><small>PARTNER PORTAL</small></span></a>
+  <div class="who hide" id="who"><span id="whoEmail"></span><button class="btn line small" id="logoutBtn" type="button">Log out</button></div>
+</div></header>
+
+<main>
+  <section class="login" id="loginBox">
+    <div class="card">
+      <h1>Partner login</h1>
+      <p class="muted">For firms working with NextGen. Enter your work email and we will send you a 6-digit code. No password needed.</p>
+      <form id="loginForm" novalidate>
+        <label for="lEmail">Work email</label>
+        <input id="lEmail" name="email" type="email" autocomplete="username" required>
+        <div id="lCodeBox" class="hide">
+          <label for="lCode">6-digit code from your email</label>
+          <input id="lCode" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        </div>
+        <p style="margin-top:16px"><button class="btn gold wide" type="submit" id="lBtn">Email me a code</button></p>
+        <div class="m" role="status" aria-live="polite"></div>
+      </form>
+      <p class="muted" style="margin-top:14px;font-size:.85rem">Are you a client? <a href="/portal">Client portal</a></p>
+    </div>
+  </section>
+  <section id="app" class="hide"></section>
+</main>
+
+<script src="/js/portal-common.js?v=20261130a"></script>
+<script src="/js/partner.js?v=20261130a"></script>
+</body>
+</html>

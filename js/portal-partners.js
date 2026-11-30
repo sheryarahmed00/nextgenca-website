@@ -1,0 +1,140 @@
+// Admin: Partners tab. All values inserted with textContent via P.el.
+(function () {
+  const { api, el, msg, date, size, pill, table, busy } = window.P;
+  const $ = id => document.getElementById(id);
+  if (!$("tPartners")) return;
+  const gbp = p => "£" + (p / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dt = v => v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+  const STATUS = { invited: "Invited", registering: "Registering", review: "Ready to review", active: "Active", suspended: "Paused" };
+  const spill = s => el("span", { class: "pill ps-" + s }, STATUS[s] || s);
+  let loaded = false, meta = { caseStatuses: [] }, openId = null;
+
+  async function load() {
+    try {
+      const r = await api("/api/admin/partners");
+      meta = r;
+      const review = r.items.filter(p => p.status === "review").length, ready = r.queue.filter(c => c.status === "ID verified").length;
+      $("partnerCount").textContent = review + ready ? "(" + (review + ready) + ")" : "";
+      $("partnersBox").replaceChildren(table([
+        ["Partner", p => el("span", {}, el("b", {}, p.name), el("br"), el("small", { class: "muted" }, p.email))],
+        ["Status", p => spill(p.status)],
+        ["Balance", p => gbp(p.balance)],
+        ["Cases", p => p.open_cases + " open · " + p.completed + " completed"],
+        ["", p => el("button", { class: "btn small", type: "button", onclick: () => open(p.id) }, "Open")],
+      ], r.items, "No partners yet."));
+      $("partnerQueue").replaceChildren(caseTable(r.queue, true));
+    } catch (e) { msg($("partnersBox"), e.message); }
+    if (openId) open(openId);
+  }
+
+  function caseTable(list, showPartner) {
+    return table([
+      ["No.", c => el("b", {}, c.ref)],
+      ...(showPartner ? [["Partner", c => c.partner_name]] : []),
+      ["Applicant", c => el("span", {}, c.applicant_name, el("br"), el("small", { class: "muted" }, c.applicant_email + (c.applicant_phone ? " · " + c.applicant_phone : "")))],
+      ["Service", c => el("span", {}, c.service_label, c.note ? el("div", { class: "p-note" }, "Note: " + c.note) : "")],
+      ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "", c.result ? el("div", { class: "p-note" }, "Result: " + c.result) : "")],
+      ["Fee", c => gbp(c.fee_pence + c.gov_pence) + (c.refunded ? " (returned)" : c.charged ? "" : " (unpaid)")],
+      ["", c => caseEdit(c)],
+    ], list, "Nothing here.");
+  }
+
+  function caseEdit(c) {
+    const st = el("select", { "aria-label": "Status" }, meta.caseStatuses.map(s => el("option", { value: s, selected: s === c.status }, s)));
+    const note = el("input", { placeholder: "Note the partner sees (needed for On hold)", maxlength: 500, value: c.status_note || "" });
+    const res = el("input", { placeholder: "Result, e.g. UTR sent / company no. 12345678", maxlength: 300, value: c.result || "" });
+    const m = el("div", { class: "m", role: "status" });
+    const save = el("button", { class: "btn small", type: "button", onclick: async () => {
+      save.disabled = true;
+      try { await api("/api/admin/partners/cases/" + c.id, { method: "PUT", body: { status: st.value, note: note.value, result: res.value } }); await load(); }
+      catch (e) { msg(m, e.message); save.disabled = false; }
+    } }, "Save");
+    const refund = c.charged && !c.refunded ? el("button", { class: "btn small danger", type: "button", onclick: async () => {
+      if (!confirm("Cancel " + c.ref + " and return " + gbp(c.fee_pence + c.gov_pence) + " to the partner's balance?")) return;
+      try { await api("/api/admin/partners/cases/" + c.id + "/refund", { method: "POST", body: { note: note.value } }); await load(); } catch (e) { msg(m, e.message); }
+    } }, "Cancel + return fee") : "";
+    return el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Update"), el("div", { style: "display:grid;gap:6px;min-width:230px;margin-top:6px" }, st, note, res, el("div", { class: "p-row" }, save, refund), m));
+  }
+
+  async function open(id) {
+    openId = id;
+    let r;
+    try { r = await api("/api/admin/partners/" + id); } catch (e) { msg($("partnerView"), e.message); return; }
+    const p = r.partner, m = el("div", { class: "m", role: "status" });
+    const act = async (path, body, okText) => { try { await api("/api/admin/partners/" + id + "/" + path, { method: "POST", body: body || {} }); if (okText) msg(m, okText, true); await load(); } catch (e) { msg(m, e.message); } };
+    const info = (k, v) => v ? [el("span", {}, k), el("span", {}, v)] : [];
+
+    const head = el("div", { class: "card" },
+      el("div", { class: "p-row", style: "justify-content:space-between" },
+        el("div", {}, el("button", { class: "btn small", type: "button", onclick: () => { openId = null; $("partnerView").replaceChildren(); $("partnersList").classList.remove("hide"); } }, "← All partners"),
+          el("h2", { style: "margin:10px 0 4px" }, p.name, " ", spill(p.status)), el("p", { class: "muted", style: "margin:0" }, "Logins: " + r.users.join(", "))),
+        el("div", { class: "p-row" },
+          p.status === "review" || p.status === "suspended" ? el("button", { class: "btn gold small", type: "button", onclick: () => { if (confirm("Activate " + p.name + "? They will be able to submit applicants.")) act("activate"); } }, "Activate") : "",
+          p.status === "active" ? el("button", { class: "btn small danger", type: "button", onclick: () => { if (confirm("Pause " + p.name + "? They will not be able to submit applicants.")) act("suspend"); } }, "Pause") : "",
+          !p.signed_at ? el("button", { class: "btn small", type: "button", onclick: () => act("resend", {}, "Registration email sent again.") }, "Resend registration email") : "")),
+      m,
+      el("div", { class: "p-kpis", style: "margin-top:14px" },
+        el("div", {}, el("b", {}, gbp(r.balance)), el("span", {}, "Prepaid balance")),
+        el("div", {}, el("b", {}, String(r.cases.filter(c => !["Completed", "Cancelled"].includes(c.status)).length)), el("span", {}, "Open cases")),
+        el("div", {}, el("b", {}, String(r.cases.filter(c => c.status === "Completed").length)), el("span", {}, "Completed (review at 50)")),
+        el("div", {}, el("b", {}, p.signed_at ? "Signed" : "Not signed"), el("span", {}, p.signed_at ? date(p.signed_at) + " by " + p.signed_name + " (" + (p.signed_title || "") + ")" : "Agreement"))));
+
+    // company + documents (the checks before activating)
+    const company = el("div", { class: "card" }, el("h3", {}, "Company details and documents"),
+      p.details_at ? el("div", { class: "p-bank" }, info("Legal name", p.legal_name), info("Registration no.", p.company_no), info("Country", p.country), info("Address", p.address), info("Website", p.website), info("Director", p.director_name), info("Phone", p.phone))
+        : el("p", { class: "muted" }, "Not filled in yet."),
+      r.docs.length ? r.docs.map(d => el("div", { class: "p-doc" }, el("span", {}, el("b", {}, ({ certificate: "Company certificate", director_id: "Director's ID", other: "Other" })[d.kind] || d.kind), " · " + d.filename + " (" + size(d.size || 0) + ") · " + date(d.uploaded_at)),
+        el("a", { href: "/api/admin/partners/docs/" + d.id }, "Download"))) : el("p", { class: "muted" }, "No documents uploaded yet."),
+      p.status === "review" ? el("p", { class: "msg ok", style: "margin-top:12px" }, "Check the company on its national register, compare the director's ID with the name above, then press Activate.") : "",
+      p.agreement_text ? el("details", { style: "margin-top:12px" }, el("summary", { style: "cursor:pointer;font-weight:600" }, "Signed agreement"), el("div", { class: "p-agree", style: "margin-top:10px" }, p.agreement_text)) : "");
+
+    // top-up
+    const tm = el("div", { class: "m", role: "status" });
+    const amt = el("input", { inputmode: "decimal", placeholder: "250", "aria-label": "Amount received" }), tnote = el("input", { placeholder: "e.g. Bank transfer 30 Nov", maxlength: 200, "aria-label": "Note" });
+    const tbtn = el("button", { class: "btn", type: "button", onclick: async () => {
+      if (!amt.value.trim()) { msg(tm, "Enter the amount received."); return; }
+      if (!confirm("Record £" + amt.value.trim() + " received from " + p.name + "? Do this only after the money is in the bank.")) return;
+      tbtn.disabled = true;
+      try { const x = await api("/api/admin/partners/" + id + "/topup", { method: "POST", body: { amount: amt.value, note: tnote.value } }); msg(tm, "Recorded. Balance now " + gbp(x.balance) + (x.started ? ". " + x.started + " waiting case(s) started." : "."), true); await load(); }
+      catch (e) { msg(tm, e.message); tbtn.disabled = false; }
+    } }, "Record top-up");
+    const money = el("div", { class: "card" }, el("h3", {}, "Balance and statement"),
+      el("p", { class: "muted" }, "Their payment reference is PARTNER-" + p.id + ". Record a top-up only after the money has arrived in the bank."),
+      el("div", { class: "grid2" }, el("div", {}, el("label", {}, "Amount received (£)"), amt), el("div", {}, el("label", {}, "Note"), tnote)), el("p", { style: "margin-top:10px" }, tbtn), tm,
+      table([["Date", l => dt(l.at)], ["What", l => ({ topup: "Top-up", charge: "Case fee", refund: "Returned" }[l.kind] || l.kind) + (l.note ? " – " + l.note : "")],
+        ["Amount", l => el("span", { class: l.amount_pence >= 0 ? "p-plus" : "p-minus" }, (l.amount_pence >= 0 ? "+" : "−") + gbp(Math.abs(l.amount_pence)))], ["By", l => l.by]], r.ledger, "No payments yet."));
+
+    // prices
+    const pm = el("div", { class: "m", role: "status" });
+    const rows = Object.entries(r.prices).map(([k, s]) => {
+      const fee = el("input", { inputmode: "decimal", value: (s.fee / 100).toFixed(2), "aria-label": "Fee" }), gov = el("input", { inputmode: "decimal", value: (s.gov / 100).toFixed(2), "aria-label": "Government fee" });
+      const on = el("input", { type: "checkbox", style: "width:auto", checked: s.on });
+      return { k, fee, gov, on, row: el("tr", {}, el("td", {}, s.label), el("td", {}, fee), el("td", {}, gov), el("td", {}, on)) };
+    });
+    const prices = el("div", { class: "card" }, el("h3", {}, "Prices for this partner"),
+      p.signed_at ? el("p", { class: "muted" }, "The agreement is already signed with the prices at that time. New prices apply to cases submitted from now on; confirm the change with the partner in writing.") : el("p", { class: "muted" }, "Set these before the partner signs: they go into the agreement's Schedule."),
+      el("table", { class: "resp" }, el("thead", {}, el("tr", {}, el("th", {}, "Service"), el("th", {}, "Our fee (£)"), el("th", {}, "Government fee (£)"), el("th", {}, "Offered"))), el("tbody", {}, rows.map(x => x.row))),
+      el("p", { style: "margin-top:10px" }, el("button", { class: "btn", type: "button", onclick: async () => {
+        const body = { prices: Object.fromEntries(rows.map(x => [x.k, { fee: x.fee.value, gov: x.gov.value, on: x.on.checked }])) };
+        try { await api("/api/admin/partners/" + id + "/prices", { method: "PUT", body }); msg(pm, "Prices saved.", true); } catch (e) { msg(pm, e.message); }
+      } }, "Save prices")), pm);
+
+    // another login
+    const um = el("div", { class: "m", role: "status" }), ue = el("input", { type: "email", placeholder: "colleague@partner.com", "aria-label": "Email" });
+    const users = el("div", { class: "card" }, el("h3", {}, "Add another login for this partner"), el("div", { class: "p-row" }, ue,
+      el("button", { class: "btn small", type: "button", onclick: async () => { try { await api("/api/admin/partners/" + id + "/users", { method: "POST", body: { email: ue.value } }); msg(um, "Added and emailed.", true); ue.value = ""; } catch (e) { msg(um, e.message); } } }, "Add")), um);
+
+    $("partnersList").classList.add("hide");
+    $("partnerView").replaceChildren(head, company, el("div", { class: "card" }, el("h3", {}, "Cases"), caseTable(r.cases, false)), money, prices, users);
+  }
+
+  $("newPartnerBtn").addEventListener("click", () => $("newPartnerForm").classList.toggle("hide"));
+  $("newPartnerForm").addEventListener("submit", async ev => {
+    ev.preventDefault(); const f = ev.target, m = f.querySelector(".m"); busy(f, true); msg(m, "");
+    try { const r = await api("/api/admin/partners", { method: "POST", body: Object.fromEntries(new FormData(f)) }); f.reset(); msg(m, "Partner created and the registration email was sent. Set their prices before they sign.", true); await load(); open(r.id); }
+    catch (e) { msg(m, e.message); }
+    busy(f, false);
+  });
+  document.addEventListener("admin-refresh", () => { if (loaded) load(); });
+  document.querySelector('[data-tab="tPartners"]').addEventListener("click", () => { loaded = true; load(); });
+})();

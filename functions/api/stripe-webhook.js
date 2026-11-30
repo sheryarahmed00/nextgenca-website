@@ -3,6 +3,7 @@
 // checkout.session.async_payment_succeeded, checkout.session.async_payment_failed
 import { ensureSchema, sendEmail, audit, gbp } from "../_shared/portal.js";
 import { verifyStripe, markInvoicePaid } from "../_shared/stripe.js";
+import { ensurePartnerSchema, creditTopup } from "../_shared/partners.js";
 
 const ok = () => new Response("ok", { status: 200 });
 
@@ -15,6 +16,22 @@ export async function onRequestPost({ request, env }) {
   try { event = JSON.parse(payload); } catch { return new Response("bad json", { status: 400 }); }
   const session = event.data && event.data.object;
   if (!session || session.object !== "checkout.session") return ok();
+  // a partner topping up its prepaid balance by card
+  const partnerId = Number(session.metadata && session.metadata.partner_topup);
+  if (partnerId) {
+    await ensureSchema(env); await ensurePartnerSchema(env);
+    const asked = Number(session.metadata.amount_pence);
+    if (session.currency !== "gbp" || !asked || Number(session.amount_total) !== asked) {
+      await audit(env, request, "stripe", "partner_topup_amount_mismatch", `partner#${partnerId} asked ${asked} got ${session.amount_total} ${session.currency}`);
+      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, "Check a partner card top-up", `Stripe reported ${session.amount_total} ${session.currency} for partner #${partnerId}, but ${asked} pence was asked for. Nothing was added to the balance; please check in Stripe.`);
+      return ok();
+    }
+    if ((event.type === "checkout.session.completed" && session.payment_status === "paid") || event.type === "checkout.session.async_payment_succeeded") {
+      const r = await creditTopup(env, request, partnerId, asked, "Card payment (Stripe)", "stripe", "stripe:" + session.id);
+      if (r.ok && !r.already && env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Partner top-up by card: ${gbp(asked)}`, `Partner #${partnerId} topped up ${gbp(asked)} by card. It was added to their balance automatically${r.started ? ` and ${r.started} waiting case(s) started` : ""}.`);
+    }
+    return ok();
+  }
   const invoiceId = Number(session.metadata && session.metadata.invoice_id);
   if (!invoiceId) return ok();
 

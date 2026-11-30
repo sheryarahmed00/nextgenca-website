@@ -53,7 +53,17 @@
       if (!confirm("Cancel " + c.ref + " and return " + gbp(c.fee_pence + c.gov_pence) + " to the partner's balance?")) return;
       try { await api("/api/admin/partners/cases/" + c.id + "/refund", { method: "POST", body: { note: note.value } }); await load(); } catch (e) { msg(m, e.message); }
     } }, "Cancel + return fee") : "";
-    return el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Update"), el("div", { style: "display:grid;gap:6px;min-width:230px;margin-top:6px" }, st, note, res, el("div", { class: "p-row" }, save, refund), m));
+    // a document for the partner (certificate, HMRC confirmation)
+    const dtitle = el("input", { placeholder: "Document name, e.g. Certificate of incorporation", maxlength: 120 }), dfile = el("input", { type: "file" });
+    const dbtn = el("button", { class: "btn small", type: "button", onclick: async () => {
+      if (!dfile.files[0]) { msg(m, "Choose a file."); return; }
+      dbtn.disabled = true;
+      try { const fd = new FormData(); fd.append("title", dtitle.value); fd.append("file", dfile.files[0]); await api("/api/admin/partners/cases/" + c.id + "/docs", { method: "POST", body: fd }); await load(); }
+      catch (e) { msg(m, e.message); dbtn.disabled = false; }
+    } }, "Send document to partner");
+    const docs = (c.docs || []).map(d => el("div", { class: "p-note" }, el("a", { href: "/api/admin/partners/cases/docs/" + d.id }, "⬇ " + d.title)));
+    return el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Update"), el("div", { style: "display:grid;gap:6px;min-width:230px;margin-top:6px" }, st, note, res, el("div", { class: "p-row" }, save, refund),
+      el("hr", { style: "border:0;border-top:1px solid var(--rule);width:100%" }), docs, dtitle, dfile, dbtn, m));
   }
 
   async function open(id) {
@@ -85,6 +95,8 @@
         : el("p", { class: "muted" }, "Not filled in yet."),
       r.docs.length ? r.docs.map(d => el("div", { class: "p-doc" }, el("span", {}, el("b", {}, ({ certificate: "Company certificate", director_id: "Director's ID", other: "Other" })[d.kind] || d.kind), " · " + d.filename + " (" + size(d.size || 0) + ") · " + date(d.uploaded_at)),
         el("a", { href: "/api/admin/partners/docs/" + d.id }, "Download"))) : el("p", { class: "muted" }, "No documents uploaded yet."),
+      el("p", { style: "margin-top:10px" }, el("b", {}, "Director's online ID check: "), r.kyc ? r.kyc.status + (r.kyc.summary ? " – " + r.kyc.summary : "") + " (" + date(r.kyc.updated_at) + ")" : "not done (check the uploaded ID instead)"),
+      r.apiKey ? el("p", { class: "p-note" }, "API key " + r.apiKey.hint + ", made " + date(r.apiKey.created_at) + (r.apiKey.last_used ? ", last used " + dt(r.apiKey.last_used) : ", not used yet")) : "",
       p.status === "review" ? el("p", { class: "msg ok", style: "margin-top:12px" }, "Check the company on its national register, compare the director's ID with the name above, then press Activate.") : "",
       p.agreement_text ? el("details", { style: "margin-top:12px" }, el("summary", { style: "cursor:pointer;font-weight:600" }, "Signed agreement"), el("div", { class: "p-agree", style: "margin-top:10px" }, p.agreement_text)) : "");
 

@@ -103,11 +103,23 @@
       try { const fd = new FormData(); fd.append("kind", kind.value); fd.append("file", file.files[0]); await api("/api/partner/documents", { method: "POST", body: fd }); await load(); }
       catch (e) { msg(m, e.message); busy(f, false); }
     });
-    const need = (k, t) => el("li", { style: has(k) ? "color:var(--ok);font-weight:700" : "" }, (has(k) ? "✓ " : "") + t);
+    const idOk = has("director_id") || me.kyc === "Approved";
+    const need = (k, t) => { const done = k === "director_id" ? idOk : has(k); return el("li", { style: done ? "color:var(--ok);font-weight:700" : "" }, (done ? "✓ " : "") + t); };
+    const km = el("div", { class: "m", role: "status" });
+    const kbtn = el("button", { class: "btn gold", type: "button", onclick: async () => {
+      kbtn.disabled = true;
+      try { const r = await api("/api/partner/kyc/start", { method: "POST", body: {} }); location.href = r.url; }
+      catch (e) { msg(km, e.message); kbtn.disabled = false; }
+    } }, "Check the director's ID online (photo ID + selfie)");
+    const idBox = me.idCheck && !idOk ? el("div", { style: "margin:14px 0;padding:14px;background:#fafbfd;border:1px solid var(--rule);border-radius:6px" },
+      el("p", { style: "margin:0 0 10px" }, el("b", {}, "Director's identity. "), "The quickest way: the director named in step 1 takes a photo of their ID and a selfie on their phone. It takes about two minutes."),
+      me.kyc && me.kyc !== "Approved" ? el("p", { class: "p-note" }, "Last check: " + me.kyc + (/(declin|abandon|expired)/i.test(me.kyc) ? ". You can try again, or upload the photo ID below instead." : ". If you have just finished it, wait a moment and press Refresh.")) : "",
+      el("div", { class: "p-row" }, kbtn, el("button", { class: "btn small", type: "button", onclick: load }, "↻ Refresh")), km,
+      el("p", { class: "p-note", style: "margin-bottom:0" }, "Or upload a copy of the photo ID with the form below.")) : "";
     return el("div", { class: "card" }, el("h2", {}, "2. Verification"),
       el("p", { class: "muted" }, "Please upload both documents. They are stored securely and only NextGen staff can see them."),
-      el("ul", {}, need("certificate", "Company registration certificate (or an official extract from your company register)"), need("director_id", "Photo ID of the director named in step 1 (passport or national ID card)")),
-      docList(false), el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), f);
+      el("ul", {}, need("certificate", "Company registration certificate (or an official extract from your company register)"), need("director_id", "Identity of the director named in step 1 (online ID check, or a copy of their passport or national ID card)")),
+      idBox, docList(false), el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), f);
   }
 
   // ---------- step 3: agreement ----------
@@ -179,10 +191,69 @@
       ["No.", c => el("b", {}, c.ref)],
       ["Applicant", c => el("span", {}, c.applicant_name, el("br"), el("small", { class: "muted" }, c.applicant_email))],
       ["Service", c => c.service_label],
-      ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "", c.result ? el("div", { class: "p-note" }, "Result: " + c.result) : "")],
+      ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "", c.result ? el("div", { class: "p-note" }, "Result: " + c.result) : "",
+        (c.docs || []).map(d => el("div", { class: "p-note" }, el("a", { href: "/api/partner/cases/docs/" + d.id }, "⬇ " + d.title))))],
       ["Fee", c => gbp(c.fee_pence + c.gov_pence) + (c.refunded ? " (returned)" : c.charged ? "" : " (not taken yet)")],
       ["Updated", c => dt(c.updated_at)],
     ], me.cases, "No cases yet. Submit your first applicant above.");
+
+    // ----- several applicants at once
+    const bm = el("div", { class: "m", role: "status" });
+    const btxt = el("textarea", { style: "min-height:110px;font-family:ui-monospace,monospace;font-size:.85rem", placeholder: "sole_trader, John Smith, john@example.com, 07123456789\nltd, Mary Jones, mary@example.com" });
+    const bfile = el("input", { type: "file", accept: ".csv,.txt,text/csv,text/plain" });
+    bfile.addEventListener("change", async () => { if (bfile.files[0]) btxt.value = await bfile.files[0].text(); });
+    const bconsent = el("input", { type: "checkbox", style: "width:auto" });
+    const codes = Object.entries(me.prices).filter(([, s]) => s.on).map(([k, s]) => k + " = " + s.label).join(" · ");
+    const bres = el("div", {});
+    const bbtn = el("button", { class: "btn", type: "button", onclick: async () => {
+      msg(bm, ""); bres.replaceChildren();
+      const rows = btxt.value.split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^service\s*,/i.test(l)).map(l => { const c = l.split(/\s*[,;\t]\s*/); return { service: (c[0] || "").toLowerCase(), applicant_name: c[1] || "", applicant_email: c[2] || "", applicant_phone: c[3] || "", note: c.slice(4).join(", ") }; });
+      if (!rows.length) { msg(bm, "Add at least one line."); return; }
+      if (!confirm("Submit " + rows.length + " applicant" + (rows.length === 1 ? "" : "s") + "? The fees are taken from your balance.")) return;
+      bbtn.disabled = true;
+      try {
+        const r = await api("/api/partner/cases/bulk", { method: "POST", body: { rows, consent: bconsent.checked } });
+        const res = r.results;
+        await load();
+        const box = app.querySelector("#bulkRes");
+        if (box) box.replaceChildren(el("p", { class: "msg ok" }, r.created + " of " + res.length + " created."), table([["Applicant", x => x.applicant_name + " <" + x.applicant_email + ">"], ["Result", x => x.ok ? x.ref + (x.started ? " – ID link sent" : " – waiting for payment") : "Not created: " + x.error]], res, ""));
+      } catch (e) { msg(bm, e.message); bbtn.disabled = false; }
+    } }, "Submit all");
+    const bulk = el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Submit several applicants at once"),
+      el("p", { class: "p-note" }, "One applicant per line: service code, full name, email, mobile (optional). Up to 50. Or choose a .csv file. Service codes: " + codes),
+      btxt, el("p", {}, bfile),
+      el("label", { class: "row", style: "font-weight:600" }, bconsent, " All these applicants have agreed to their details being shared with NextGen."),
+      el("p", { style: "margin-top:10px" }, bbtn), bm, el("div", { id: "bulkRes" }), bres);
+
+    // ----- top-up by card
+    const cm = el("div", { class: "m", role: "status" });
+    const camt = el("input", { inputmode: "decimal", placeholder: "e.g. 250", "aria-label": "Amount in pounds", style: "max-width:160px" });
+    const cbtn = el("button", { class: "btn gold", type: "button", onclick: async () => {
+      msg(cm, ""); cbtn.disabled = true;
+      try { const r = await api("/api/partner/topup", { method: "POST", body: { amount: camt.value } }); location.href = r.url; }
+      catch (e) { msg(cm, e.message); cbtn.disabled = false; }
+    } }, "Pay by card");
+    const cardBox = me.card ? el("div", { style: "margin-bottom:16px" }, el("h3", { style: "margin:0 0 6px" }, "By card (added straight away)"),
+      el("div", { class: "p-row" }, el("span", {}, "£"), camt, cbtn), el("p", { class: "p-note" }, "Any amount from £20 to £5,000. You pay on Stripe's secure page; your balance is updated as soon as the payment is confirmed."), cm) : "";
+    const paidNote = /[?&]topup=ok/.test(location.search) ? el("p", { class: "msg ok" }, "Thank you. Your card payment is being confirmed; the balance updates within a minute. Press Refresh if you do not see it yet.") : "";
+
+    // ----- statement download
+    const msel = el("select", { "aria-label": "Month", style: "width:auto" }, (me.months || []).map(mm => el("option", { value: mm }, new Date(mm + "-01T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric" }))));
+    const stmt = (me.months || []).length ? el("p", { class: "p-row" }, "Download a month as a spreadsheet file (CSV): ", msel,
+      el("button", { class: "btn small", type: "button", onclick: () => { location.href = "/api/partner/statement.csv?month=" + encodeURIComponent(msel.value); } }, "Download")) : "";
+
+    // ----- API key
+    const am = el("div", { class: "m", role: "status" }), ashow = el("div", {});
+    const apiBox = el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "API for your own system (optional)"),
+      el("p", { class: "p-note" }, "Your system can submit applicants and read case statuses directly. " + (me.apiKey ? "Current key: " + me.apiKey.hint + " (made " + date(me.apiKey.created_at) + (me.apiKey.last_used ? ", last used " + dt(me.apiKey.last_used) : ", not used yet") + ")." : "No key has been made yet.")),
+      el("p", {}, el("button", { class: "btn small", type: "button", onclick: async () => {
+        if (!confirm(me.apiKey ? "Make a new key? The current key stops working immediately." : "Make an API key?")) return;
+        try { const r = await api("/api/partner/apikey", { method: "POST", body: {} });
+          ashow.replaceChildren(el("p", { class: "msg ok" }, "Copy this key now. It is shown only once and we cannot show it again:"), el("pre", { style: "user-select:all;white-space:pre-wrap;word-break:break-all;background:#f6f8fb;padding:10px;border-radius:6px" }, r.key)); }
+        catch (e) { msg(am, e.message); }
+      } }, me.apiKey ? "Make a new key" : "Make an API key")), am, ashow,
+      el("pre", { style: "white-space:pre-wrap;font-size:.8rem;background:#f6f8fb;padding:12px;border-radius:6px" },
+        "Base URL: https://nextgenca.co.uk/api/partner-api/v1\nHeader:   Authorization: Bearer YOUR_KEY\n\nGET  /balance             your balance and prices (pence)\nGET  /cases               all cases, newest first (?status=Completed)\nGET  /cases/P-0001        one case with its history\nPOST /cases               submit an applicant, JSON body:\n  { \"service\": \"sole_trader\", \"applicant_name\": \"John Smith\",\n    \"applicant_email\": \"john@example.com\", \"applicant_phone\": \"07123456789\",\n    \"consent\": true }\n\nService codes: " + Object.keys(me.prices).filter(k => me.prices[k].on).join(", ") + ". Keep the key on your server; never put it in a web page or app."));
 
     const ledger = table([
       ["Date", l => dt(l.at)],
@@ -194,11 +265,14 @@
       el("div", { class: "card" }, el("div", { class: "p-row", style: "justify-content:space-between" }, el("div", {}, el("h1", { style: "margin:0 0 4px" }, p.legal_name || p.name), el("p", { class: "muted", style: "margin:0" }, "NextGen partner portal")),
         el("button", { class: "btn small", type: "button", onclick: load }, "↻ Refresh"))),
       kpis,
-      el("div", { class: "card" }, el("h2", {}, "Submit an applicant"), el("div", { id: "newMsg" }), f),
+      paidNote,
+      el("div", { class: "card" }, el("h2", {}, "Submit an applicant"), el("div", { id: "newMsg" }), f, el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), bulk),
       el("div", { class: "card" }, el("h2", {}, "Your cases"), cases),
       el("div", { class: "card" }, el("h2", {}, "Top up your balance"),
+        cardBox, me.card ? el("h3", { style: "margin:0 0 6px" }, "By bank transfer") : "",
         el("p", {}, "Pay any amount by bank transfer using your reference. We add it to your balance as soon as it arrives and email you a confirmation."), bank),
-      el("div", { class: "card" }, el("h2", {}, "Statement"), ledger),
+      el("div", { class: "card" }, el("h2", {}, "Statement"), stmt, ledger),
+      el("div", { class: "card" }, apiBox),
       el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Partnership agreement (signed " + date(p.signed_at) + " by " + (p.signed_name || "") + ")"), el("div", { class: "p-agree", style: "margin-top:10px" }, me.agreement))),
     ];
   }

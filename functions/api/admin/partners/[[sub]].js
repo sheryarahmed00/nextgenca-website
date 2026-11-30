@@ -9,9 +9,9 @@
 //   GET    /api/admin/partners/docs/:docId         download a partner's verification document
 //   PUT    /api/admin/partners/cases/:id           { status, note, result }
 //   POST   /api/admin/partners/cases/:id/refund    fee back to the balance (once)
-import { json, bad, ensureSchema, sameOrigin, getSession, audit, cleanEmail, cleanText, nowIso, gbp, parsePence, sendEmail, files, downloadResponse, isAdminEmail } from "../../../_shared/portal.js";
+import { json, bad, ensureSchema, sameOrigin, getSession, audit, cleanEmail, cleanText, nowIso, gbp, parsePence, sendEmail, files, downloadResponse, isAdminEmail, checkUpload, sniffOk, randomToken } from "../../../_shared/portal.js";
 import {
-  ensurePartnerSchema, pricesOf, balanceOf, startWaiting, syncCases, publicCase, caseRef, caseEvent, tellPartner, partnerEmails,
+  ensurePartnerSchema, pricesOf, balanceOf, creditTopup, syncCases, publicCase, caseRef, caseEvent, tellPartner, partnerEmails,
   PARTNER_SERVICES, CASE_STATUSES,
 } from "../../../_shared/partners.js";
 
@@ -32,7 +32,7 @@ export async function onRequest({ request, env, params }) {
     const route = sub.join("/");
     const m = request.method;
     let b = {};
-    if (m === "POST" || m === "PUT") { try { b = await request.json(); } catch {} }
+    if ((m === "POST" || m === "PUT") && !/^cases\/\d+\/docs$/.test(route)) { try { b = await request.json(); } catch {} }
     let x;
 
     if (route === "" && m === "GET") {
@@ -96,6 +96,33 @@ export async function onRequest({ request, env, params }) {
       return json({ ok: true });
     }
 
+    // a document for the partner on one case (certificate of incorporation, HMRC confirmation, ...)
+    if ((x = route.match(/^cases\/(\d+)\/docs$/)) && m === "POST") {
+      const c = await env.DB.prepare("SELECT * FROM partner_cases WHERE id = ?").bind(Number(x[1])).first();
+      if (!c) return bad("Not found.", 404);
+      const form = await request.formData();
+      const file = form.get("file");
+      const chk = checkUpload(file);
+      if (chk.error) return bad(chk.error);
+      if (!(await sniffOk(file, chk.ext))) return bad("This file does not look like a real " + chk.ext.toUpperCase() + " file.");
+      const title = cleanText(form.get("title"), 120) || chk.name;
+      const key = `partner/${c.partner_id}/cases/${c.id}/${randomToken(16)}.${chk.ext}`;
+      await files(env).put(key, file, chk.type);
+      await env.DB.prepare("INSERT INTO partner_case_docs (case_id, partner_id, title, filename, content_type, size, storage_key, uploaded_by, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(c.id, c.partner_id, title, chk.name, chk.type, file.size, key, s.email, nowIso()).run();
+      await caseEvent(env, c.id, c.status, "Document added: " + title, s.email);
+      await tellPartner(env, c.partner_id, `${caseRef(c.id)}: new document`, `A document has been added to case ${caseRef(c.id)} (${c.applicant_name}): ${title}.\n\nDownload it in the partner portal: ${site(env)}/partner\n\nNextGen Chartered Accountant`);
+      await audit(env, request, s.email, "partner_case_doc_uploaded", `${caseRef(c.id)} ${title}`);
+      return json({ ok: true });
+    }
+    if ((x = route.match(/^cases\/docs\/(\d+)$/)) && m === "GET") {
+      const d = await env.DB.prepare("SELECT * FROM partner_case_docs WHERE id = ?").bind(Number(x[1])).first();
+      if (!d) return bad("Not found.", 404);
+      const body = await files(env).get(d.storage_key);
+      if (!body) return bad("File not found.", 404);
+      return downloadResponse(body, d.filename, d.content_type);
+    }
+
     if ((x = route.match(/^cases\/(\d+)\/refund$/)) && m === "POST") {
       const c = await env.DB.prepare("SELECT * FROM partner_cases WHERE id = ?").bind(Number(x[1])).first();
       if (!c) return bad("Not found.", 404);
@@ -124,8 +151,11 @@ export async function onRequest({ request, env, params }) {
         env.DB.prepare("SELECT id, at, kind, amount_pence, case_id, note, by FROM partner_ledger WHERE partner_id = ? ORDER BY id DESC LIMIT 300").bind(p.id).all(),
         partnerEmails(env, p.id),
       ]);
-      return json({ partner: p, prices: pricesOf(p), balance: await balanceOf(env, p.id), docs: docs.results, users,
-        cases: cases.results.map(publicCase), ledger: ledger.results.map(l => ({ ...l, ref: l.case_id ? caseRef(l.case_id) : null })), caseStatuses: CASE_STATUSES });
+      const kyc = await env.DB.prepare("SELECT status, summary, updated_at FROM partner_kyc WHERE partner_id = ? ORDER BY CASE status WHEN 'Approved' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1").bind(p.id).first();
+      const cd = await env.DB.prepare("SELECT id, case_id, title, filename, size, uploaded_at FROM partner_case_docs WHERE partner_id = ? ORDER BY id").bind(p.id).all();
+      const key = await env.DB.prepare("SELECT hint, created_at, last_used FROM partner_keys WHERE partner_id = ? AND revoked_at IS NULL").bind(p.id).first();
+      return json({ partner: p, prices: pricesOf(p), balance: await balanceOf(env, p.id), docs: docs.results, users, kyc: kyc || null, apiKey: key || null,
+        cases: cases.results.map(c => ({ ...publicCase(c), docs: cd.results.filter(d => d.case_id === c.id) })), ledger: ledger.results.map(l => ({ ...l, ref: l.case_id ? caseRef(l.case_id) : null })), caseStatuses: CASE_STATUSES });
     }
 
     if (act === "resend" && m === "POST") { await invite(env, p, p.email); await audit(env, request, s.email, "partner_invite_resent", `partner#${p.id}`); return json({ ok: true }); }
@@ -145,6 +175,7 @@ export async function onRequest({ request, env, params }) {
     if (act === "activate" && m === "POST") {
       if (!p.signed_at) return bad("The partner has not signed the agreement yet.");
       const now = nowIso();
+      if (!(await env.DB.prepare("SELECT 1 FROM partner_docs WHERE partner_id = ? AND kind = 'certificate'").bind(p.id).first())) return bad("The company certificate has not been uploaded.");
       await env.DB.prepare("UPDATE partners SET status = 'active', activated_at = COALESCE(activated_at, ?), activated_by = COALESCE(activated_by, ?), updated_at = ? WHERE id = ?").bind(now, s.email, now, p.id).run();
       await tellPartner(env, p.id, "Your NextGen partner account is active",
         `Good news: ${p.legal_name || p.name} is now active on the NextGen partner portal.\n\nWhat to do next:\n1. Top up your balance: the bank details and your payment reference are in the portal. You can pay any amount.\n2. Submit an applicant: choose the service and enter their name, email and mobile. The fee is taken from your balance and we email the applicant their ID check link.\n3. Follow each case: every case has a reference (for example P-0001) and a live status.\n\n${site(env)}/partner\n\nKind regards,\nSheryar Ahmed ACA FCCA\nNextGen Chartered Accountant`);
@@ -179,12 +210,8 @@ export async function onRequest({ request, env, params }) {
       const note = cleanText(b.note, 200) || "Top-up received";
       const dup = await env.DB.prepare("SELECT id FROM partner_ledger WHERE partner_id = ? AND kind = 'topup' AND amount_pence = ? AND at > ?").bind(p.id, pence, new Date(Date.now() - 60000).toISOString()).first();
       if (dup) return bad("The same top-up was recorded a moment ago.");
-      await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, note, by) VALUES (?, ?, 'topup', ?, ?, ?)").bind(p.id, nowIso(), pence, note, s.email).run();
-      const started = p.status === "active" ? await startWaiting(env, p, s.email) : 0;
-      const bal = await balanceOf(env, p.id);
-      await tellPartner(env, p.id, `Top-up received: ${gbp(pence)}`, `We have received ${gbp(pence)} and added it to your prepaid balance.${started ? `\n\n${started} waiting case${started === 1 ? " has" : "s have"} now started.` : ""}\n\nBalance now: ${gbp(bal)}\n\n${site(env)}/partner\n\nNextGen Chartered Accountant`);
-      await audit(env, request, s.email, "partner_topup", `partner#${p.id} ${gbp(pence)} (${note})`);
-      return json({ ok: true, balance: bal, started });
+      const r = await creditTopup(env, request, p.id, pence, note, s.email, null);
+      return json({ ok: true, balance: r.balance, started: r.started });
     }
 
     return bad("Not found.", 404);

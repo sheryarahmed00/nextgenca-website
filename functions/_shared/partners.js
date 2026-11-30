@@ -7,7 +7,7 @@
 //   partner_ledger  every top-up (+), charge (-) and refund (+); the balance is the sum
 //   partner_events  status history of each case
 //   partner_docs    the partner's own verification documents (company certificate, director ID)
-import { nowIso, sendEmail, gbp, hmac, randomToken, cleanText } from "./portal.js";
+import { nowIso, sendEmail, gbp, hmac, randomToken, cleanText, cleanEmail, audit } from "./portal.js";
 import { ensureQuoteTables, nextQuoteNumber, quoteEvent } from "./autoflow.js";
 
 // What a partner can order. fee = NextGen's fee per case, gov = government fee passed on at cost.
@@ -92,9 +92,16 @@ export async function ensurePartnerSchema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS partner_events (id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER NOT NULL, at TEXT NOT NULL, status TEXT NOT NULL, note TEXT, by TEXT NOT NULL)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS partner_docs (id INTEGER PRIMARY KEY AUTOINCREMENT, partner_id INTEGER NOT NULL, kind TEXT NOT NULL, filename TEXT NOT NULL,
       content_type TEXT, size INTEGER, storage_key TEXT NOT NULL, uploaded_by TEXT NOT NULL, uploaded_at TEXT NOT NULL)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS partner_kyc (session_id TEXT PRIMARY KEY, partner_id INTEGER NOT NULL, status TEXT NOT NULL, summary TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS partner_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, partner_id INTEGER NOT NULL, key_hash TEXT NOT NULL UNIQUE, hint TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL, last_used TEXT, revoked_at TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS partner_case_docs (id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER NOT NULL, partner_id INTEGER NOT NULL, title TEXT NOT NULL, filename TEXT NOT NULL,
+      content_type TEXT, size INTEGER, storage_key TEXT NOT NULL, uploaded_by TEXT NOT NULL, uploaded_at TEXT NOT NULL)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_pcases_partner ON partner_cases(partner_id)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_pledger_partner ON partner_ledger(partner_id)`),
   ]);
+  // one ledger line per outside payment reference (a Stripe session can only ever be credited once)
+  try { await env.DB.prepare("ALTER TABLE partner_ledger ADD COLUMN ext_ref TEXT").run(); } catch (e) {}
+  try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS u_pledger_ext ON partner_ledger(ext_ref) WHERE ext_ref IS NOT NULL").run(); } catch (e) {}
   ready = true;
 }
 
@@ -194,6 +201,7 @@ export async function startWaiting(env, p, actor) {
 
 // Applicants who finished the ID check: move their case on by itself ("ID check sent" -> "ID verified").
 export async function syncCases(env, partnerId) {
+  await autoRefund(env);
   try {
     const r = await env.DB.prepare(`SELECT pc.id, pc.partner_id FROM partner_cases pc JOIN quotes q ON q.id = pc.quote_id
       WHERE pc.status = 'ID check sent' AND q.status = 'invoiced'${partnerId ? " AND pc.partner_id = ?" : ""}`).bind(...(partnerId ? [partnerId] : [])).all();
@@ -209,4 +217,140 @@ export function publicCase(c) {
   return { id: c.id, ref: caseRef(c.id), service: c.service, service_label: (PARTNER_SERVICES[c.service] || {}).label || c.service, applicant_name: c.applicant_name, applicant_email: c.applicant_email,
     applicant_phone: c.applicant_phone, note: c.note, status: c.status, status_note: c.status_note, result: c.result, fee_pence: c.fee_pence, gov_pence: c.gov_pence,
     charged: !!c.charged, refunded: !!c.refunded, created_at: c.created_at, updated_at: c.updated_at, completed_at: c.completed_at };
+}
+
+// ---------------------------------------------------------------- one place that creates a case (portal form, bulk upload, API)
+export async function createCase(env, request, p, input, actor) {
+  if (p.status !== "active") return { error: "Your account is not active yet." };
+  const price = pricesOf(p)[input.service];
+  if (!price || !price.on) return { error: "Choose a service you are set up for: " + Object.entries(pricesOf(p)).filter(([, s]) => s.on).map(([k]) => k).join(", ") + "." };
+  const name = cleanText(input.applicant_name, 120), email = cleanEmail(input.applicant_email);
+  if (!name || name.split(/\s+/).length < 2) return { error: "Enter the applicant's full name." };
+  if (!email) return { error: "Enter the applicant's email address." };
+  if (input.consent !== true) return { error: "Confirm the applicant has agreed to their details being shared with NextGen." };
+  const dup = await env.DB.prepare("SELECT id FROM partner_cases WHERE partner_id = ? AND applicant_email = ? AND service = ? AND status NOT IN ('Completed', 'Cancelled')").bind(p.id, email, input.service).first();
+  if (dup) return { error: `This applicant already has an open case for this service (${caseRef(dup.id)}).` };
+  const now = nowIso();
+  const r = await env.DB.prepare(`INSERT INTO partner_cases (partner_id, service, applicant_name, applicant_email, applicant_phone, note, status, fee_pence, gov_pence, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'Waiting for payment', ?, ?, ?, ?, ?)`)
+    .bind(p.id, input.service, name, email, cleanText(input.applicant_phone, 40) || null, cleanText(input.note, 1000) || null, price.fee, price.gov, actor, now, now).run();
+  const id = r.meta.last_row_id;
+  await caseEvent(env, id, "Created", null, actor);
+  const c = await env.DB.prepare("SELECT * FROM partner_cases WHERE id = ?").bind(id).first();
+  const started = await startCase(env, p, c, actor);
+  await audit(env, request, actor, "partner_case_created", `${caseRef(id)} ${input.service} ${email}${started ? "" : " (waiting for payment)"}`);
+  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Partner case ${caseRef(id)}: ${PARTNER_SERVICES[input.service].label}`,
+    `${p.name} submitted ${caseRef(id)}: ${PARTNER_SERVICES[input.service].label} for ${name} <${email}>.\n${started ? "The fee was taken from their balance and the applicant has been emailed the ID check link." : "Their balance does not cover it yet (" + gbp(price.fee + price.gov) + " needed), so it is waiting for a top-up."}`);
+  return { ok: true, id, ref: caseRef(id), started, needed: price.fee + price.gov };
+}
+
+// ---------------------------------------------------------------- fee back when the applicant never does the ID check
+export async function autoRefund(env) {
+  try {
+    await ensurePartnerSchema(env);
+    const cut = new Date(Date.now() - REFUND_DAYS * 864e5).toISOString();
+    const r = await env.DB.prepare("SELECT * FROM partner_cases WHERE status = 'ID check sent' AND charged = 1 AND refunded = 0 AND started_at < ? LIMIT 50").bind(cut).all();
+    for (const c of r.results) {
+      const u = await env.DB.prepare("UPDATE partner_cases SET refunded = 1, status = 'Cancelled', status_note = ?, updated_at = ? WHERE id = ? AND refunded = 0 AND status = 'ID check sent'")
+        .bind(`The applicant did not complete the ID check within ${REFUND_DAYS} days`, nowIso(), c.id).run();
+      if (!u.meta.changes) continue;
+      const total = c.fee_pence + c.gov_pence;
+      await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, case_id, note, by) VALUES (?, ?, 'refund', ?, ?, ?, 'system')")
+        .bind(c.partner_id, nowIso(), total, c.id, `${caseRef(c.id)} returned: ID check not completed in ${REFUND_DAYS} days`).run();
+      if (c.quote_id) await env.DB.prepare("UPDATE quotes SET status = 'withdrawn', closed_at = ? WHERE id = ? AND status IN ('sent','viewed')").bind(nowIso(), c.quote_id).run();
+      await caseEvent(env, c.id, "Cancelled", `ID check not completed in ${REFUND_DAYS} days; fee returned to the balance`, "system");
+      await tellPartner(env, c.partner_id, `${caseRef(c.id)}: cancelled, ${gbp(total)} returned to your balance`,
+        `${c.applicant_name} did not complete the ID check within ${REFUND_DAYS} days, so case ${caseRef(c.id)} was cancelled and ${gbp(total)} has been returned to your prepaid balance. You can submit the applicant again when they are ready.\n\n${(env.SITE_URL || "https://nextgenca.co.uk")}/partner\n\nNextGen Chartered Accountant`);
+    }
+    return r.results.length;
+  } catch (e) { console.log("autoRefund", e && e.message); return 0; }
+}
+
+// ---------------------------------------------------------------- statements
+export async function statementFor(env, partnerId, month) { // month = "YYYY-MM"
+  const from = month + "-01T00:00:00.000Z";
+  const d = new Date(from); d.setUTCMonth(d.getUTCMonth() + 1);
+  const to = d.toISOString();
+  const open = await env.DB.prepare("SELECT COALESCE(SUM(amount_pence), 0) AS b FROM partner_ledger WHERE partner_id = ? AND at < ?").bind(partnerId, from).first();
+  const lines = (await env.DB.prepare("SELECT at, kind, amount_pence, case_id, note FROM partner_ledger WHERE partner_id = ? AND at >= ? AND at < ? ORDER BY id").bind(partnerId, from, to).all()).results;
+  const sum = k => lines.filter(l => l.kind === k).reduce((n, l) => n + l.amount_pence, 0);
+  return { month, opening: open.b || 0, topups: sum("topup"), charges: -sum("charge"), refunds: sum("refund"), closing: (open.b || 0) + lines.reduce((n, l) => n + l.amount_pence, 0), lines };
+}
+export function statementCsv(st) {
+  const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const money = p => (p / 100).toFixed(2);
+  const rows = [["Date", "Type", "Case", "Description", "Amount GBP"], ["", "Opening balance", "", "", money(st.opening)],
+    ...st.lines.map(l => [l.at.slice(0, 10), { topup: "Top-up", charge: "Case fee", refund: "Returned" }[l.kind] || l.kind, l.case_id ? caseRef(l.case_id) : "", l.note || "", money(l.amount_pence)]),
+    ["", "Closing balance", "", "", money(st.closing)]];
+  return rows.map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
+}
+// On the 1st (or the first run after it): email every active partner last month's statement. Once per month.
+export async function maybeSendStatements(env) {
+  try {
+    await ensurePartnerSchema(env);
+    const now = new Date();
+    const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+    const last = await env.DB.prepare("SELECT v FROM settings WHERE k = 'partner_stmt_month'").first();
+    if (last && last.v >= prev) return 0;
+    await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('partner_stmt_month', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(prev).run();
+    const ps = await env.DB.prepare("SELECT * FROM partners WHERE status = 'active'").all();
+    let n = 0;
+    for (const p of ps.results) {
+      const st = await statementFor(env, p.id, prev);
+      if (!st.lines.length && !st.opening) continue;
+      const label = new Date(prev + "-01T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+      await tellPartner(env, p.id, `NextGen statement for ${label}`,
+        `Statement for ${p.legal_name || p.name}, ${label}\n\nOpening balance: ${gbp(st.opening)}\nTop-ups: +${gbp(st.topups)}\nCase fees: -${gbp(st.charges)}\nReturned: +${gbp(st.refunds)}\nClosing balance: ${gbp(st.closing)}\n\n` +
+        st.lines.map(l => `${l.at.slice(0, 10)}  ${(l.amount_pence >= 0 ? "+" : "-") + gbp(Math.abs(l.amount_pence))}  ${l.note || l.kind}`).join("\n") +
+        `\n\nDownload it as a spreadsheet file in the partner portal: ${(env.SITE_URL || "https://nextgenca.co.uk")}/partner\n\nNextGen Chartered Accountant is not VAT registered, so no VAT is included.\n\nNextGen Chartered Accountant`);
+      n++;
+    }
+    return n;
+  } catch (e) { console.log("statements", e && e.message); return 0; }
+}
+
+// ---------------------------------------------------------------- top-up paid by card (Stripe Checkout)
+export async function creditTopup(env, request, partnerId, pence, note, by, extRef) {
+  const p = await env.DB.prepare("SELECT * FROM partners WHERE id = ?").bind(partnerId).first();
+  if (!p) return { ok: false };
+  try {
+    await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, note, by, ext_ref) VALUES (?, ?, 'topup', ?, ?, ?, ?)").bind(p.id, nowIso(), pence, note, by, extRef || null).run();
+  } catch (e) { return { ok: true, already: true }; } // the same payment reference was credited before
+  const started = p.status === "active" ? await startWaiting(env, p, by) : 0;
+  const bal = await balanceOf(env, p.id);
+  await tellPartner(env, p.id, `Top-up received: ${gbp(pence)}`, `We have received ${gbp(pence)} and added it to your prepaid balance.${started ? `\n\n${started} waiting case${started === 1 ? " has" : "s have"} now started.` : ""}\n\nBalance now: ${gbp(bal)}\n\n${(env.SITE_URL || "https://nextgenca.co.uk")}/partner\n\nNextGen Chartered Accountant`);
+  await audit(env, request, by, "partner_topup", `partner#${p.id} ${gbp(pence)} (${note})`);
+  return { ok: true, balance: bal, started };
+}
+
+// ---------------------------------------------------------------- API keys (for the partner's own system)
+export async function partnerOfKey(env, key) {
+  if (!/^ngp_[a-f0-9]{48}$/.test(key || "")) return null;
+  await ensurePartnerSchema(env);
+  const k = await env.DB.prepare("SELECT * FROM partner_keys WHERE key_hash = ? AND revoked_at IS NULL").bind(await hmac(env, "pk:" + key)).first();
+  if (!k) return null;
+  if (!k.last_used || Date.now() - Date.parse(k.last_used) > 60000) await env.DB.prepare("UPDATE partner_keys SET last_used = ? WHERE id = ?").bind(nowIso(), k.id).run();
+  return env.DB.prepare("SELECT * FROM partners WHERE id = ?").bind(k.partner_id).first();
+}
+export async function newPartnerKey(env, partnerId, by) {
+  const key = "ngp_" + randomToken(24);
+  await env.DB.prepare("UPDATE partner_keys SET revoked_at = ? WHERE partner_id = ? AND revoked_at IS NULL").bind(nowIso(), partnerId).run();
+  await env.DB.prepare("INSERT INTO partner_keys (partner_id, key_hash, hint, created_by, created_at) VALUES (?, ?, ?, ?, ?)").bind(partnerId, await hmac(env, "pk:" + key), key.slice(0, 8) + "…" + key.slice(-4), by, nowIso()).run();
+  return key;
+}
+
+// ---------------------------------------------------------------- director ID check result (from the Didit webhook)
+export async function partnerKycApply(env, request, sessionId, status, decision) {
+  try {
+    await ensurePartnerSchema(env);
+    const k = await env.DB.prepare("SELECT * FROM partner_kyc WHERE session_id = ?").bind(sessionId).first();
+    if (!k) return { ok: false };
+    let summary = "";
+    try {
+      const idv = decision && (decision.id_verification || (decision.id_verifications || [])[0]);
+      if (idv) summary = [idv.full_name || [idv.first_name, idv.last_name].filter(Boolean).join(" "), idv.document_type, idv.issuing_state_name || idv.issuing_state, idv.date_of_birth ? "born " + idv.date_of_birth : ""].filter(Boolean).join(", ").slice(0, 300);
+    } catch (e) {}
+    await env.DB.prepare("UPDATE partner_kyc SET status = ?, summary = COALESCE(NULLIF(?, ''), summary), updated_at = ? WHERE session_id = ?").bind(String(status).slice(0, 40), summary, nowIso(), sessionId).run();
+    await audit(env, request, "didit", "partner_kyc_" + String(status).toLowerCase().replace(/\s+/g, "_"), `partner#${k.partner_id} ${sessionId}`);
+    return { ok: true };
+  } catch (e) { console.log("partnerKycApply", e && e.message); return { ok: false }; }
 }

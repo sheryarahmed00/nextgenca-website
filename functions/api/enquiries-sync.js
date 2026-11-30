@@ -13,6 +13,7 @@ import { verifyGoogleIdToken } from "../_shared/google-id.js";
 const SENDERS = { "sheryar@nextgenca.co.uk": "Sheryar", "fiza@nextgenca.co.uk": "Fiza", "info@nextgenca.co.uk": "Fiza" };
 import { ensureEnquirySchema, enqEmail, enqText, enqBody, enqDate, enqLink, MAILBOXES, maybeNagWaiting } from "../_shared/enquiries.js";
 
+import { autoRefund, maybeSendStatements } from "../_shared/partners.js";
 export async function onRequestPost({ request, env }) {
   try {
     const got = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -127,6 +128,7 @@ export async function onRequestPost({ request, env }) {
       for (let j = 0; j < gone.length; j += 40) await env.DB.batch(gone.slice(j, j + 40));
     }
     await maybeRunReminders(env, request);
+    await autoRefund(env); await maybeSendStatements(env); // partner portal housekeeping
     await maybeNagWaiting(env, { force: env.DEV_MODE === "1" && b.nag_force === true });
     return json({ ok: true, saved, outbox });
   } catch (e) {

@@ -87,6 +87,20 @@ export async function diditStart(env, c, origin) {
   return j.url;
 }
 
+// A Didit session that is not tied to a client record (used for the director of a partner firm).
+export async function diditSession(env, vendor, callback, email) {
+  const state = diditState(env);
+  if (state !== "ok") throw new Error("Didit settings: " + state);
+  const r = await fetch("https://verification.didit.me/v3/session/", {
+    method: "POST",
+    headers: { "x-api-key": dkey(env), "content-type": "application/json" },
+    body: JSON.stringify({ workflow_id: dflow(env), vendor_data: vendor, callback, callback_method: "both", metadata: { vendor }, language: "en", contact_details: { email, send_notification_emails: false } }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.url || !j.session_id) { console.log("didit create failed", r.status, JSON.stringify(j)); throw new Error(`Didit ${r.status}: ${JSON.stringify(j).slice(0, 300)}`); }
+  return j;
+}
+
 export async function diditDecision(env, sessionId) {
   const r = await fetch(`https://verification.didit.me/v3/session/${encodeURIComponent(sessionId)}/decision/`, { headers: { "x-api-key": dkey(env) } });
   if (!r.ok) { console.log("didit decision failed", r.status); return null; }

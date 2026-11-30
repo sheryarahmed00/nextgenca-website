@@ -18,12 +18,20 @@ export async function sendAgreementAndInvoice(env, request, c, { service, period
     name: c.name, company: c.company, service, period, scope: scope || "", fee: gbp(pence),
   });
   const now = nowIso();
+  // An agreement is always created together with its invoice. One left without an invoice comes from a failed attempt: remove it so the client never sees a duplicate.
+  await env.DB.prepare("DELETE FROM engagements WHERE client_id = ? AND status = 'sent' AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.engagement_id = engagements.id)").bind(c.id).run();
   const e = await env.DB.prepare("INSERT INTO engagements (client_id, service, period, scope, fee_pence, letter_text, letter_hash, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'sent', ?)")
     .bind(c.id, service, period || null, scope || null, pence, letter, await sha256(letter), now).run();
   const eid = e.meta.last_row_id;
-  const number = await nextInvoiceNumber(env);
-  await env.DB.prepare("INSERT INTO invoices (number, client_id, engagement_id, description, amount_pence, status, created_at) VALUES (?, ?, ?, ?, ?, 'unpaid', ?)")
-    .bind(number, c.id, eid, service + (period ? " (" + period + ")" : ""), pence, now).run();
+  let number;
+  try {
+    number = await nextInvoiceNumber(env);
+    await env.DB.prepare("INSERT INTO invoices (number, client_id, engagement_id, description, amount_pence, status, created_at) VALUES (?, ?, ?, ?, ?, 'unpaid', ?)")
+      .bind(number, c.id, eid, service + (period ? " (" + period + ")" : ""), pence, now).run();
+  } catch (err) {
+    await env.DB.prepare("DELETE FROM engagements WHERE id = ?").bind(eid).run();
+    throw err;
+  }
   // Fee already received before the quote was sent: the invoice is issued as paid, so the client only signs.
   if (prepaid) await env.DB.prepare("UPDATE invoices SET status = 'paid', paid_at = ?, paid_method = 'paid before quote' WHERE number = ?").bind(now, number).run();
   const items = (checklist || []).map(x => String(x).trim().slice(0, 150)).filter(Boolean).slice(0, 30);
@@ -237,7 +245,7 @@ export async function quoteEvent(env, quoteId, event, detail = "") {
 }
 export async function nextQuoteNumber(env, prefix = "NGCA-Q") {
   const year = new Date().getUTCFullYear();
-  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM quotes WHERE number LIKE ?").bind(`${prefix}-${year}-%`).first();
+  const r = await env.DB.prepare("SELECT MAX(CAST(substr(number, ?) AS INTEGER)) AS n FROM quotes WHERE number LIKE ?").bind(`${prefix}-${year}-`.length + 1, `${prefix}-${year}-%`).first();
   return `${prefix}-${year}-${String((r.n || 0) + 1).padStart(4, "0")}`;
 }
 // Marks old open quotes as expired. Cheap; called when quotes are listed or opened.

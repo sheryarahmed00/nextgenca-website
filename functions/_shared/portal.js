@@ -344,7 +344,8 @@ export async function sha256(text) {
 }
 export async function nextInvoiceNumber(env) {
   const year = new Date().getUTCFullYear();
-  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM invoices WHERE number LIKE ?").bind(`NGCA-INV-${year}-%`).first();
+  // Highest number used this year + 1 (counting rows gave a number that was already taken once an invoice had been deleted).
+  const r = await env.DB.prepare("SELECT MAX(CAST(substr(number, ?) AS INTEGER)) AS n FROM invoices WHERE number LIKE ?").bind(`NGCA-INV-${year}-`.length + 1, `NGCA-INV-${year}-%`).first();
   return `NGCA-INV-${year}-${String((r.n || 0) + 1).padStart(4, "0")}`;
 }
 export async function storeUpload(env, request, { clientId, file, chk, title, category, serviceId, by }) {

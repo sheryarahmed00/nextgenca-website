@@ -342,12 +342,17 @@ export function renderLetter(tpl, f) {
 export async function sha256(text) {
   return hex(await crypto.subtle.digest("SHA-256", enc.encode(text)));
 }
-export async function nextInvoiceNumber(env) {
-  const year = new Date().getUTCFullYear();
-  // Highest number used this year + 1 (counting rows gave a number that was already taken once an invoice had been deleted).
-  const r = await env.DB.prepare("SELECT MAX(CAST(substr(number, ?) AS INTEGER)) AS n FROM invoices WHERE number LIKE ?").bind(`NGCA-INV-${year}-`.length + 1, `NGCA-INV-${year}-%`).first();
-  return `NGCA-INV-${year}-${String((r.n || 0) + 1).padStart(4, "0")}`;
+// Next number in a series such as NGCA-INV-2026-0001. A number is never given out twice, even after its record is deleted:
+// the highest number ever issued is kept in settings (seq:<prefix>-<year>) as well as read from the table.
+export async function nextNumber(env, table, prefix) {
+  const year = new Date().getUTCFullYear(), base = `${prefix}-${year}-`, key = "seq:" + base;
+  const r = await env.DB.prepare(`SELECT MAX(CAST(substr(number, ?) AS INTEGER)) AS n FROM ${table} WHERE number LIKE ?`).bind(base.length + 1, base + "%").first();
+  const kept = await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(key).first();
+  const n = Math.max(r.n || 0, Number(kept && kept.v) || 0) + 1;
+  await env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(key, String(n)).run();
+  return base + String(n).padStart(4, "0");
 }
+export async function nextInvoiceNumber(env) { return nextNumber(env, "invoices", "NGCA-INV"); }
 export async function storeUpload(env, request, { clientId, file, chk, title, category, serviceId, by }) {
   const key = `clients/${clientId}/${randomToken(16)}.${chk.ext}`;
   await files(env).put(key, file, chk.type);

@@ -47,6 +47,7 @@ export async function onRequest(context) {
     if (route === "quotes" && m === "GET") return await listQuotes(env, request);
     if (route === "quotes" && m === "POST") return await createQuote(env, request, s);
     if ((x = route.match(/^quotes\/(\d+)$/)) && m === "GET") return await getQuote(env, Number(x[1]));
+    if ((x = route.match(/^quotes\/(\d+)$/)) && m === "DELETE") return await deleteQuote(env, request, s, Number(x[1]));
     if ((x = route.match(/^quotes\/(\d+)\/withdraw$/)) && m === "POST") return await withdrawQuote(env, request, s, Number(x[1]));
     if ((x = route.match(/^quotes\/(\d+)\/resend$/)) && m === "POST") return await resendQuote(env, request, s, Number(x[1]));
     if (route === "settings" && m === "GET") return json(await getSettings(env));
@@ -556,6 +557,15 @@ async function getQuote(env, id) {
   return json({ quote: q, events: ev.results, invoice });
 }
 
+// Removes a quote for good. Its number is not reused. An agreement or invoice already made from it stays with the client.
+async function deleteQuote(env, request, s, id) {
+  await ensureQuoteTables(env);
+  const q = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(id).first();
+  if (!q) return bad("Quote not found.", 404);
+  await env.DB.batch([env.DB.prepare("DELETE FROM quote_events WHERE quote_id = ?").bind(id), env.DB.prepare("DELETE FROM quotes WHERE id = ?").bind(id)]);
+  await audit(env, request, s.email, "quote_deleted", `${q.number} ${q.name} <${q.email}> ${q.service} ${gbp(q.fee_pence)} (${q.status})${q.invoice_number ? " invoice " + q.invoice_number + " kept" : ""}`);
+  return json({ ok: true });
+}
 async function withdrawQuote(env, request, s, id) {
   const q = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(id).first();
   if (!q) return bad("Quote not found.", 404);

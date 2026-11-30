@@ -7,7 +7,7 @@
 //   DIDIT_WORKFLOW_ID     text, the KYC workflow ID from Didit console
 import { startWorkWithDeadline } from "./reminders.js";
 import {
-  nowIso, gbp, sendEmail, audit, getSettings, renderLetter, sha256, nextInvoiceNumber, DEFAULT_LETTER, files, randomToken,
+  nowIso, gbp, sendEmail, audit, getSettings, renderLetter, sha256, nextInvoiceNumber, nextNumber, DEFAULT_LETTER, files, randomToken,
 } from "./portal.js";
 
 // Creates the engagement letter, the invoice and the document checklist, then emails the client.
@@ -252,11 +252,7 @@ export async function ensureQuoteTables(env) {
 export async function quoteEvent(env, quoteId, event, detail = "") {
   await env.DB.prepare("INSERT INTO quote_events (quote_id, at, event, detail) VALUES (?, ?, ?, ?)").bind(quoteId, nowIso(), event, String(detail).slice(0, 500)).run();
 }
-export async function nextQuoteNumber(env, prefix = "NGCA-Q") {
-  const year = new Date().getUTCFullYear();
-  const r = await env.DB.prepare("SELECT MAX(CAST(substr(number, ?) AS INTEGER)) AS n FROM quotes WHERE number LIKE ?").bind(`${prefix}-${year}-`.length + 1, `${prefix}-${year}-%`).first();
-  return `${prefix}-${year}-${String((r.n || 0) + 1).padStart(4, "0")}`;
-}
+export async function nextQuoteNumber(env, prefix = "NGCA-Q") { return nextNumber(env, "quotes", prefix); }
 // Marks old open quotes as expired. Cheap; called when quotes are listed or opened.
 export async function expireQuotes(env) {
   const now = nowIso();

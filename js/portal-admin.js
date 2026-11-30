@@ -472,6 +472,12 @@
       if (!confirm("Withdraw quote " + q.number + "? The client's link will stop working.")) return;
       await api("/api/admin/quotes/" + id + "/withdraw", { method: "POST" }); openQuote(id); loadQuotes();
     } }, "Withdraw"));
+    actions.append(el("button", { class: "btn danger small", type: "button", onclick: async () => {
+      const open = ["sent", "viewed", "accepted"].includes(q.status);
+      if (!confirm("Delete quote " + q.number + " for good?" + (open ? "\n\nThe client's link will stop working." : "") + (q.invoice_number ? "\n\nThe agreement and invoice " + q.invoice_number + " stay with the client (delete or cancel those separately)." : "") + "\n\nIts number will not be used again.")) return;
+      try { await api("/api/admin/quotes/" + id, { method: "DELETE" }); $("quoteView").replaceChildren(); loadQuotes(); }
+      catch (e) { alert(e.message); }
+    } }, "Delete quote"));
     $("quoteView").replaceChildren(el("div", { class: "card" },
       el("h2", {}, q.number + " · " + qLabel(q, d.invoice && d.invoice.status)),
       el("div", { class: "bank" },

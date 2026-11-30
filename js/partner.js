@@ -228,13 +228,21 @@
     // ----- top-up by card
     const cm = el("div", { class: "m", role: "status" });
     const camt = el("input", { inputmode: "decimal", placeholder: "e.g. 250", "aria-label": "Amount in pounds", style: "max-width:160px" });
+    const cf = me.cardFee || { bp: 0, fixed: 0 };
+    const feeOf = pence => cf.bp > 0 ? Math.ceil((pence + cf.fixed) / (1 - cf.bp / 10000)) - pence : 0;
+    const csum = el("p", { class: "p-note", style: "font-weight:700;color:var(--ink)", "aria-live": "polite" });
+    const showSum = () => {
+      const pence = Math.round(Number(String(camt.value).replace(/[£,\s]/g, "")) * 100);
+      csum.textContent = pence >= 2000 && pence <= 500000 ? (cf.bp > 0 ? "Top-up " + gbp(pence) + " + card fee " + gbp(feeOf(pence)) + " = you pay " + gbp(pence + feeOf(pence)) + ". " + gbp(pence) + " is added to your balance." : "You pay " + gbp(pence) + " and " + gbp(pence) + " is added to your balance.") : "";
+    };
+    camt.addEventListener("input", showSum);
     const cbtn = el("button", { class: "btn gold", type: "button", onclick: async () => {
       msg(cm, ""); cbtn.disabled = true;
       try { const r = await api("/api/partner/topup", { method: "POST", body: { amount: camt.value } }); location.href = r.url; }
       catch (e) { msg(cm, e.message); cbtn.disabled = false; }
     } }, "Pay by card");
     const cardBox = me.card ? el("div", { style: "margin-bottom:16px" }, el("h3", { style: "margin:0 0 6px" }, "By card (added straight away)"),
-      el("div", { class: "p-row" }, el("span", {}, "£"), camt, cbtn), el("p", { class: "p-note" }, "Any amount from £20 to £5,000. You pay on Stripe's secure page; your balance is updated as soon as the payment is confirmed."), cm) : "";
+      el("div", { class: "p-row" }, el("span", {}, "£"), camt, cbtn), csum, el("p", { class: "p-note" }, "Any amount from £20 to £5,000. " + (cf.bp > 0 ? "A card processing fee of " + (cf.bp / 100) + "% + " + cf.fixed + "p is added on top, so the full top-up reaches your balance. There is no fee if you pay by bank transfer. " : "") + "You pay on Stripe's secure page; your balance is updated as soon as the payment is confirmed."), cm) : "";
     const paidNote = /[?&]topup=ok/.test(location.search) ? el("p", { class: "msg ok" }, "Thank you. Your card payment is being confirmed; the balance updates within a minute. Press Refresh if you do not see it yet.") : "";
 
     // ----- statement download
@@ -269,7 +277,7 @@
       el("div", { class: "card" }, el("h2", {}, "Submit an applicant"), el("div", { id: "newMsg" }), f, el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), bulk),
       el("div", { class: "card" }, el("h2", {}, "Your cases"), cases),
       el("div", { class: "card" }, el("h2", {}, "Top up your balance"),
-        cardBox, me.card ? el("h3", { style: "margin:0 0 6px" }, "By bank transfer") : "",
+        cardBox, me.card ? el("h3", { style: "margin:0 0 6px" }, "By bank transfer (no fee)") : "",
         el("p", {}, "Pay any amount by bank transfer using your reference. We add it to your balance as soon as it arrives and email you a confirmation."), bank),
       el("div", { class: "card" }, el("h2", {}, "Statement"), stmt, ledger),
       el("div", { class: "card" }, apiBox),

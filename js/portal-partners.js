@@ -123,11 +123,14 @@
       const on = el("input", { type: "checkbox", style: "width:auto", checked: s.on });
       return { k, fee, gov, on, row: el("tr", {}, el("td", {}, s.label), el("td", {}, fee), el("td", {}, gov), el("td", {}, on)) };
     });
+    const cardFee = el("input", { inputmode: "decimal", value: ((p.card_fee_bp == null ? 250 : p.card_fee_bp) / 100).toString(), "aria-label": "Card fee percent", style: "max-width:120px" });
     const prices = el("div", { class: "card" }, el("h3", {}, "Prices for this partner"),
       p.signed_at ? el("p", { class: "muted" }, "The agreement is already signed with the prices at that time. New prices apply to cases submitted from now on; confirm the change with the partner in writing.") : el("p", { class: "muted" }, "Set these before the partner signs: they go into the agreement's Schedule."),
       el("table", { class: "resp" }, el("thead", {}, el("tr", {}, el("th", {}, "Service"), el("th", {}, "Our fee (£)"), el("th", {}, "Government fee (£)"), el("th", {}, "Offered"))), el("tbody", {}, rows.map(x => x.row))),
+      el("div", { style: "margin-top:12px;max-width:520px" }, el("label", {}, "Card fee the partner pays on card top-ups (%), plus 20p per payment"), cardFee,
+        el("p", { class: "p-note" }, "Stripe keeps 1.5% (UK cards), 1.9% (UK business cards), 2.5% (EU cards) or 3.25% (other countries), plus 20p. Enter 0 if we should pay it. Bank transfer never has a fee.")),
       el("p", { style: "margin-top:10px" }, el("button", { class: "btn", type: "button", onclick: async () => {
-        const body = { prices: Object.fromEntries(rows.map(x => [x.k, { fee: x.fee.value, gov: x.gov.value, on: x.on.checked }])) };
+        const body = { card_fee: cardFee.value, prices: Object.fromEntries(rows.map(x => [x.k, { fee: x.fee.value, gov: x.gov.value, on: x.on.checked }])) };
         try { await api("/api/admin/partners/" + id + "/prices", { method: "PUT", body }); msg(pm, "Prices saved.", true); } catch (e) { msg(pm, e.message); }
       } }, "Save prices")), pm);
 

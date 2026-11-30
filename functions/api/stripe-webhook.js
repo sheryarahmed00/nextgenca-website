@@ -21,13 +21,14 @@ export async function onRequestPost({ request, env }) {
   if (partnerId) {
     await ensureSchema(env); await ensurePartnerSchema(env);
     const asked = Number(session.metadata.amount_pence);
-    if (session.currency !== "gbp" || !asked || Number(session.amount_total) !== asked) {
+    const total = Number(session.metadata.total_pence) || asked; // top-up + the card fee the partner pays on top
+    if (session.currency !== "gbp" || !asked || total < asked || Number(session.amount_total) !== total) {
       await audit(env, request, "stripe", "partner_topup_amount_mismatch", `partner#${partnerId} asked ${asked} got ${session.amount_total} ${session.currency}`);
-      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, "Check a partner card top-up", `Stripe reported ${session.amount_total} ${session.currency} for partner #${partnerId}, but ${asked} pence was asked for. Nothing was added to the balance; please check in Stripe.`);
+      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, "Check a partner card top-up", `Stripe reported ${session.amount_total} ${session.currency} for partner #${partnerId}, but ${total} pence was asked for. Nothing was added to the balance; please check in Stripe.`);
       return ok();
     }
     if ((event.type === "checkout.session.completed" && session.payment_status === "paid") || event.type === "checkout.session.async_payment_succeeded") {
-      const r = await creditTopup(env, request, partnerId, asked, "Card payment (Stripe)", "stripe", "stripe:" + session.id);
+      const r = await creditTopup(env, request, partnerId, asked, "Card payment (Stripe)" + (total > asked ? ", card fee " + gbp(total - asked) + " paid on top" : ""), "stripe", "stripe:" + session.id);
       if (r.ok && !r.already && env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Partner top-up by card: ${gbp(asked)}`, `Partner #${partnerId} topped up ${gbp(asked)} by card. It was added to their balance automatically${r.started ? ` and ${r.started} waiting case(s) started` : ""}.`);
     }
     return ok();

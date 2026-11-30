@@ -101,6 +101,8 @@ export async function ensurePartnerSchema(env) {
   ]);
   // one ledger line per outside payment reference (a Stripe session can only ever be credited once)
   try { await env.DB.prepare("ALTER TABLE partner_ledger ADD COLUMN ext_ref TEXT").run(); } catch (e) {}
+  // card fee passed on to the partner on card top-ups, in hundredths of a percent (250 = 2.5%), plus 20p per payment
+  try { await env.DB.prepare("ALTER TABLE partners ADD COLUMN card_fee_bp INTEGER NOT NULL DEFAULT 250").run(); } catch (e) {}
   try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS u_pledger_ext ON partner_ledger(ext_ref) WHERE ext_ref IS NOT NULL").run(); } catch (e) {}
   ready = true;
 }
@@ -353,4 +355,13 @@ export async function partnerKycApply(env, request, sessionId, status, decision)
     await audit(env, request, "didit", "partner_kyc_" + String(status).toLowerCase().replace(/\s+/g, "_"), `partner#${k.partner_id} ${sessionId}`);
     return { ok: true };
   } catch (e) { console.log("partnerKycApply", e && e.message); return { ok: false }; }
+}
+
+// Card top-up: the partner pays the card processing cost on top, so the full top-up reaches the balance.
+// total = (amount + 20p) / (1 - rate), rounded up to the penny; fee = total - amount.
+export const CARD_FIXED_PENCE = 20;
+export function cardFee(p, pence) {
+  const bp = Number.isInteger(p.card_fee_bp) ? p.card_fee_bp : 250;
+  if (bp <= 0) return 0;
+  return Math.ceil((pence + CARD_FIXED_PENCE) / (1 - bp / 10000)) - pence;
 }

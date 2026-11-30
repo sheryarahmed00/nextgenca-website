@@ -198,7 +198,13 @@ export async function onRequest({ request, env, params }) {
         if (gov == null || gov < 0) return bad("Check the government fee for " + PARTNER_SERVICES[k].label + ".");
         out[k] = { fee, gov: gov || 0, on: v.on !== false };
       }
-      await env.DB.prepare("UPDATE partners SET prices = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(out), nowIso(), p.id).run();
+      let bp = p.card_fee_bp;
+      if (b.card_fee !== undefined) {
+        const pct = Number(String(b.card_fee).replace(/[%\s]/g, ""));
+        if (!Number.isFinite(pct) || pct < 0 || pct > 5) return bad("Card fee: enter a percentage between 0 and 5, e.g. 2.5 (0 = we pay the card fee).");
+        bp = Math.round(pct * 100);
+      }
+      await env.DB.prepare("UPDATE partners SET prices = ?, card_fee_bp = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(out), bp, nowIso(), p.id).run();
       await audit(env, request, s.email, "partner_prices_set", `partner#${p.id} ` + Object.entries(out).map(([k, v]) => `${k}=${gbp(v.fee)}`).join(" "));
       return json({ ok: true, signed: !!p.signed_at });
     }

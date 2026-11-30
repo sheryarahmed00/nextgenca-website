@@ -11,7 +11,7 @@ import {
   checkUpload, sniffOk, files, downloadResponse, randomToken, getSettings, sendEmail, rateLimit,
 } from "../../_shared/portal.js";
 import {
-  ensurePartnerSchema, partnerOfEmail, pricesOf, agreementFor, balanceOf, syncCases, publicCase, caseRef, createCase, statementFor, statementCsv, newPartnerKey,
+  ensurePartnerSchema, partnerOfEmail, pricesOf, agreementFor, balanceOf, syncCases, publicCase, caseRef, createCase, statementFor, statementCsv, newPartnerKey, cardFee, CARD_FIXED_PENCE,
   PARTNER_SERVICES, REFUND_DAYS,
 } from "../../_shared/partners.js";
 import { diditOn, diditSession } from "../../_shared/autoflow.js";
@@ -65,6 +65,7 @@ export async function onRequest({ request, env, params }) {
           .map(l => ({ ...l, ref: l.case_id ? caseRef(l.case_id) : null }));
         out.completed = out.cases.filter(c => c.status === "Completed").length;
         out.card = !!env.STRIPE_SECRET_KEY;
+        out.cardFee = { bp: Number.isInteger(p.card_fee_bp) ? p.card_fee_bp : 250, fixed: CARD_FIXED_PENCE };
         const cd = await env.DB.prepare("SELECT id, case_id, title, filename, size, uploaded_at FROM partner_case_docs WHERE partner_id = ? ORDER BY id").bind(p.id).all();
         for (const c of out.cases) c.docs = cd.results.filter(d => d.case_id === c.id);
         const k = await env.DB.prepare("SELECT hint, created_at, last_used FROM partner_keys WHERE partner_id = ? AND revoked_at IS NULL").bind(p.id).first();
@@ -167,13 +168,15 @@ export async function onRequest({ request, env, params }) {
       if (pence > 500000) return bad("The largest card top-up is £5,000. For more, please pay by bank transfer.");
       if (!(await rateLimit(env, "ptop:" + p.id, 20, 60 * 60 * 1000))) return bad("Too many attempts. Please try again later.", 429);
       const origin = new URL(request.url).origin;
-      const meta = { partner_topup: String(p.id), amount_pence: String(pence) };
+      const fee = cardFee(p, pence);
+      const meta = { partner_topup: String(p.id), amount_pence: String(pence), total_pence: String(pence + fee) };
       let session;
       try {
         session = await stripePost(env, "checkout/sessions", {
           mode: "payment", customer_email: s.email, client_reference_id: "partner-" + p.id,
           allowed_payment_method_types: ["card"],
-          line_items: [{ quantity: 1, price_data: { currency: "gbp", unit_amount: pence, product_data: { name: `NextGen partner balance top-up (${p.legal_name || p.name})`.slice(0, 250) } } }],
+          line_items: [{ quantity: 1, price_data: { currency: "gbp", unit_amount: pence, product_data: { name: `NextGen partner balance top-up (${p.legal_name || p.name})`.slice(0, 250) } } },
+            ...(fee ? [{ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, product_data: { name: "Card processing fee (no fee if you pay by bank transfer)" } } }] : [])],
           metadata: meta, payment_intent_data: { description: `NextGen partner top-up PARTNER-${p.id}`, metadata: meta },
           payment_method_options: { card: { request_three_d_secure: "automatic" } },
           success_url: `${origin}/partner?topup=ok`, cancel_url: `${origin}/partner`, expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
@@ -182,7 +185,7 @@ export async function onRequest({ request, env, params }) {
         await audit(env, request, s.email, "partner_topup_checkout_failed", String(e && e.message || e).replace(/[sr]k_[A-Za-z0-9_*.]+/g, "[key]").slice(0, 300));
         return bad("The payment page could not open just now. Please try again in a few minutes, or pay by bank transfer.");
       }
-      await audit(env, request, s.email, "partner_topup_checkout_started", `partner#${p.id} ${gbp(pence)} ${session.id}`);
+      await audit(env, request, s.email, "partner_topup_checkout_started", `partner#${p.id} ${gbp(pence)} + card fee ${gbp(fee)} ${session.id}`);
       return json({ url: session.url });
     }
 

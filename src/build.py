@@ -31,7 +31,7 @@ EXTRA='''
 HEADER='''<header class="site">
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="NextGen Chartered Accountant home">
-      <img src="/img/mark.jpg" alt="" width="68" height="50">
+      <img src="/img/mark.jpg" alt="NextGen Chartered Accountant" width="68" height="50">
       <span><b>NEXT<i>GEN</i></b><small>CHARTERED ACCOUNTANT</small></span>
     </a>
     <nav class="main" id="mainNav" aria-label="Main">
@@ -297,7 +297,7 @@ page('about','About NextGen Chartered Accountant | ICAEW Firm, UK',
 <tr><td>Type</td><td>Firm of Chartered Accountants, sole practitioner</td></tr>
 <tr><td>Country</td><td>United Kingdom</td></tr>
 <tr><td>Based in</td><td>Luton, Bedfordshire, England</td></tr>
-<tr><td>Founder</td><td>Ahmed ACA (ICAEW)</td></tr>
+<tr><td>Founder</td><td>Sheryar Ahmed ACA FCCA (ICAEW)</td></tr>
 <tr><td>Professional body</td><td>ICAEW member firm, firm number C011010236</td></tr>
 <tr><td>Website</td><td>nextgenca.co.uk</td></tr>
 <tr><td>Area served</td><td>UK-wide, online. Clients in London, Luton and across England, Scotland, Wales and Northern Ireland, plus non-residents</td></tr>
@@ -306,7 +306,7 @@ page('about','About NextGen Chartered Accountant | ICAEW Firm, UK',
 <h2>What we do</h2>
 <p>We prepare and file <a href="/limited-company-accounts">limited company accounts</a> and <a href="/corporation-tax-returns">corporation tax returns (CT600)</a>, <a href="/self-assessment-tax-return">Self Assessment tax returns</a>, <a href="/vat-registration-and-returns">VAT registrations and returns</a>, <a href="/payroll">payroll</a> and <a href="/bookkeeping-and-vat">bookkeeping</a>, and advise on <a href="/business-tax-planning">business tax planning</a>. Fees are fixed and published on our <a href="/fees">price list</a>. The full list is on our <a href="/accounting-services-uk">accounting services</a> page.</p>
 <h2>Who runs the firm</h2>
-<p>NextGen was founded by Ahmed ACA, an ICAEW Chartered Accountant, supported by a team of ACCA-qualified accountants with more than ten years in UK finance across hospitality, real estate and consulting. Work is prepared by qualified accountants and reviewed by a Chartered Accountant before it goes to you, HMRC or Companies House.</p>
+<p>NextGen was founded by Sheryar Ahmed ACA FCCA, an ICAEW Chartered Accountant, supported by a team of ACCA-qualified accountants with more than ten years in UK finance across hospitality, real estate and consulting. Work is prepared by qualified accountants and reviewed by a Chartered Accountant before it goes to you, HMRC or Companies House.</p>
 <h2>How to verify us</h2>
 <ul><li>ICAEW Find a Chartered Accountant: <a href="https://find.icaew.com/firms/luton/nextgen/Z1qgR7E" rel="noopener">our ICAEW listing</a>, firm number C011010236.</li>
 <li>The firm is supervised for anti-money laundering and holds professional indemnity insurance.</li>
@@ -316,7 +316,7 @@ page('about','About NextGen Chartered Accountant | ICAEW Firm, UK',
 <h2>Contact</h2>
 <p>Phone or WhatsApp +44 7591 246395, email info@nextgenca.co.uk, or <a href="/book">book a free 15-minute call</a>. We reply within 1 hour, Monday to Saturday.</p>
 """+CTA,
- [{"@context":"https://schema.org","@type":"AboutPage","name":"About NextGen Chartered Accountant","url":"https://nextgenca.co.uk/about","mainEntity":{"@type":"AccountingService","@id":"https://nextgenca.co.uk/#org","name":"NextGen Chartered Accountant","alternateName":["NextGen Chartered Accountants","NextGen CA"],"url":"https://nextgenca.co.uk/","description":"UK firm of Chartered Accountants based in Luton, England. ICAEW member firm led by S. Ahmed ACA.","address":{"@type":"PostalAddress","streetAddress":"Runham Close","addressLocality":"Luton","addressRegion":"Bedfordshire","postalCode":"LU4 0HA","addressCountry":"GB"},"areaServed":{"@type":"Country","name":"United Kingdom"},"founder":{"@type":"Person","name":"Ahmed","honorificSuffix":"ACA"},"memberOf":{"@type":"Organization","name":"ICAEW","url":"https://www.icaew.com/"},"identifier":"ICAEW firm number C011010236","telephone":"+447591246395","sameAs":["https://www.linkedin.com/company/nextgen-chartered-accountant","https://www.facebook.com/nextgencharteredaccountant","https://www.instagram.com/nextgencharteredaccountant/","https://www.tiktok.com/@nextgenca.co.uk","https://www.youtube.com/@nextgencharteredaccountant","https://find.icaew.com/firms/luton/nextgen/Z1qgR7E","https://www.google.com/maps?cid=8530750263220794709"],"hasMap":"https://www.google.com/maps?cid=8530750263220794709"}},
+ [{"@context":"https://schema.org","@type":"AboutPage","name":"About NextGen Chartered Accountant","url":"https://nextgenca.co.uk/about","mainEntity":{"@type":"AccountingService","@id":"https://nextgenca.co.uk/#org","name":"NextGen Chartered Accountant","alternateName":["NextGen Chartered Accountants","NextGen CA"],"url":"https://nextgenca.co.uk/","description":"UK firm of Chartered Accountants based in Luton, England. ICAEW member firm led by Sheryar Ahmed ACA FCCA.","address":{"@type":"PostalAddress","streetAddress":"Runham Close","addressLocality":"Luton","addressRegion":"Bedfordshire","postalCode":"LU4 0HA","addressCountry":"GB"},"areaServed":{"@type":"Country","name":"United Kingdom"},"founder":{"@type":"Person","name":"Sheryar Ahmed","honorificSuffix":"ACA FCCA"},"memberOf":{"@type":"Organization","name":"ICAEW","url":"https://www.icaew.com/"},"identifier":"ICAEW firm number C011010236","telephone":"+447591246395","sameAs":["https://www.linkedin.com/company/nextgen-chartered-accountant","https://www.facebook.com/nextgencharteredaccountant","https://www.instagram.com/nextgencharteredaccountant/","https://www.tiktok.com/@nextgenca.co.uk","https://www.youtube.com/@nextgencharteredaccountant","https://find.icaew.com/firms/luton/nextgen/Z1qgR7E","https://www.google.com/maps?cid=8530750263220794709"],"hasMap":"https://www.google.com/maps?cid=8530750263220794709"}},
   {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://nextgenca.co.uk/"},{"@type":"ListItem","position":2,"name":"About","item":"https://nextgenca.co.uk/about"}]}])
 
 page('accountants-in-luton','Chartered Accountants in Luton, Bedfordshire | NextGen Chartered Accountant',
@@ -391,7 +391,7 @@ page('complaints','Complaints Procedure | NextGen Chartered Accountant','How to 
 <li>Tell us what happened, when, and what you would like us to do.</li></ul>
 <h2>What we will do</h2>
 <ul><li>Acknowledge your complaint within 5 working days.</li>
-<li>Our founder, Ahmed ACA, will look into it and may contact you for more detail.</li>
+<li>Our founder, Sheryar Ahmed ACA FCCA, will look into it and may contact you for more detail.</li>
 <li>Send you a written response, normally within 4 weeks, explaining what we found and what we will do.</li></ul>
 <h2>If you are still not satisfied</h2>
 <p>NextGen Chartered Accountant is an ICAEW member firm (firm number C011010236). If we have not resolved your complaint, you can raise it with the Institute of Chartered Accountants in England and Wales. Details are at <a href="https://www.icaew.com/complaints">icaew.com/complaints</a>.</p>''')
@@ -426,18 +426,18 @@ for k,h in PAGES.items():
 s=idx
 if '<a href="/insights">Insights</a>' not in s:
     s=s.replace('      <a href="#questions">Questions</a>','      <a href="/insights">Insights</a>\n      <a href="#questions">Questions</a>',1)
-latest=''.join(f'<article class="post"><p class="post-meta">{html.escape(p.get("label",nice(p["date"])))}</p><p class="post-by">By Ahmed ACA, founder of NextGen Chartered Accountant</p><h3><a href="/insights/{p["slug"]}">{html.escape(p["title"])}</a></h3><p>{html.escape(p["summary"])}</p></article>' for p in RECENT_POSTS[:4])
+latest=''.join(f'<article class="post"><p class="post-meta">{html.escape(p.get("label",nice(p["date"])))}</p><p class="post-by">By Sheryar Ahmed ACA FCCA, founder of NextGen Chartered Accountant</p><h3><a href="/insights/{p["slug"]}">{html.escape(p["title"])}</a></h3><p>{html.escape(p["summary"])}</p></article>' for p in RECENT_POSTS[:4])
 INS=f'''<!--insights-->
 <section id="insights">
   <div class="wrap">
     <div class="head">
       <p class="eyebrow">Insights</p>
       <h2>New rules, explained</h2>
-      <p class="lead">Every week Ahmed ACA, founder of NextGen Chartered Accountant, reviews the latest HMRC and Companies House changes and explains what they mean for you.</p>
+      <p class="lead">Every week Sheryar Ahmed ACA FCCA, founder of NextGen Chartered Accountant, reviews the latest HMRC and Companies House changes and explains what they mean for you.</p>
     </div>
     <div class="ins-grid">
       <div><h3 style="margin:0 0 6px">Latest articles</h3>{latest}<p style="margin-top:16px"><a class="btn btn-navy" href="/insights">All articles</a></p></div>
-      <div><h3 style="margin:0 0 6px">Latest from HMRC and Companies House</h3><div id="govuk-updates" class="updates" data-max="4"><p class="note">Loading the latest updates…</p></div><p class="note">Live from GOV.UK.</p></div>
+      <div><h3 style="margin:0 0 6px">Latest from HMRC and Companies House</h3><div id="govuk-updates" class="updates" data-max="4"><ul class="updates-fallback"><li><a href="https://www.gov.uk/government/organisations/hm-revenue-customs">HMRC news and announcements on GOV.UK</a></li><li><a href="https://www.gov.uk/government/organisations/companies-house">Companies House news on GOV.UK</a></li><li><a href="/insights">Our plain-English guides to the latest tax changes</a></li></ul></div><p class="note">Live from GOV.UK.</p></div>
     </div>
   </div>
 </section>
@@ -451,7 +451,7 @@ if RECENT_POSTS:
     lp=RECENT_POSTS[0]
     if '<div class="hero-side">' not in s:
         s=s.replace('   <aside class="cal"','   <div class="hero-side">\n   <aside class="cal"',1).replace('   </aside>','   </aside>\n   </div>',1)
-    s=s.replace('   <div class="hero-side">\n',f'   <div class="hero-side">\n    <!--latest-->\n    <a class="hero-latest" href="/insights/{lp["slug"]}"><span>Latest from Ahmed ACA, founder of NextGen Chartered Accountant</span><b>{html.escape(lp["title"])}</b><i>Read the article →</i></a>\n    <!--/latest-->\n',1)
+    s=s.replace('   <div class="hero-side">\n',f'   <div class="hero-side">\n    <!--latest-->\n    <a class="hero-latest" href="/insights/{lp["slug"]}"><span>Latest from Sheryar Ahmed ACA FCCA, founder of NextGen Chartered Accountant</span><b>{html.escape(lp["title"])}</b><i>Read the article →</i></a>\n    <!--/latest-->\n',1)
 old_foot=re.search(r'<footer>.*?</footer>',s,re.S).group(0)
 new_foot=re.search(r'<footer>.*?</footer>',FOOT,re.S).group(0).replace('href="/#','href="#')
 new_foot = new_foot.replace('<li><a href="/privacy">', '<li><a href="/review">Leave a review</a></li><li><a href="/privacy">', 1)

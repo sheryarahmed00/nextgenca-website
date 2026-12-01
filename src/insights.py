@@ -34,7 +34,7 @@ for p in POSTS:
         {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://nextgenca.co.uk/"},{"@type":"ListItem","position":2,"name":"Insights","item":"https://nextgenca.co.uk/insights"},{"@type":"ListItem","position":3,"name":p['title'],"item":url}]}]
     page('insights/'+p['slug'],p['title']+' | NextGen Chartered Accountant',p['summary'],body,ld,image=('https://nextgenca.co.uk/social/'+p['slug']+'.png') if os.path.exists(R+'social/'+p['slug']+'.png') else None,ogtype='article')
 
-cards=''.join(f'''<article class="post"><p class="post-meta">{html.escape(p.get('label',nice(p['date'])))}</p><p class="post-by">By Ahmed ACA, founder of NextGen Chartered Accountant</p><h3><a href="/insights/{p['slug']}">{html.escape(p['title'])}</a></h3><p>{html.escape(p['summary'])}</p><a href="/insights/{p['slug']}">Read the article</a></article>''' for p in RECENT_POSTS)
+cards=''.join(f'''<article class="post"><p class="post-meta">Published {nice(p['date'])}{(' · '+html.escape(p['label'])) if p.get('label') else ''}</p><p class="post-by">By Ahmed ACA, founder of NextGen Chartered Accountant</p><h3><a href="/insights/{p['slug']}">{html.escape(p['title'])}</a></h3><p>{html.escape(p['summary'])}</p><a href="/insights/{p['slug']}">Read the article</a></article>''' for p in RECENT_POSTS)
 page('insights','Insights: UK Tax and Accounting Updates | NextGen Chartered Accountant',
  'Plain-English articles on new UK tax rules, HMRC changes and deadlines by Ahmed ACA, founder of NextGen Chartered Accountant, with the latest HMRC and Companies House news.',
  f'''<p class="crumb"><a href="/">Home</a> / Insights</p>

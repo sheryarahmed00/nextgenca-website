@@ -426,7 +426,7 @@ for k,h in PAGES.items():
 s=idx
 if '<a href="/insights">Insights</a>' not in s:
     s=s.replace('      <a href="#questions">Questions</a>','      <a href="/insights">Insights</a>\n      <a href="#questions">Questions</a>',1)
-latest=''.join(f'<article class="post"><p class="post-meta">{html.escape(p.get("label",nice(p["date"])))}</p><p class="post-by">By Ahmed ACA, founder of NextGen Chartered Accountant</p><h3><a href="/insights/{p["slug"]}">{html.escape(p["title"])}</a></h3><p>{html.escape(p["summary"])}</p></article>' for p in RECENT_POSTS[:4])
+latest=''.join(f'<article class="post"><p class="post-meta">Published {nice(p["date"])}{(" · "+html.escape(p["label"])) if p.get("label") else ""}</p><p class="post-by">By Ahmed ACA, founder of NextGen Chartered Accountant</p><h3><a href="/insights/{p["slug"]}">{html.escape(p["title"])}</a></h3><p>{html.escape(p["summary"])}</p></article>' for p in RECENT_POSTS[:4])
 INS=f'''<!--insights-->
 <section id="insights">
   <div class="wrap">

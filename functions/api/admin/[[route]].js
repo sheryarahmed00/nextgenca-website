@@ -6,7 +6,7 @@ import {
   getSettings, renderLetter, sha256, nextInvoiceNumber, parsePence, gbp,
   SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, DEFAULT_LETTER, files, randomToken, hmac, FIRM_DOC_TYPES, ensureDocExtras, nextCertRef,
 } from "../../_shared/portal.js";
-import { backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
+import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
 
 import { chatList, chatPost, chatUnread, ensureChat } from "../../_shared/chat.js";
@@ -138,8 +138,19 @@ async function getClient(env, id, request) {
   await ensureDueSchema(env);
   // Agreements issued before every agreement got its own work line: add the missing line once (any status counts as having one).
   try {
-    const miss = await env.DB.prepare("SELECT e.service, e.period, e.created_at FROM engagements e WHERE e.client_id = ? AND NOT EXISTS (SELECT 1 FROM services s WHERE s.client_id = e.client_id AND s.service = e.service) GROUP BY e.service").bind(id).all();
-    for (const e of miss.results) await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, created_at, updated_at) VALUES (?, ?, ?, NULL, 'Not started', ?, ?, ?)").bind(id, e.service, e.period || null, e.created_at.slice(0, 10), e.created_at, e.created_at).run();
+    const miss = await env.DB.prepare("SELECT e.service, e.period, e.fee_pence, e.created_at FROM engagements e WHERE e.client_id = ? AND NOT EXISTS (SELECT 1 FROM services s WHERE s.client_id = e.client_id AND s.service = e.service) GROUP BY e.service").bind(id).all();
+    for (const e of miss.results) for (const part of splitYears(e.period, e.fee_pence))
+      await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, fee, created_at, updated_at) VALUES (?, ?, ?, NULL, 'Not started', ?, ?, ?, ?)").bind(id, e.service, part.period, e.created_at.slice(0, 10), part.pence ? gbp(part.pence) : null, e.created_at, e.created_at).run();
+    // a line made from a several-year agreement before lines were split by year: split it now; and fill in a missing fee from its agreement
+    const lines = await env.DB.prepare("SELECT s.id, s.period, s.fee, e.fee_pence, e.period AS e_period FROM services s JOIN engagements e ON e.client_id = s.client_id AND e.service = s.service AND COALESCE(e.period,'') = COALESCE(s.period,'') WHERE s.client_id = ?").bind(id).all();
+    for (const l of lines.results) {
+      const parts = splitYears(l.e_period, l.fee_pence);
+      if (parts.length > 1) {
+        await env.DB.prepare("UPDATE services SET period = ?, fee = COALESCE(NULLIF(fee,''), ?) WHERE id = ?").bind(parts[0].period, gbp(parts[0].pence), l.id).run();
+        const base = await env.DB.prepare("SELECT * FROM services WHERE id = ?").bind(l.id).first();
+        for (const p of parts.slice(1)) await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, fee, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, base.service, p.period, base.notes, base.status, base.start_date, gbp(p.pence), base.created_at, nowIso()).run();
+      } else if (!l.fee && l.fee_pence) await env.DB.prepare("UPDATE services SET fee = ? WHERE id = ?").bind(gbp(l.fee_pence), l.id).run();
+    }
   } catch (e) { console.log("work backfill", e && e.message); }
   const [c, sv, d, o, en, inv, cl] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(id),

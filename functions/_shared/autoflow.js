@@ -11,12 +11,23 @@ import {
 } from "./portal.js";
 
 // Creates the engagement letter, the invoice and the document checklist, then emails the client.
-export async function addWorkForAgreement(env, clientId, service, period, docsNeeded) {
-  const have = await env.DB.prepare("SELECT id FROM services WHERE client_id = ? AND service = ? AND COALESCE(period, '') = COALESCE(?, '') AND status NOT IN ('Submitted', 'Completed')").bind(clientId, service, period || null).first();
-  if (have) return;
+// "Year ends 30 Sep 2025 and 23 Sep 2026" is two pieces of work: one line per year, fee shared equally.
+export function splitYears(period, pence) {
+  const m = /^(years? (?:ends?|ended)) (.+)$/i.exec(String(period || "").trim());
+  const parts = m ? m[2].split(/\s*(?:,|\band\b|&)\s*/i).filter(Boolean) : [];
+  if (parts.length < 2 || parts.length > 6) return [{ period: period || null, pence }];
+  const each = pence ? Math.floor(pence / parts.length) : 0;
+  return parts.map((p, i) => ({ period: "Year ended " + p, pence: pence ? (i === parts.length - 1 ? pence - each * (parts.length - 1) : each) : 0 }));
+}
+const fmtFee = p => p ? "£" + (p / 100).toFixed(2) : null;
+export async function addWorkForAgreement(env, clientId, service, period, docsNeeded, pence) {
   const now = nowIso();
-  await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(clientId, service, period || null, docsNeeded ? "Waiting for your documents." : null, docsNeeded ? "Waiting for client" : "Not started", now.slice(0, 10), now, now).run();
+  for (const part of splitYears(period, pence)) {
+    const have = await env.DB.prepare("SELECT id FROM services WHERE client_id = ? AND service = ? AND COALESCE(period, '') = COALESCE(?, '') AND status NOT IN ('Submitted', 'Completed')").bind(clientId, service, part.period).first();
+    if (have) { await env.DB.prepare("UPDATE services SET fee = ? WHERE id = ? AND (fee IS NULL OR fee = '')").bind(fmtFee(part.pence), have.id).run(); continue; }
+    await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, fee, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(clientId, service, part.period, docsNeeded ? "Waiting for your documents." : null, docsNeeded ? "Waiting for client" : "Not started", now.slice(0, 10), fmtFee(part.pence), now, now).run();
+  }
 }
 export async function sendAgreementAndInvoice(env, request, c, { service, period, scope, pence, checklist, actor, idChecked, prepaid }) {
   const st = await getSettings(env);
@@ -45,7 +56,7 @@ export async function sendAgreementAndInvoice(env, request, c, { service, period
   if (items.length) await env.DB.batch(items.map(label => env.DB.prepare("INSERT INTO checklist (client_id, engagement_id, label, created_at) VALUES (?, ?, ?, ?)").bind(c.id, eid, label, now)));
   await env.DB.prepare("UPDATE clients SET stage = 'active', active = 1 WHERE id = ?").bind(c.id).run();
   // every agreement is a piece of work: list it under "Work and status" (unless the same work is already there, e.g. created with its deadline)
-  await addWorkForAgreement(env, c.id, service, period, items.length);
+  await addWorkForAgreement(env, c.id, service, period, items.length, pence);
   await audit(env, request, actor, idChecked ? "kyc_approved_and_agreement_sent" : "agreement_sent", `client#${c.id} ${service} ${gbp(pence)} ${number}${prepaid ? " (already paid)" : ""}`);
   await sendEmail(env, c.email, prepaid ? "Your NextGen agreement is ready to sign" : "Your NextGen agreement and invoice are ready",
     `Dear ${c.name},\n\n${idChecked ? "Thank you, your ID has been checked. " : ""}Your agreement${prepaid ? "" : " and invoice"} for ${service} (${gbp(pence)}) ${prepaid ? "is" : "are"} ready in your client portal.${prepaid ? " We have already received your payment, thank you (receipt: invoice " + number + ", paid)." : ""}\n\n1. Read and sign the agreement\n${prepaid ? "" : "2. Pay the invoice (" + number + ")\n"}${prepaid ? "2" : "3"}. Upload the documents on your checklist\n\nIt takes about 2 minutes on your phone: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);

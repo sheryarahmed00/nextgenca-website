@@ -48,9 +48,10 @@
   async function load() {
     try { me = await api("/api/associate/me"); }
     catch (e) {
-      if (e.status === 403 && /partner/i.test(e.message)) { location.replace("/partner"); return; }
-      if (e.status === 403) { location.replace("/portal"); return; }
-      $("loginBox").classList.remove("hide"); app.classList.add("hide"); $("who").classList.add("hide"); return;
+      // signed in as someone else (staff, client or partner) in this browser: show the associate login with a note
+      $("loginBox").classList.remove("hide"); app.classList.add("hide"); $("who").classList.add("hide");
+      if (e.status === 403) msg($("passForm").querySelector(".m"), "This browser is logged in to another NextGen portal (staff, client or partner). Log in below with your associate email, or use a private window.");
+      return;
     }
     $("loginBox").classList.add("hide"); app.classList.remove("hide");
     $("who").classList.remove("hide"); $("whoEmail").textContent = me.email;

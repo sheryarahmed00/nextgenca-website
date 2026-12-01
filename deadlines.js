@@ -102,7 +102,8 @@
       li.appendChild(l); li.appendChild(rgt); ul.appendChild(li);
     });
     box.appendChild(ul);
-    var foot = el("p", "dlt-foot"); foot.appendChild(document.createTextNode("General UK deadlines. A first year, or a changed year end, can have different dates. ")); var cta = el("a", null, "Ask us to track yours →"); cta.href = "#contact"; foot.appendChild(cta); box.appendChild(foot);
+    var cta = el("a", "dlt-cta", "Get a free deadline check"); cta.href = "#contact"; box.appendChild(cta);
+    var foot = el("p", "dlt-foot"); foot.appendChild(document.createTextNode("General UK deadlines. A first year, or a changed year end, can have different dates. We track the exact dates for every client.")); box.appendChild(foot);
   }
   render();
   var old = document.querySelector(".cal ul.dl-static"); if (old) old.hidden = true;

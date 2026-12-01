@@ -8,7 +8,7 @@ import {
   SERVICES, OTP_TTL_MS, OTP_MAX_ATTEMPTS, SESSION_MAX_MS, files, ensureDocExtras,
 } from "../../_shared/portal.js";
 import { stripePost, stripePing, bizCardRate, bizCardFee, ddFee } from "../../_shared/stripe.js";
-import { diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
+import { letterFor, diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
 
 const GENERIC_SENT = { ok: true, message: "If this email is registered with NextGen and has no password set yet, a 6-digit code is on its way (it expires in 10 minutes). If you have already set a password, log in with your password and authenticator code instead." };
 
@@ -465,7 +465,7 @@ async function findQuote(env, token) {
 }
 function publicQuote(q) {
   return { number: q.number, name: q.name, email: q.email, service: q.service, period: q.period, scope: q.scope,
-    fee: gbp(q.fee_pence), status: q.status, valid_until: q.valid_until, paid: !!q.prepaid, invite: q.kind === "invite", noId: !!q.no_kyc };
+    fee: gbp(q.fee_pence), status: q.status, valid_until: q.valid_until, paid: !!q.prepaid, invite: q.kind === "invite", noId: !!q.no_kyc, withLetter: !!q.with_letter };
 }
 async function viewQuote(env, request, token) {
   if (!(await rateLimit(env, "qview:" + clientIp(request), 60, 60 * 60 * 1000))) return bad("Too many requests.", 429);
@@ -476,7 +476,13 @@ async function viewQuote(env, request, token) {
     await quoteEvent(env, q.id, "viewed", clientIp(request));
     q.status = "viewed";
   }
-  return json({ quote: publicQuote(q) });
+  const out = { quote: publicQuote(q) };
+  if (q.with_letter && ["sent", "viewed"].includes(q.status)) out.letter = await quoteLetter(env, q);
+  return json(out);
+}
+// the letter shown with a quote is dated the day the quote was sent, so the text the client reads is the text they sign
+async function quoteLetter(env, q) {
+  return letterFor(env, { name: q.name, company: q.company, service: q.service, period: q.period, scope: q.scope, pence: q.fee_pence, date: q.created_at });
 }
 async function acceptQuote(env, request, token) {
   if (!(await rateLimit(env, "qaccept:" + clientIp(request), 10, 60 * 60 * 1000))) return bad("Too many attempts. Please try later.", 429);
@@ -489,6 +495,13 @@ async function acceptQuote(env, request, token) {
     return bad((why[q.status] || "This quote is no longer open.") + " Contact us if you need help.", 410);
   }
   const ip = clientIp(request);
+  let signedLetter = null;
+  if (q.with_letter && q.status !== "accepted") {
+    const name = cleanText(b.letter_name, 120);
+    if (!b.letter_agree) return bad("Please tick to confirm you have read and agree to the engagement letter.");
+    if (name.length < 3) return bad("Type your full name to sign the engagement letter.");
+    signedLetter = { text: await quoteLetter(env, q), name };
+  }
   let c = await env.DB.prepare("SELECT * FROM clients WHERE email = ?").bind(q.email).first();
   if (c && (!c.active || c.stage === "rejected")) return bad("Please contact us to continue.", 403);
   if (!c) {
@@ -499,6 +512,11 @@ async function acceptQuote(env, request, token) {
   }
   if (q.status !== "accepted") {
     await env.DB.prepare("UPDATE quotes SET status = 'accepted', accepted_at = ?, accepted_ip = ?, client_id = ? WHERE id = ?").bind(nowIso(), ip, c.id, q.id).run();
+    if (signedLetter) {
+      await env.DB.prepare("UPDATE quotes SET letter_text = ?, letter_name = ?, letter_signed_at = ?, letter_ip = ?, letter_ua = ? WHERE id = ?").bind(signedLetter.text, signedLetter.name, nowIso(), ip, cleanText(request.headers.get("user-agent"), 200), q.id).run();
+      await quoteEvent(env, q.id, "letter_signed", `"${signedLetter.name}" ${ip}`);
+      await audit(env, request, q.email, "agreement_signed_with_quote", `${q.number} ${q.service} by "${signedLetter.name}"`);
+    }
     await quoteEvent(env, q.id, "accepted", `${ip} ${cleanText(request.headers.get("user-agent"), 120)}`);
     await audit(env, request, q.email, "quote_accepted", q.number);
     // A client who was let in without an ID check must do it before any work that needs one.

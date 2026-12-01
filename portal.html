@@ -95,6 +95,14 @@
       <div id="qScopeBox" class="hide"><h3>What is included</h3><p id="qScope" style="white-space:pre-wrap"></p></div>
       <p class="muted" style="font-size:.85rem" id="qHow">NextGen is not VAT registered, so no VAT is added. After you accept: a quick ID check, then you sign the engagement letter and pay, and upload your documents. About 5 minutes on your phone.</p>
       <form id="quoteForm" novalidate>
+        <div id="qLetterBox" class="hide">
+          <h3>Your engagement letter</h3>
+          <p class="muted" style="font-size:.85rem;margin-top:-4px">These are the terms of our work for you. Please read them, then sign below. You can download a copy from your portal at any time.</p>
+          <div id="qLetter" style="white-space:pre-wrap;max-height:320px;overflow:auto;border:1px solid var(--rule);border-radius:8px;padding:12px 14px;background:#fafbfc;font-size:.88rem"></div>
+          <label for="qLetterName" style="margin-top:12px">Type your full name to sign</label>
+          <input id="qLetterName" name="letter_name" maxlength="120" autocomplete="name">
+          <label class="check"><input type="checkbox" name="letter_agree" value="1"> I have read and agree to the engagement letter</label>
+        </div>
         <label class="check"><input type="checkbox" name="consent" value="1"> I agree to the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a></label>
         <p style="margin-top:14px"><button class="btn gold wide" type="submit" id="qBtn">Accept and get started</button></p>
         <div id="quoteMsg" role="status" aria-live="polite"></div>
@@ -242,6 +250,6 @@
 </main>
 <script src="/js/vendor/qrcode.js?v=1"></script>
 <script src="/js/portal-common.js?v=20261201a"></script>
-<script src="/js/portal.js?v=20261130f"></script>
+<script src="/js/portal.js?v=20261201b"></script>
 </body>
 </html>

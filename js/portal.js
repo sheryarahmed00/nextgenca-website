@@ -33,7 +33,7 @@
   let quoteToken = null;
   async function openQuote(token) {
     try {
-      const { quote: q } = await api("/api/portal/quote/" + encodeURIComponent(token));
+      const { quote: q, letter } = await api("/api/portal/quote/" + encodeURIComponent(token));
       if (q.status === "sent" || q.status === "viewed") {
         quoteToken = token;
         $("qNumber").textContent = "Quote " + q.number;
@@ -52,6 +52,11 @@
         } else if (q.noId) {
           $("qHow").textContent = q.paid ? "Next: read and sign the engagement letter online. About 2 minutes on your phone." : "Next: read and sign the engagement letter online, then pay securely. About 2 minutes on your phone.";
         }
+        if (letter) {
+          $("qLetter").textContent = letter; $("qLetterBox").classList.remove("hide");
+          $("qBtn").textContent = q.paid ? "Accept and sign" : "Accept, sign and get started";
+          $("qHow").textContent = "NextGen is not VAT registered, so no VAT is added. " + (q.noId ? "" : "After you accept and sign: a quick ID check (UK law requires accountants to check who their clients are), then ") + (q.paid ? "your portal opens and you can upload your documents." : (q.noId ? "After you accept and sign: " : "") + "you pay and upload your documents.");
+        }
         show("stepQuote");
         return true;
       }
@@ -66,10 +71,13 @@
   $("quoteForm").addEventListener("submit", async ev => {
     ev.preventDefault();
     const f = ev.target; msg($("quoteMsg"), "");
+    const withLetter = !$("qLetterBox").classList.contains("hide");
+    if (withLetter && !f.elements.letter_agree.checked) { msg($("quoteMsg"), "Please tick to confirm you agree to the engagement letter."); return; }
+    if (withLetter && f.elements.letter_name.value.trim().length < 3) { msg($("quoteMsg"), "Type your full name to sign the engagement letter."); return; }
     if (!f.elements.consent.checked) { msg($("quoteMsg"), "Please tick the box to agree to our privacy notice."); return; }
     busy(f, true);
     try {
-      const r = await api("/api/portal/quote/" + quoteToken + "/accept", { method: "POST", body: { consent: true } });
+      const r = await api("/api/portal/quote/" + quoteToken + "/accept", { method: "POST", body: withLetter ? { consent: true, letter_agree: true, letter_name: f.elements.letter_name.value.trim() } : { consent: true } });
       history.replaceState(null, "", "/portal");
       if (r.next === "password") { $("pEmail").value = r.email; show("stepEmail"); msg($("passMsg"), r.message, true); $("pPass").focus(); }
       else toCode(r.email, r.message);

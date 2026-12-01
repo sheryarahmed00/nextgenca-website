@@ -29,18 +29,24 @@ export async function addWorkForAgreement(env, clientId, service, period, docsNe
       .bind(clientId, service, part.period, docsNeeded ? "Waiting for your documents." : null, docsNeeded ? "Waiting for client" : "Not started", now.slice(0, 10), fmtFee(part.pence), now, now).run();
   }
 }
-export async function sendAgreementAndInvoice(env, request, c, { service, period, scope, pence, checklist, actor, idChecked, prepaid }) {
+// The engagement letter text for a client and a piece of work (also shown with a quote when it is sent with the letter).
+export async function letterFor(env, { name, company, service, period, scope, pence, date }) {
   const st = await getSettings(env);
-  const letter = renderLetter(st.letter_template || DEFAULT_LETTER, {
-    date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
-    name: c.name, company: c.company, service, period, scope: scope || "", fee: gbp(pence),
+  return renderLetter(st.letter_template || DEFAULT_LETTER, {
+    date: (date ? new Date(date) : new Date()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
+    name, company, service, period, scope: scope || "", fee: gbp(pence),
   });
+}
+export async function sendAgreementAndInvoice(env, request, c, { service, period, scope, pence, checklist, actor, idChecked, prepaid, signed }) {
+  // signed: the client already read and signed this exact letter when accepting the quote
+  const letter = signed && signed.text ? signed.text : await letterFor(env, { name: c.name, company: c.company, service, period, scope, pence });
   const now = nowIso();
   // An agreement is always created together with its invoice. One left without an invoice comes from a failed attempt: remove it so the client never sees a duplicate.
   await env.DB.prepare("DELETE FROM engagements WHERE client_id = ? AND status = 'sent' AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.engagement_id = engagements.id)").bind(c.id).run();
   const e = await env.DB.prepare("INSERT INTO engagements (client_id, service, period, scope, fee_pence, letter_text, letter_hash, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'sent', ?)")
     .bind(c.id, service, period || null, scope || null, pence, letter, await sha256(letter), now).run();
   const eid = e.meta.last_row_id;
+  if (signed && signed.text) await env.DB.prepare("UPDATE engagements SET status = 'signed', signed_name = ?, signed_at = ?, signed_ip = ?, signed_ua = ? WHERE id = ?").bind(signed.name, signed.at, signed.ip, signed.ua, eid).run();
   let number;
   try {
     number = await nextInvoiceNumber(env);
@@ -58,6 +64,10 @@ export async function sendAgreementAndInvoice(env, request, c, { service, period
   // every agreement is a piece of work: list it under "Work and status" (unless the same work is already there, e.g. created with its deadline)
   await addWorkForAgreement(env, c.id, service, period, items.length, pence);
   await audit(env, request, actor, idChecked ? "kyc_approved_and_agreement_sent" : "agreement_sent", `client#${c.id} ${service} ${gbp(pence)} ${number}${prepaid ? " (already paid)" : ""}`);
+  if (signed && signed.text) {
+    await sendEmail(env, c.email, prepaid ? "Your NextGen portal is ready" : "Your NextGen invoice is ready",
+      `Dear ${c.name},\n\n${idChecked ? "Thank you, your ID has been checked. " : ""}Thank you for signing the engagement letter for ${service}. ${prepaid ? "We have already received your payment, so you can upload your documents in your client portal now." : "Your invoice " + number + " (" + gbp(pence) + ") is ready in your client portal. You can pay by bank transfer, card, Apple Pay or Google Pay, then upload your documents."}\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nA copy of the signed letter is in the portal under Agreements.\n\nKind regards,\nNextGen Chartered Accountant`);
+  } else
   await sendEmail(env, c.email, prepaid ? "Your NextGen agreement is ready to sign" : "Your NextGen agreement and invoice are ready",
     `Dear ${c.name},\n\n${idChecked ? "Thank you, your ID has been checked. " : ""}Your agreement${prepaid ? "" : " and invoice"} for ${service} (${gbp(pence)}) ${prepaid ? "is" : "are"} ready in your client portal.${prepaid ? " We have already received your payment, thank you (receipt: invoice " + number + ", paid)." : ""}\n\n1. Read and sign the agreement\n${prepaid ? "" : "2. Pay the invoice (" + number + ")\n"}${prepaid ? "2" : "3"}. Upload the documents on your checklist\n\nIt takes about 2 minutes on your phone: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
   return { engagement_id: eid, invoice: number };
@@ -257,6 +267,10 @@ export async function ensureQuoteTables(env) {
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN kind TEXT NOT NULL DEFAULT 'quote'").run(); } catch (e) { /* column already there */ }
   // no_kyc: staff chose to skip the ID check for this quote (e.g. a one-off consultation). id_skipped marks a client who has never been ID checked.
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN no_kyc INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }
+  // with_letter: the engagement letter is sent with the quote and signed when the client accepts (chosen per quote)
+  for (const col of ["with_letter INTEGER NOT NULL DEFAULT 0", "letter_text TEXT", "letter_name TEXT", "letter_signed_at TEXT", "letter_ip TEXT", "letter_ua TEXT"]) {
+    try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN " + col).run(); } catch (e) { /* column already there */ }
+  }
   try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_skipped INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }
   for (const col of ["due_date TEXT", "due_label TEXT"]) { try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN " + col).run(); } catch (e) { /* column already there */ } }
 }
@@ -306,8 +320,9 @@ export async function invoiceFromQuote(env, request, c, q, actor, idChecked) {
   if (q.kind === "invite") return activateFromInvite(env, request, c, q, actor, idChecked);
   let checklist = [];
   try { checklist = JSON.parse(q.checklist || "[]"); } catch (e) {}
+  const signed = q.with_letter && q.letter_signed_at && q.letter_text ? { text: q.letter_text, name: q.letter_name, at: q.letter_signed_at, ip: q.letter_ip, ua: q.letter_ua } : null;
   const r = await sendAgreementAndInvoice(env, request, c, {
-    service: q.service, period: q.period, scope: q.scope, pence: q.fee_pence, checklist, actor, idChecked, prepaid: !!q.prepaid,
+    service: q.service, period: q.period, scope: q.scope, pence: q.fee_pence, checklist, actor, idChecked, prepaid: !!q.prepaid, signed,
   });
   await closeQuote(env, q.id, r.invoice, actor);
   if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Quote ${q.number} accepted and invoiced`, `${c.name} <${c.email}> accepted quote ${q.number} (${q.service}, ${gbp(q.fee_pence)}).${idChecked ? " The ID check passed." : ""}\n\nThe engagement letter and invoice ${r.invoice} were sent automatically. ${q.prepaid ? "The quote was marked as already paid, so the invoice is recorded as paid; the client only needs to sign." : "Nothing to do until they sign and pay."}`);

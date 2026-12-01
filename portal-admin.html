@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/portal.css?v=20261130f">
+<link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261130b">
 </head>
@@ -28,6 +29,7 @@
       <button role="tab" aria-selected="false" data-tab="tOrders">Orders <span id="newCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tEnquiries">Enquiries &amp; Calls <span id="enqCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tPartners">Partners <span id="partnerCount"></span></button>
+      <button role="tab" aria-selected="false" data-tab="tAssoc">Outsourcing <span id="assocCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tAudit">Activity log</button>
       <button role="tab" aria-selected="false" data-tab="tSettings">Settings</button>
       <span style="flex:1"></span>
@@ -149,6 +151,29 @@
       </div>
     </div>
 
+    <div class="tab hide" id="tAssoc">
+      <div id="assocList">
+        <div class="card">
+          <div class="row" style="justify-content:space-between"><h2>Outsourcing – our associates</h2>
+            <button class="btn gold small" id="newAssocBtn" type="button">+ Invite associate</button></div>
+          <p class="muted">Accountants or firms we give our work to. Each one gives their details, uploads ID, proof of address and qualification (or does the online ID check) and signs the subcontractor agreement before you activate them. You set the fee on every job.</p>
+          <form id="newAssocForm" class="hide" novalidate style="margin-top:12px">
+            <div class="grid2">
+              <div><label>Name *</label><input name="name" maxlength="120"></div>
+              <div><label>Email (they log in with it) *</label><input name="email" type="email"></div>
+              <div><label>Firm (if any)</label><input name="company" maxlength="150"></div>
+              <div><label>How we pay them</label><select name="pay_terms"><option value="per_job">Per job, within 14 days of approval</option><option value="monthly">Monthly, by the 10th of the next month</option></select></div>
+            </div>
+            <p style="margin-top:12px"><button class="btn" type="submit">Create and email the invitation</button></p>
+            <div class="m" role="status"></div>
+          </form>
+          <div id="assocBox" style="margin-top:14px"></div>
+        </div>
+        <div class="card"><h2>All open outsourced jobs</h2><div id="assocJobs"></div></div>
+      </div>
+      <div id="assocView"></div>
+    </div>
+
     <div class="tab hide" id="tPartners">
       <div id="partnersList">
         <div class="card">
@@ -183,9 +208,10 @@
     </div>
   </section>
 </main>
-<script src="/js/portal-common.js?v=20261130b"></script>
+<script src="/js/portal-common.js?v=20261201a"></script>
 <script src="/js/portal-admin.js?v=20261130j"></script>
 <script src="/js/portal-enquiries.js?v=20261130b"></script>
+<script src="/js/portal-associates.js?v=20261201a"></script>
 <script src="/js/portal-partners.js?v=20261130f"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>
 </body>

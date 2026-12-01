@@ -6,6 +6,7 @@
 // Passwords are stored as PBKDF2-SHA256 hashes (100,000 rounds, random salt per user).
 import { json, bad, ensureSchema, sameOrigin, getSession, createSession, sessionCookie, audit, rateLimit, clientIp, safeEqual, randomToken, nowIso, cleanEmail, SESSION_MAX_MS } from "../../_shared/portal.js";
 import { ensurePartnerSchema, partnerOfEmail } from "../../_shared/partners.js";
+import { associateOfEmail } from "../../_shared/associates.js";
 
 const ROUNDS = 100000;
 async function hashPassword(password, saltHex) {
@@ -32,16 +33,18 @@ export async function onRequestPost({ request, env, params }) {
       const row = await env.DB.prepare("SELECT * FROM partner_logins WHERE email = ?").bind(email).first();
       const h = await hashPassword(password, row ? row.salt : "00".repeat(16)); // always hash, so an unknown email takes as long as a wrong password
       if (!row || !safeEqual(h, row.pass_hash)) return fail();
-      if (!(await partnerOfEmail(env, email))) return fail(); // removed from the partner since the password was set
-      const token = await createSession(env, request, email, "partner", null);
-      await audit(env, request, email, "login_ok", "partner (password)");
-      return json({ ok: true, role: "partner" }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
+      // the same password login serves partner firms and associates
+      const role = (await partnerOfEmail(env, email)) ? "partner" : (await associateOfEmail(env, email)) ? "associate" : null;
+      if (!role) return fail(); // removed since the password was set
+      const token = await createSession(env, request, email, role, null);
+      await audit(env, request, email, "login_ok", role + " (password)");
+      return json({ ok: true, role }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
     }
 
     if (route === "password") {
       const s = await getSession(env, request);
       if (!s) return bad("Please log in.", 401);
-      if (s.role !== "partner") return bad("Not allowed.", 403);
+      if (s.role !== "partner" && s.role !== "associate") return bad("Not allowed.", 403);
       const password = String(b.password || "");
       if (password.length < 10 || password.length > 200) return bad("Password must be at least 10 characters.");
       if (password.toLowerCase().includes(s.email.split("@")[0].toLowerCase())) return bad("Password must not contain your email name.");

@@ -1,0 +1,19 @@
+.a-track{grid-template-columns:repeat(6,1fr);margin:6px 0 14px}
+.a-jobs{display:grid;gap:12px}
+.a-job{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid var(--rule);border-left:4px solid var(--navy);border-radius:8px;padding:14px 16px;cursor:pointer}
+.a-job:hover{border-color:var(--gold)}.a-job.offer{border-left-color:var(--gold);background:#fffcf3}.a-job.late{border-left-color:#b42318}
+.a-job .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.a-job .meta{font-size:.85rem;color:var(--muted);margin-top:4px}
+.a-bar{height:6px;background:#eef0f4;border-radius:6px;margin-top:10px;overflow:hidden}.a-bar i{display:block;height:100%;background:var(--gold)}
+.a-files{display:grid;gap:6px;margin:8px 0}.a-files a{font-size:.9rem}
+.a-box{border:1px solid var(--rule);border-radius:8px;padding:14px 16px;margin-top:14px;background:#fcfcfd}
+.a-box h3{margin:0 0 8px;font-size:1rem}
+.a-hist{font-size:.86rem;display:grid;gap:4px;max-height:240px;overflow:auto}
+.a-money{display:grid;grid-template-columns:repeat(3,auto);gap:4px 18px;font-size:.92rem;margin:8px 0}.a-money b{font-weight:700}
+.a-margin{color:#1c7a43;font-weight:700}.a-loss{color:#b42318;font-weight:700}
+.pill.Offered{background:#fff4e0;color:#8a5a00}.pill.Accepted{background:#eef1f7;color:#33415c}.pill.Submitted-for-review{background:#fff4e0;color:#8a5a00}
+.pill.Changes-requested{background:#fdecea;color:#b42318}.pill.Approved{background:#e8f5ee;color:#1c7a43}.pill.Paid{background:#e8f5ee;color:#1c7a43}.pill.Declined{background:#f2f2f2;color:#666}
+.badge-new{display:inline-block;background:#c0392b;color:#fff;border-radius:10px;font-size:.72rem;font-weight:700;padding:1px 7px;margin-left:6px}
+@media (max-width:760px){.a-track{grid-template-columns:1fr 1fr 1fr;gap:10px}.a-money{grid-template-columns:auto auto}}
+.pnote{background:#fff8e6;border:1px solid #f0dca0;border-radius:6px;padding:8px 10px;margin:8px 0;white-space:pre-wrap}
+.a-track li small{display:block;font-weight:500;color:var(--muted);font-size:.7rem;margin-top:2px}

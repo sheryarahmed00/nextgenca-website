@@ -15,6 +15,7 @@
       const me = await api("/api/portal/me");
       if (me.role === "admin") { location.replace("/portal-admin"); return; }
       if (me.role === "partner") { location.replace("/partner"); return; }
+      if (me.role === "associate") { location.replace("/associate"); return; }
       currentEmail = me.email; await afterLogin();
     } catch (e) { show("stepEmail"); }
     try {
@@ -185,6 +186,7 @@
       const r = await api("/api/portal/login/verify", { method: "POST", body: { email: currentEmail, code: $("code").value } });
       if (r.role === "admin") { location.replace("/portal-admin"); return; }
       if (r.role === "partner") { location.replace("/partner"); return; }
+      if (r.role === "associate") { location.replace("/associate"); return; }
       await afterLogin();
     } catch (e) { msg($("codeMsg"), e.message); }
     busy(f, false);

@@ -65,7 +65,7 @@
     async function pull() {
       if (busyNow || document.hidden) return; busyNow = true;
       try {
-        const r = await api(url + "?after=" + last);
+        const r = await api(url + (url.includes("?") ? "&" : "?") + "after=" + last);
         const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
         if (r.messages.length) { r.messages.forEach(add); if (atEnd || last === 0) list.scrollTop = list.scrollHeight; if (opts.onNew) opts.onNew(r.messages); }
         else if (empty && !list.firstChild) list.append(el("p", { class: "muted", style: "margin:auto" }, opts.empty || "No messages yet."));
@@ -98,7 +98,7 @@
   (function idleLogout() {
     const IDLE_MS = 5 * 60 * 1000;
     const isAdmin = location.pathname.startsWith("/portal-admin");
-    const back = isAdmin ? "/staff-login?timeout=1" : location.pathname.startsWith("/partner") ? "/partner?timeout=1" : "/portal?timeout=1";
+    const back = isAdmin ? "/staff-login?timeout=1" : location.pathname.startsWith("/partner") ? "/partner?timeout=1" : location.pathname.startsWith("/associate") ? "/associate?timeout=1" : "/portal?timeout=1";
     let last = Date.now(), lastPing = Date.now(), done = false;
     const loggedIn = () => { const b = document.getElementById("logoutBtn"); return b && b.offsetParent !== null; };
     const activity = () => {

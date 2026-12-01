@@ -13,6 +13,7 @@ import { diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, 
 const GENERIC_SENT = { ok: true, message: "If this email is registered with NextGen and has no password set yet, a 6-digit code is on its way (it expires in 10 minutes). If you have already set a password, log in with your password and authenticator code instead." };
 
 import { partnerOfEmail } from "../../_shared/partners.js";
+import { associateOfEmail } from "../../_shared/associates.js";
 import { chatList, chatPost, chatUnreadForClient } from "../../_shared/chat.js";
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -112,6 +113,8 @@ async function loginRequest(env, request, knownEmail) {
   }
   // partner firms (white-label partners) log in with an email code and land on /partner
   if (!allowed) { try { allowed = !!(await partnerOfEmail(env, email)); } catch (e) {} }
+  // associates (accountants NextGen outsources work to) log in the same way and land on /associate
+  if (!allowed) { try { allowed = !!(await associateOfEmail(env, email)); } catch (e) {} }
   if (!allowed) {
     await audit(env, request, email, "login_code_unknown_email");
     return json(GENERIC_SENT); // same answer so nobody can test which emails are clients
@@ -154,7 +157,10 @@ async function loginVerify(env, request) {
     const c = await env.DB.prepare("SELECT id FROM clients WHERE email = ? AND active = 1").bind(email).first();
     let partner = null;
     if (!c) { try { partner = await partnerOfEmail(env, email); } catch (e) {} }
+    let assoc = null;
+    if (!c && !partner) { try { assoc = await associateOfEmail(env, email); } catch (e) {} }
     if (partner) role = "partner";
+    else if (assoc) role = "associate";
     else if (!c) return fail("This account is not active.");
     else clientId = c.id;
   }

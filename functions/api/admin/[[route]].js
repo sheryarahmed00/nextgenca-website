@@ -116,8 +116,30 @@ export async function onRequest(context) {
 
 async function body(request) { try { return await request.json(); } catch { return {}; } }
 
+// Anyone who has paid us shows as a client: an enquiry marked Paid, Draft shared, Draft approved, Completed or Monthly client
+// becomes a client record (no email is sent, no portal invite) if there is none yet for that email.
+const PAID_ENQUIRY = ["Paid", "Draft shared", "Draft approved", "Completed", "Monthly client"];
+async function clientsFromPaidEnquiries(env, request) {
+  let rows = [];
+  try {
+    rows = (await env.DB.prepare(`SELECT e.id, e.email, e.name, e.phone, e.service FROM enquiries e WHERE e.status IN (${PAID_ENQUIRY.map(() => "?").join(",")})
+      AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.email = LOWER(e.email))`).bind(...PAID_ENQUIRY).all()).results;
+  } catch (e) { return; }
+  for (const e of rows) {
+    const email = cleanEmail(e.email);
+    if (!email || isAdminEmail(env, email)) continue;
+    try { if (await env.DB.prepare("SELECT 1 FROM partner_users WHERE email = ?").bind(email).first()) continue; } catch (er) {}
+    try { if (await env.DB.prepare("SELECT 1 FROM associates WHERE email = ?").bind(email).first()) continue; } catch (er) {}
+    const raw = cleanText(e.name, 150) || email.split("@")[0], m = /^(.*?)\s*\((.+)\)\s*$/.exec(raw);
+    const name = (m ? m[1] : raw).slice(0, 120), company = m ? m[2].slice(0, 150) : null;
+    const r = await env.DB.prepare("INSERT INTO clients (email, name, company, phone, active, wanted_service, signup_note, created_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)")
+      .bind(email, name, company, cleanText(e.phone, 40) || null, e.service || null, "Paid client from enquiry E-" + String(e.id).padStart(4, "0"), nowIso()).run();
+    await audit(env, request, "system", "client_from_paid_enquiry", `#${r.meta.last_row_id} ${email} (enquiry E-${String(e.id).padStart(4, "0")})`);
+  }
+}
 async function listClients(env, request) {
   await ensurePartnerSchema(env); await ensureChat(env);
+  await clientsFromPaidEnquiries(env, request);
   const q = cleanText(new URL(request.url).searchParams.get("q"), 100).toLowerCase();
   const like = "%" + q.replace(/[%_]/g, "") + "%";
   const r = await env.DB.prepare(`SELECT c.*,

@@ -163,7 +163,10 @@
     const approvalRow = el("label", { class: "row", style: "font-weight:600" }, el("input", { type: "checkbox", name: "approval", value: "1", checked: true, style: "width:auto" }), " Client must approve before we file");
     const validRow = el("div", {}, el("label", {}, "Valid until (optional)"), el("input", { type: "date", name: "valid_until" }));
     const noteLabel = el("label", {});
-    const syncType = () => { const t = typeSel.value; hint.textContent = hints[t]; noteLabel.textContent = t === "draft" ? "Questions for the client (they must answer before approving)" : "Note to the client (optional)"; approvalRow.classList.toggle("hide", t !== "final"); validRow.classList.toggle("hide", t !== "certificate"); };
+    const syncType = () => { const t = typeSel.value; hint.textContent = hints[t]; noteLabel.textContent = t === "draft" ? "Questions for the client (they must answer before approving)" : "Note to the client (optional)"; approvalRow.classList.toggle("hide", t !== "final" && t !== "draft");
+      // a draft always needs the client's approval, so the tick is shown fixed on
+      const box = approvalRow.querySelector("input"); box.disabled = t === "draft"; if (t === "draft") box.checked = true;
+      approvalRow.lastChild.textContent = t === "draft" ? " Client must approve before we file (always for drafts)" : " Client must approve before we file"; validRow.classList.toggle("hide", t !== "certificate"); };
     typeSel.addEventListener("change", syncType);
     const up = el("form", { novalidate: true, class: "sendbox" },
       el("div", { class: "grid2" },

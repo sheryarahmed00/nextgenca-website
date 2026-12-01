@@ -5,6 +5,7 @@ import {
   checkUpload, sniffOk, downloadResponse, nowIso, sendEmail, storeUpload,
   getSettings, renderLetter, sha256, nextInvoiceNumber, parsePence, gbp,
   SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, DEFAULT_LETTER, files, randomToken, hmac, FIRM_DOC_TYPES, ensureDocExtras, nextCertRef,
+  isAdminEmail,
 } from "../../_shared/portal.js";
 import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
@@ -84,11 +85,27 @@ export async function onRequest(context) {
     if ((x = route.match(/^clients\/(\d+)\/documents$/)) && m === "POST") return await uploadDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^documents\/(\d+)$/)) && m === "DELETE") return await deleteDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^documents\/(\d+)\/download$/)) && m === "GET") return await downloadDoc(env, request, s, Number(x[1]));
+    if (route === "orders/all" && m === "GET") return await allOrders(env);
+    if (route === "orders/state" && m === "PUT") return await setOrderState(env, request, s);
     if (route === "orders" && m === "GET") return await listOrders(env, request);
     if ((x = route.match(/^orders\/(\d+)$/)) && m === "PUT") return await updateOrder(env, request, s, Number(x[1]));
     if (route === "audit" && m === "GET") {
-      const r = await env.DB.prepare("SELECT * FROM audit ORDER BY id DESC LIMIT 200").all();
-      return json({ items: r.results });
+      // newest first, 200 at a time (before = last id shown), optional search; who each person is (staff, client, partner, associate)
+      const u = new URL(request.url), before = Number(u.searchParams.get("before")) || 0, q = cleanText(u.searchParams.get("q"), 80).toLowerCase();
+      const where = [], vals = [];
+      if (before) { where.push("id < ?"); vals.push(before); }
+      if (q) { where.push("(LOWER(actor) LIKE ? OR LOWER(action) LIKE ? OR LOWER(COALESCE(detail,'')) LIKE ?)"); vals.push("%" + q + "%", "%" + q + "%", "%" + q + "%"); }
+      const r = await env.DB.prepare(`SELECT * FROM audit ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT 200`).bind(...vals).all();
+      const who = {};
+      const emails = [...new Set(r.results.map(a => String(a.actor || "").toLowerCase()).filter(e => e.includes("@")))];
+      for (const e of emails) {
+        if (isAdminEmail(env, e)) { who[e] = "Staff"; continue; }
+        let k = await env.DB.prepare("SELECT name FROM clients WHERE email = ?").bind(e).first();
+        if (k) { who[e] = "Client · " + k.name; continue; }
+        try { k = await env.DB.prepare("SELECT p.name FROM partner_users u JOIN partners p ON p.id = u.partner_id WHERE u.email = ?").bind(e).first(); if (k) { who[e] = "Partner · " + k.name; continue; } } catch (er) {}
+        try { k = await env.DB.prepare("SELECT name FROM associates WHERE email = ?").bind(e).first(); if (k) { who[e] = "Associate · " + k.name; continue; } } catch (er) {}
+      }
+      return json({ items: r.results, who, more: r.results.length === 200 });
     }
     return bad("Not found.", 404);
   } catch (e) {
@@ -380,6 +397,53 @@ async function downloadDoc(env, request, s, id) {
   return downloadResponse(obj, d.filename, d.content_type);
 }
 
+// ---- Orders: every piece of work placed with us, from quotes/agreements, portal requests and partner firms, with amounts.
+// Each order can be marked In progress, Monthly (ongoing client) or Closed; until then it follows its work status.
+const ORDER_STATES = ["In progress", "Monthly", "Closed"];
+async function ensureOrderTrack(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS order_track (src TEXT NOT NULL, src_id INTEGER NOT NULL, state TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT, PRIMARY KEY (src, src_id))").run();
+}
+async function allOrders(env) {
+  await ensureOrderTrack(env); await ensurePartnerSchema(env);
+  const track = new Map((await env.DB.prepare("SELECT * FROM order_track").all()).results.map(t => [t.src + ":" + t.src_id, t.state]));
+  const out = [];
+  const eng = (await env.DB.prepare(`SELECT e.id, e.client_id, e.service, e.period, e.fee_pence, e.status AS letter, e.created_at, c.name, c.company, c.email,
+      i.number AS invoice, i.amount_pence, i.status AS inv_status, i.paid_at,
+      (SELECT GROUP_CONCAT(s.status, '|') FROM services s WHERE s.client_id = e.client_id AND s.service = e.service) AS work
+    FROM engagements e JOIN clients c ON c.id = e.client_id LEFT JOIN invoices i ON i.engagement_id = e.id ORDER BY e.id DESC LIMIT 500`).all()).results;
+  for (const e of eng) {
+    const work = (e.work || "").split("|").filter(Boolean);
+    const done = work.length && work.every(w => w === "Completed");
+    out.push({ src: "eng", id: e.id, ref: e.invoice || "Agreement #" + e.id, source: "Quote / agreement", client_id: e.client_id, client: e.name, company: e.company, email: e.email,
+      service: e.service, period: e.period, amount: e.amount_pence ?? e.fee_pence, paid: e.inv_status === "paid", pay: e.inv_status === "paid" ? "Paid" : e.inv_status === "cancelled" ? "Cancelled" : e.invoice ? "Unpaid" : "No invoice",
+      paid_at: e.paid_at, placed: e.created_at, work: [...new Set(work)].join(", ") || (e.letter === "signed" ? "Letter signed" : "Letter to sign"),
+      state: track.get("eng:" + e.id) || (done || e.inv_status === "cancelled" ? "Closed" : "In progress") });
+  }
+  const po = (await env.DB.prepare("SELECT o.*, c.name, c.company, c.email FROM orders o JOIN clients c ON c.id = o.client_id ORDER BY o.id DESC LIMIT 300").all()).results;
+  for (const o of po) out.push({ src: "order", id: o.id, ref: "Order #" + o.id, source: "Client portal request", client_id: o.client_id, client: o.name, company: o.company, email: o.email,
+    service: o.service, period: o.details, amount: null, pay: "Quote needed", placed: o.created_at, work: o.status, order_status: o.status, firm_note: o.firm_note,
+    state: track.get("order:" + o.id) || (["Completed", "Cancelled"].includes(o.status) ? "Closed" : "In progress") });
+  const pc = (await env.DB.prepare("SELECT pc.*, p.name AS partner FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id ORDER BY pc.id DESC LIMIT 300").all()).results;
+  for (const x of pc) {
+    const cl = x.applicant_email ? await env.DB.prepare("SELECT id FROM clients WHERE email = ?").bind(x.applicant_email).first() : null;
+    out.push({ src: "partner", id: x.id, ref: caseRef(x.id), source: "Partner: " + x.partner, client_id: cl ? cl.id : null, client: x.applicant_name || x.client_label || "", company: x.client_label && x.applicant_name ? x.client_label : null, email: x.applicant_email,
+      service: (PARTNER_SERVICES[x.service] || {}).label || x.service, period: x.period, amount: (x.fee_pence || 0) + (x.gov_pence || 0), paid: !!x.charged && !x.refunded, pay: x.refunded ? "Refunded to partner" : x.charged ? "Charged to partner" : "Not charged yet",
+      placed: x.created_at, work: x.status, state: track.get("partner:" + x.id) || (["Completed", "Cancelled"].includes(x.status) ? "Closed" : "In progress") });
+  }
+  out.sort((a, b) => String(b.placed).localeCompare(String(a.placed)));
+  const sum = st => out.filter(o => !st || o.state === st).reduce((t, o) => ({ n: t.n + 1, total: t.total + (o.amount || 0), paid: t.paid + (o.paid ? o.amount || 0 : 0) }), { n: 0, total: 0, paid: 0 });
+  return json({ items: out, states: ORDER_STATES, totals: { all: sum(), "In progress": sum("In progress"), Monthly: sum("Monthly"), Closed: sum("Closed") }, orderStatuses: ORDER_STATUSES });
+}
+async function setOrderState(env, request, s) {
+  await ensureOrderTrack(env);
+  const b = await body(request);
+  if (!["eng", "order", "partner"].includes(b.src) || !Number(b.id)) return bad("Order not found.");
+  if (!ORDER_STATES.includes(b.state)) return bad("Choose In progress, Monthly or Closed.");
+  await env.DB.prepare("INSERT INTO order_track (src, src_id, state, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(src, src_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at, updated_by = excluded.updated_by")
+    .bind(b.src, Number(b.id), b.state, nowIso(), s.email).run();
+  await audit(env, request, s.email, "order_state", `${b.src}#${b.id} → ${b.state}`);
+  return json({ ok: true });
+}
 async function listOrders(env, request) {
   const st = new URL(request.url).searchParams.get("status");
   const where = ORDER_STATUSES.includes(st) ? "WHERE o.status = ?" : "";

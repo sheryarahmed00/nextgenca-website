@@ -453,6 +453,19 @@
           tile(f.paid || 0, "Payment received", f.paid_p, pc(f.paid, f.accepted) + " of accepted")));
     }
     $("quoteCount").textContent = !$("quoteFilter").value && open ? "(" + open + " open)" : "";
+    quoteItems = r.items; drawQuotes();
+  }
+  // filter buttons by where the quote stands, with counts, plus search
+  let quoteItems = [], quoteTab = "all";
+  const QTABS = [["all", "All", () => true], ["waiting", "Waiting for client", q => ["sent", "viewed"].includes(q.status)], ["accepted", "Accepted – ID check", q => q.status === "accepted"],
+    ["unpaid", "Waiting for payment", q => q.status === "invoiced" && q.kind !== "invite" && q.inv_status !== "paid" && q.inv_status !== "cancelled"], ["paid", "Payment received", q => q.inv_status === "paid"],
+    ["invite", "Portal invites", q => q.kind === "invite"], ["ended", "Expired / withdrawn / replaced", q => ["expired", "withdrawn", "replaced", "declined"].includes(q.status)]];
+  $("quoteSearch").addEventListener("input", () => drawQuotes());
+  function drawQuotes() {
+    const s = $("quoteSearch").value.trim().toLowerCase();
+    const hit = q => !s || [q.number, q.name, q.email, q.company, q.service, q.invoice_number].join(" ").toLowerCase().includes(s);
+    $("quoteTabs").replaceChildren(...QTABS.map(([k, l, f]) => el("button", { type: "button", class: "btn small" + (k === quoteTab ? "" : " line"), onclick: () => { quoteTab = k; drawQuotes(); } }, l + " (" + quoteItems.filter(q => f(q) && hit(q)).length + ")")));
+    const items = quoteItems.filter(q => QTABS.find(t => t[0] === quoteTab)[2](q) && hit(q));
     $("quotesBox").replaceChildren(table([
       ["Quote", q => el("span", {}, el("b", {}, q.number), el("div", { class: "muted" }, date(q.created_at)))],
       ["Client", q => el("span", {}, el("b", {}, q.name), el("div", { class: "muted" }, q.email))],
@@ -460,7 +473,7 @@
       ["Status", q => el("span", {}, el("span", { class: "pill " + (q.inv_status === "paid" ? "Paid" : q.status === "invoiced" && q.kind !== "invite" ? "Waiting" : "") }, qLabel(q, q.inv_status)),
         q.invoice_number ? el("div", { class: "muted" }, q.invoice_number + (q.inv_status === "paid" && q.paid_at ? " · paid " + date(q.paid_at) : "")) : null)],
       ["", q => el("button", { class: "btn line small", type: "button", onclick: () => openQuote(q.id) }, "Open")],
-    ], r.items, "No quotes yet."));
+    ], items, quoteTab === "all" && !s ? "No quotes yet." : "No quotes here."));
   }
   async function openQuote(id) {
     const d = await api("/api/admin/quotes/" + id);
@@ -521,19 +534,80 @@
       }],
     ], items, "No orders.");
   }
-  $("orderFilter").addEventListener("change", loadOrders);
+  // all orders with amounts; tabs All / In progress / Monthly / Closed
+  let orderTab = "all", orderData = null;
+  $("orderSearch").addEventListener("input", () => orderData && showOrders());
+  function showOrders() {
+    const r = orderData, q = $("orderSearch").value.trim().toLowerCase();
+    const tabs = [["all", "All"], ["In progress", "In progress"], ["Monthly", "Monthly"], ["Closed", "Closed"]];
+    $("orderTabs").replaceChildren(...tabs.map(([k, l]) => el("button", { type: "button", class: "btn small" + (k === orderTab ? "" : " line"), style: "margin-right:6px", onclick: () => { orderTab = k; showOrders(); } }, l + " (" + r.totals[k].n + ")")));
+    const t = r.totals[orderTab];
+    $("orderTotals").textContent = t.n + " order" + (t.n === 1 ? "" : "s") + " · total " + gbp(t.total) + " · paid " + gbp(t.paid) + " · still to collect " + gbp(t.total - t.paid);
+    const items = r.items.filter(o => (orderTab === "all" || o.state === orderTab) && (!q || [o.ref, o.client, o.company, o.email, o.service, o.period, o.source].join(" ").toLowerCase().includes(q)));
+    $("ordersBox").replaceChildren(table([
+      ["Order", o => el("span", {}, el("b", {}, o.ref), el("br"), el("small", { class: "muted" }, date(o.placed)), el("br"), el("small", { class: "muted" }, o.source))],
+      ["Client", o => el("span", {}, o.client_id ? el("button", { class: "btn line small", type: "button", onclick: () => { document.querySelector('[data-tab="tClients"]').click(); openClient(o.client_id); } }, o.client || "Client") : el("b", {}, o.client || "–"), o.company ? el("div", { class: "muted" }, o.company) : null)],
+      ["Service", o => el("span", {}, o.service, o.period ? el("div", { class: "muted" }, o.period) : null)],
+      ["Amount", o => el("span", {}, el("b", {}, o.amount == null ? "–" : gbp(o.amount)), el("div", {}, o.paid ? pill("Paid") : el("small", { class: "muted" }, o.pay)), o.paid_at ? el("small", { class: "muted" }, date(o.paid_at)) : null)],
+      ["Work", o => {
+        if (o.src !== "order") return el("small", {}, o.work || "–");
+        const f = el("form", { novalidate: true }, statusSelect("status", r.orderStatuses, o.order_status),
+          el("input", { name: "firm_note", maxlength: 1000, value: o.firm_note || "", placeholder: "Note for the client", style: "margin-top:6px" }),
+          el("button", { class: "btn small", type: "submit", style: "margin-top:6px" }, "Save"), el("div", { class: "m" }));
+        f.addEventListener("submit", async ev => { ev.preventDefault(); const fd = new FormData(f); try { await api("/api/admin/orders/" + o.id, { method: "PUT", body: { status: fd.get("status"), firm_note: fd.get("firm_note"), notify: true } }); loadOrders(); } catch (e) { msg(f.querySelector(".m"), e.message); } });
+        return f;
+      }],
+      ["Order is", o => {
+        const sel = el("select", { style: "width:auto" }, r.states.map(x => el("option", { value: x, selected: x === o.state ? "" : null }, x)));
+        sel.addEventListener("change", async () => { sel.disabled = true; try { await api("/api/admin/orders/state", { method: "PUT", body: { src: o.src, id: o.id, state: sel.value } }); await loadOrders(); } catch (e) { alert(e.message); sel.disabled = false; } });
+        return sel;
+      }],
+    ], items, orderTab === "all" ? "No orders yet." : "No " + orderTab.toLowerCase() + " orders."));
+  }
   async function loadOrders() {
-    const r = await api("/api/admin/orders?status=" + encodeURIComponent($("orderFilter").value));
-    $("ordersBox").replaceChildren(orderTable(r.items));
-    const n = $("orderFilter").value ? null : r.items.filter(o => o.status === "New").length;
-    if (n !== null) $("newCount").textContent = n ? "(" + n + " new)" : "";
+    orderData = await api("/api/admin/orders/all");
+    showOrders();
+    const n = orderData.items.filter(o => o.src === "order" && o.order_status === "New").length;
+    $("newCount").textContent = n ? "(" + n + " new)" : "";
   }
-  async function loadAudit() {
-    const r = await api("/api/admin/audit");
-    $("auditBox").replaceChildren(table([
-      ["When", a => new Date(a.at).toLocaleString("en-GB")], ["Who", a => a.actor], ["What", a => a.action.replace(/_/g, " ")], ["Detail", a => a.detail || ""], ["IP", a => a.ip || ""],
-    ], r.items, "Nothing yet."));
+  // ----- activity log: grouped by day, plain-English actions, who each person is
+  const AUDIT_KINDS = { "": "Everything", login: "Logins and security", quote: "Quotes, letters and invoices", doc: "Documents", client: "Clients and work", enquiry: "Enquiries and calls", partner: "Partners", associate: "Outsourcing", chat: "Messages" };
+  const kindOf = a => /login|logout|password|2fa|totp|session|code|kyc|id_check/.test(a) ? (/kyc|id_check/.test(a) ? "client" : "login")
+    : /^associate/.test(a) ? "associate" : /partner/.test(a) ? "partner" : /enquir|call|nag/.test(a) ? "enquiry" : /chat|message/.test(a) ? "chat"
+    : /quote|invoice|agreement|letter|pay|refund|stripe/.test(a) ? "quote" : /upload|download|doc|file|certificate|approv/.test(a) ? "doc" : "client";
+  const NICE = { login_ok: "Logged in", login_failed: "Login failed", logout: "Logged out", firm_upload: "Sent a document to a client", client_upload: "Client uploaded a document",
+    quote_created: "Quote created", quote_accepted: "Quote accepted", quote_deleted: "Quote deleted", enquiry_updated: "Enquiry updated", agreement_signed: "Agreement signed",
+    agreement_sent: "Agreement and invoice sent", kyc_approved_and_agreement_sent: "ID approved, agreement and invoice sent", invoice_paid: "Invoice paid", chat_message: "Client message", chat_reply: "Reply to client" };
+  const nice = a => NICE[a] || (a.charAt(0).toUpperCase() + a.slice(1)).replace(/_/g, " ");
+  const shortIp = ip => !ip ? "" : ip.includes(":") ? ip.split(":").slice(0, 3).join(":") + ":…" : ip;
+  let auditRows = [], auditWho = {}, auditTimer = null;
+  ["auditKind"].forEach(() => Object.entries(AUDIT_KINDS).forEach(([k, v]) => $("auditKind").append(el("option", { value: k }, v))));
+  $("auditKind").addEventListener("change", () => drawAudit());
+  $("auditSearch").addEventListener("input", () => { clearTimeout(auditTimer); auditTimer = setTimeout(() => loadAudit(), 350); });
+  $("auditMore").addEventListener("click", () => loadAudit(true));
+  async function loadAudit(more) {
+    const last = more && auditRows.length ? auditRows[auditRows.length - 1].id : 0;
+    const r = await api("/api/admin/audit?q=" + encodeURIComponent($("auditSearch").value.trim()) + (last ? "&before=" + last : ""));
+    auditRows = more ? auditRows.concat(r.items) : r.items; Object.assign(auditWho, r.who || {});
+    $("auditMore").classList.toggle("hide", !r.more);
+    drawAudit();
   }
+  function drawAudit() {
+    const k = $("auditKind").value, rows = auditRows.filter(a => !k || kindOf(a.action) === k);
+    const today = new Date().toDateString(), yest = new Date(Date.now() - 864e5).toDateString();
+    const out = []; let day = "";
+    for (const a of rows) {
+      const d = new Date(a.at), ds = d.toDateString();
+      if (ds !== day) { day = ds; out.push(el("div", { class: "aud-day" }, ds === today ? "Today" : ds === yest ? "Yesterday" : d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))); }
+      const who = auditWho[String(a.actor || "").toLowerCase()] || (String(a.actor || "").includes("@") ? "" : "System");
+      out.push(el("div", { class: "aud-row aud-" + kindOf(a.action) },
+        el("div", { class: "aud-time" }, d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })),
+        el("div", { class: "aud-main" }, el("b", {}, nice(a.action)), a.detail ? el("div", { class: "aud-detail" }, a.detail) : null),
+        el("div", { class: "aud-who" }, el("div", {}, a.actor || ""), who ? el("small", {}, who) : null, a.ip ? el("small", { title: a.ip }, "IP " + shortIp(a.ip)) : null)));
+    }
+    $("auditBox").replaceChildren(...(out.length ? out : [el("p", { class: "muted" }, "Nothing found.")]));
+  }
+
 
   start();
 })();

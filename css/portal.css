@@ -131,3 +131,9 @@ body.locked{overflow:hidden}
 .chat-body{white-space:pre-wrap;overflow-wrap:anywhere}.chat-meta{font-size:.72rem;opacity:.7;margin-top:3px}.chat-send{display:flex;gap:8px;margin-top:10px;align-items:flex-end}.chat-text{flex:1;min-height:52px}
 .badge-new{display:inline-block;background:#c0392b;color:#fff;border-radius:10px;font-size:.72rem;font-weight:700;padding:1px 7px;margin-left:6px}.chat-new{color:#c0392b;font-weight:700}
 .pill.Waiting{background:#fff3d6;color:#7a5200}
+.aud-day{font-weight:800;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#667085);margin:18px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--rule,#dfe3ea)}
+.aud-row{display:grid;grid-template-columns:64px minmax(0,1fr) 260px;gap:12px;padding:9px 10px;border-bottom:1px solid #eef0f4;border-left:3px solid #cfd6e2;font-size:.9rem;align-items:start}
+.aud-row:hover{background:#fafbfc}.aud-time{font-variant-numeric:tabular-nums;color:#475467;font-weight:600}.aud-detail{color:#475467;font-size:.85rem;margin-top:2px;overflow-wrap:anywhere}
+.aud-who{font-size:.82rem;overflow-wrap:anywhere}.aud-who small{display:block;color:#667085;font-size:.74rem}
+.aud-login{border-left-color:#98a2b3}.aud-quote{border-left-color:#b7913b}.aud-doc{border-left-color:#2e6bc6}.aud-client{border-left-color:#1c7a43}.aud-enquiry{border-left-color:#8a5a00}.aud-partner{border-left-color:#6941c6}.aud-associate{border-left-color:#c11574}.aud-chat{border-left-color:#0e9384}
+@media(max-width:760px){.aud-row{grid-template-columns:52px 1fr}.aud-who{grid-column:2}}

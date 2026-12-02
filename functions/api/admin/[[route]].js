@@ -56,6 +56,7 @@ export async function onRequest(context) {
     if ((x = route.match(/^clients\/(\d+)\/approve$/)) && m === "POST") return await approve(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/reject$/)) && m === "POST") return await reject(env, request, s, Number(x[1]));
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "PUT") return await updateInvoice(env, request, s, Number(x[1]));
+    if ((x = route.match(/^invoices\/(\d+)$/)) && m === "DELETE") return await deleteRecordedPayment(env, request, s, Number(x[1]));
     if (route === "chat/unread" && m === "GET") return json({ items: await chatUnread(env) });
     if ((x = route.match(/^clients\/(\d+)\/chat$/))) {
       if (m === "GET") return json({ messages: await chatList(env, Number(x[1]), new URL(request.url).searchParams.get("after"), "firm") });
@@ -73,6 +74,10 @@ export async function onRequest(context) {
       if (m === "PUT") return await updateClient(env, request, s, Number(x[1]));
       if (m === "DELETE") return await deleteClient(env, request, s, Number(x[1]));
     }
+    if ((x = route.match(/^clients\/(\d+)\/payments$/)) && m === "POST") return await recordPayment(env, request, s, Number(x[1]));
+    if (route === "contacts" && m === "GET") return await listContacts(env, request);
+    if (route === "contacts" && m === "POST") return await saveContact(env, request, s, null);
+    if ((x = route.match(/^contacts\/(\d+)$/)) && (m === "PUT" || m === "DELETE")) return m === "PUT" ? await saveContact(env, request, s, Number(x[1])) : await deleteContact(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/services$/)) && m === "POST") return await saveService(env, request, s, Number(x[1]), null);
     if ((x = route.match(/^services\/(\d+)\/remind$/)) && m === "POST") {
       const r = await runReminders(env, request, { actor: s.email, onlyServiceId: Number(x[1]), force: true });
@@ -137,6 +142,106 @@ async function clientsFromPaidEnquiries(env, request) {
     await audit(env, request, "system", "client_from_paid_enquiry", `#${r.meta.last_row_id} ${email} (enquiry E-${String(e.id).padStart(4, "0")})`);
   }
 }
+// A payment taken outside the portal (bank transfer before the portal existed, cash, a payment link): a paid invoice
+// for the record, and, when the work is done, a completed work line, so the client's history shows it.
+async function recordPayment(env, request, s, id) {
+  const b = await body(request);
+  const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(id).first();
+  if (!c) return bad("Client not found.", 404);
+  const service = cleanText(b.service, 120), period = cleanText(b.period, 60), note = cleanText(b.note, 300);
+  const pence = parsePence(b.amount);
+  if (!service) return bad("Enter the service.");
+  if (!pence || pence < 1) return bad("Enter the amount paid.");
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) ? b.date : nowIso().slice(0, 10);
+  const at = day + "T12:00:00.000Z";
+  const method = ["Bank transfer", "Card", "Direct Debit", "Cash", "Payment link", "Other"].includes(b.method) ? b.method : "Bank transfer";
+  const number = await nextInvoiceNumber(env);
+  const desc = service + (period ? " · " + period : "") + (note ? " — " + note : "");
+  await env.DB.prepare("INSERT INTO invoices (number, client_id, engagement_id, description, amount_pence, status, paid_at, paid_method, created_at) VALUES (?, ?, NULL, ?, ?, 'paid', ?, ?, ?)")
+    .bind(number, id, desc, pence, at, method + " (recorded by staff)", at).run();
+  const status = SERVICE_STATUSES.includes(b.status) ? b.status : "Completed";
+  if (b.work !== false) {
+    const done = ["Completed", "Submitted"].includes(status);
+    await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, completed_date, fee, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, service, period || null, note || null, status, day, done ? day : null, gbp(pence), at, at).run();
+  }
+  await audit(env, request, s.email, "payment_recorded", `client#${id} ${number} ${gbp(pence)} ${service} ${method}`);
+  return json({ ok: true, number });
+}
+
+// Only a payment typed in by staff ("Record a payment") can be deleted; invoices from quotes, Stripe or agreements stay.
+async function deleteRecordedPayment(env, request, s, id) {
+  const inv = await env.DB.prepare("SELECT * FROM invoices WHERE id = ?").bind(id).first();
+  if (!inv) return bad("Not found.", 404);
+  if (inv.engagement_id || !/recorded by staff/.test(inv.paid_method || "")) return bad("Only a payment you recorded by hand can be deleted. Cancel this invoice instead.");
+  // the work line saved with it (same client, same moment, same fee)
+  const amt = gbp(inv.amount_pence);
+  await env.DB.prepare("DELETE FROM invoices WHERE id = ?").bind(id).run();
+  let lines = 0;
+  if (new URL(request.url).searchParams.get("work") === "1") {
+    const r = await env.DB.prepare("DELETE FROM services WHERE client_id = ? AND created_at = ? AND fee = ?").bind(inv.client_id, inv.created_at, amt).run();
+    lines = r.meta.changes || 0;
+  }
+  await audit(env, request, s.email, "payment_deleted", `client#${inv.client_id} ${inv.number} ${amt}` + (lines ? " + work line" : ""));
+  return json({ ok: true, lines });
+}
+
+// One address book: everyone we have a name, email or number for (clients, enquiries, partner applicants, partners,
+// associates) plus contacts saved by hand.
+async function ensureContacts(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT, phone TEXT, company TEXT, note TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
+}
+async function listContacts(env, request) {
+  await ensureContacts(env);
+  const map = new Map(), out = [];
+  const put = (src, o) => {
+    const email = (o.email || "").trim().toLowerCase(), key = email || ("phone:" + (o.phone || "").replace(/\D/g, "")) || ("id:" + src + o.ref);
+    if (!email && !(o.phone || "").replace(/\D/g, "") && src !== "Saved") return;
+    let x = map.get(key);
+    if (!x) { x = { name: o.name || "", email, phone: o.phone || "", company: o.company || "", types: [], client_id: null, contact_id: null, note: "", last_at: o.at || "" }; map.set(key, x); out.push(x); }
+    if (!x.types.includes(src)) x.types.push(src);
+    if (!x.name && o.name) x.name = o.name; if (!x.phone && o.phone) x.phone = o.phone; if (!x.company && o.company) x.company = o.company;
+    if (o.client_id) x.client_id = o.client_id; if (o.contact_id) { x.contact_id = o.contact_id; x.note = o.note || ""; if (o.name) x.name = o.name; if (o.phone) x.phone = o.phone; }
+    if (o.at && String(o.at) > String(x.last_at)) x.last_at = o.at;
+    if (o.status && !x.status) x.status = o.status;
+  };
+  const safe = async (sql) => { try { return (await env.DB.prepare(sql).all()).results; } catch (e) { return []; } };
+  for (const r of await safe("SELECT id, name, email, phone, company, note, created_at FROM contacts")) put("Saved", { ref: r.id, contact_id: r.id, name: r.name, email: r.email, phone: r.phone, company: r.company, note: r.note, at: r.created_at });
+  for (const r of await safe("SELECT id, name, email, phone, company, created_at FROM clients")) put("Client", { client_id: r.id, name: r.name, email: r.email, phone: r.phone, company: r.company, at: r.created_at });
+  for (const r of await safe("SELECT name, email, phone, service, status, created_at FROM enquiries")) put("Enquiry", { name: r.name, email: r.email, phone: r.phone, status: r.status, at: r.created_at });
+  for (const r of await safe("SELECT applicant_name AS name, applicant_email AS email, applicant_phone AS phone, created_at FROM partner_cases")) put("Partner applicant", { ...r, at: r.created_at });
+  for (const r of await safe("SELECT name, email, phone, created_at FROM partners")) put("Partner", { ...r, at: r.created_at });
+  for (const r of await safe("SELECT name, email, phone, created_at FROM associates")) put("Associate", { ...r, at: r.created_at });
+  const saved = await safe("SELECT id, note FROM contacts");
+  for (const x of out) if (x.contact_id) { const n = saved.find(r => r.id === x.contact_id); if (n) x.note = n.note || ""; }
+  out.sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email), "en", { sensitivity: "base" }));
+  return json({ items: out });
+}
+async function saveContact(env, request, s, id) {
+  await ensureContacts(env);
+  const b = await body(request);
+  const name = cleanText(b.name, 120), email = b.email ? cleanEmail(b.email) : "", phone = cleanText(b.phone, 40);
+  if (!name) return bad("Enter the name.");
+  if (b.email && !email) return bad("That email does not look right.");
+  if (!email && !phone) return bad("Enter an email or a phone number.");
+  const now = nowIso();
+  if (id) {
+    const r = await env.DB.prepare("UPDATE contacts SET name = ?, email = ?, phone = ?, company = ?, note = ?, updated_at = ? WHERE id = ?").bind(name, email || null, phone || null, cleanText(b.company, 150) || null, cleanText(b.note, 500) || null, now, id).run();
+    if (!r.meta.changes) return bad("Contact not found.", 404);
+  } else {
+    const r = await env.DB.prepare("INSERT INTO contacts (name, email, phone, company, note, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(name, email || null, phone || null, cleanText(b.company, 150) || null, cleanText(b.note, 500) || null, s.email, now, now).run();
+    id = r.meta.last_row_id;
+  }
+  await audit(env, request, s.email, "contact_saved", `contact#${id} ${name}`);
+  return json({ ok: true, id });
+}
+async function deleteContact(env, request, s, id) {
+  await ensureContacts(env);
+  await env.DB.prepare("DELETE FROM contacts WHERE id = ?").bind(id).run();
+  await audit(env, request, s.email, "contact_deleted", `contact#${id}`);
+  return json({ ok: true });
+}
+
 async function listClients(env, request) {
   await ensurePartnerSchema(env); await ensureChat(env);
   await clientsFromPaidEnquiries(env, request);
@@ -147,6 +252,8 @@ async function listClients(env, request) {
       (SELECT COUNT(*) FROM documents WHERE client_id = c.id) AS n_docs,
       (SELECT COUNT(*) FROM orders WHERE client_id = c.id AND status IN ('New','Accepted','In progress')) AS n_open,
       (SELECT COUNT(*) FROM client_messages cm WHERE cm.client_id = c.id AND cm.side = 'client' AND cm.read_at IS NULL) AS n_chat,
+      (SELECT COALESCE(SUM(amount_pence),0) FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid') AS paid_pence,
+      (SELECT service FROM services sv WHERE sv.client_id = c.id ORDER BY sv.id DESC LIMIT 1) AS last_service,
       (SELECT p.name FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id WHERE pc.applicant_email = c.email ORDER BY pc.id DESC LIMIT 1) AS partner_name
     FROM clients c WHERE (? = '%%' OR lower(c.name) LIKE ? OR lower(c.email) LIKE ? OR lower(COALESCE(c.company,'')) LIKE ?)
     ORDER BY n_chat > 0 DESC, c.name COLLATE NOCASE LIMIT 500`).bind(like, like, like, like).all();

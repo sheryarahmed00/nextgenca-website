@@ -157,7 +157,7 @@ export async function onRequest({ request, env, params }) {
       return json({ ok: true });
     }
 
-    if (!(x = route.match(/^(\d+)(?:\/(\w+))?$/))) return bad("Not found.", 404);
+    if (!(x = route.match(/^(\d+)(?:\/(\w+(?:\/\d+)?))?$/))) return bad("Not found.", 404);
     const p = await env.DB.prepare("SELECT * FROM partners WHERE id = ?").bind(Number(x[1])).first();
     if (!p) return bad("Partner not found.", 404);
     const act = x[2] || "";
@@ -167,7 +167,7 @@ export async function onRequest({ request, env, params }) {
       const [docs, cases, ledger, users] = await Promise.all([
         env.DB.prepare("SELECT id, kind, filename, size, uploaded_at, uploaded_by FROM partner_docs WHERE partner_id = ? ORDER BY id").bind(p.id).all(),
         env.DB.prepare("SELECT * FROM partner_cases WHERE partner_id = ? ORDER BY id DESC LIMIT 500").bind(p.id).all(),
-        env.DB.prepare("SELECT id, at, kind, amount_pence, case_id, note, by FROM partner_ledger WHERE partner_id = ? ORDER BY id DESC LIMIT 300").bind(p.id).all(),
+        env.DB.prepare("SELECT id, at, kind, amount_pence, case_id, note, by, ext_ref FROM partner_ledger WHERE partner_id = ? ORDER BY id DESC LIMIT 300").bind(p.id).all(),
         partnerEmails(env, p.id),
       ]);
       const kyc = await env.DB.prepare("SELECT status, summary, updated_at FROM partner_kyc WHERE partner_id = ? ORDER BY CASE status WHEN 'Approved' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1").bind(p.id).first();
@@ -281,6 +281,14 @@ export async function onRequest({ request, env, params }) {
       return json({ ok: true, signed: !!p.signed_at });
     }
 
+    if ((x = act.match(/^ledger\/(\d+)$/)) && m === "DELETE") {
+      const l = await env.DB.prepare("SELECT * FROM partner_ledger WHERE id = ? AND partner_id = ?").bind(Number(x[1]), p.id).first();
+      if (!l) return bad("Not found.", 404);
+      if (l.kind !== "topup" || l.ext_ref || l.by === "system") return bad("Only a top-up you recorded by hand can be deleted. Card payments and case fees stay on the statement.");
+      await env.DB.prepare("DELETE FROM partner_ledger WHERE id = ?").bind(l.id).run();
+      await audit(env, request, s.email, "partner_topup_deleted", `partner#${p.id} ledger#${l.id} ${gbp(l.amount_pence)}`);
+      return json({ ok: true, balance: await balanceOf(env, p.id) });
+    }
     if (act === "topup" && m === "POST") {
       const pence = parsePence(b.amount);
       if (!pence || pence < 100) return bad("Enter the amount received, e.g. 250.");

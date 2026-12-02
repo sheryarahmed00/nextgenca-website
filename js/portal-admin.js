@@ -51,7 +51,8 @@
     $("clientList").replaceChildren(...(r.items.length ? r.items.map(c => el("button", {
       type: "button", "aria-current": c.id === currentId ? "true" : "false", onclick: () => openClient(c.id),
     }, el("b", {}, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), el("small", {}, c.email), el("small", {},
-      (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : "")), c.n_chat ? el("small", { class: "chat-new" }, "● " + c.n_chat + " new message" + (c.n_chat > 1 ? "s" : "")) : "", c.partner_name ? el("small", { class: "via-partner" }, "Partner: " + c.partner_name) : ""))
+      (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : "")),
+      c.paid_pence || c.last_service || c.wanted_service ? el("small", { class: "paid-line" }, (c.paid_pence ? "Paid " + gbp(c.paid_pence) : "Nothing recorded as paid") + " · " + (c.last_service || c.wanted_service || "")) : "", c.n_chat ? el("small", { class: "chat-new" }, "● " + c.n_chat + " new message" + (c.n_chat > 1 ? "s" : "")) : "", c.partner_name ? el("small", { class: "via-partner" }, "Partner: " + c.partner_name) : ""))
       : [el("p", { class: "muted", style: "padding:12px" }, "No clients yet.")]));
   }
 
@@ -102,6 +103,7 @@
 
   let currentPaneClient = null;
   let clientChat = null;
+  window.ngOpenClient = id => { document.querySelector('[data-tab="tClients"]').click(); openClient(id); };
   async function openClient(id, pane) {
     if (clientChat) { clientChat.stop(); clientChat = null; }
     currentId = id; $("newClient").classList.add("hide");
@@ -146,7 +148,11 @@
         ev.target.disabled = true;
         try { await api("/api/admin/services/" + s.id + "/remind", { method: "POST", body: {} }); openClient(c.id, "work"); } catch (e) { alert(e.message); ev.target.disabled = false; }
       } }, "Remind now") : ""],
-      ["", s => el("button", { class: "btn line small", type: "button", onclick: () => editBox.replaceChildren(el("h3", {}, "Edit service"), serviceForm(c, s)) }, "Edit")],
+      ["", s => el("span", { class: "row", style: "gap:6px;flex-wrap:nowrap" }, el("button", { class: "btn line small", type: "button", onclick: () => editBox.replaceChildren(el("h3", {}, "Edit service"), serviceForm(c, s)) }, "Edit"),
+        el("button", { class: "btn danger small", type: "button", onclick: async () => {
+          if (!confirm("Delete the work line \"" + s.service + (s.period ? " · " + s.period : "") + "\"? Documents linked to it are kept.")) return;
+          try { await api("/api/admin/services/" + s.id, { method: "DELETE" }); openClient(c.id, "work"); loadClients(); } catch (e) { alert(e.message); }
+        } }, "Delete"))],
     ], d.services, "No services recorded yet."); return [services, editBox]; };
 
     // ----- send a document to the client: final documents, submission receipt, certificate or letter, other
@@ -241,7 +247,11 @@
       ["Amount", i => gbp(i.amount_pence)],
       ["Status", i => el("span", {}, pill(i.status === "paid" ? "Paid" : i.status === "cancelled" ? "Cancelled" : "Unpaid"), i.client_says_paid_at && i.status === "unpaid" ? el("div", { class: "muted" }, "Client says paid " + date(i.client_says_paid_at)) : null, i.paid_at ? el("div", { class: "muted" }, date(i.paid_at) + " · " + (i.paid_method || "")) : null)],
       ["Agreement", i => { const e = d.engagements.find(x => x.id === i.engagement_id); return e ? (e.status === "signed" ? "Signed by " + e.signed_name + " " + date(e.signed_at) : "Not signed yet") : ""; }],
-      ["", i => i.status !== "unpaid" ? "" : el("span", { class: "row" },
+      ["", i => !i.engagement_id && /recorded by staff/.test(i.paid_method || "") ? el("button", { class: "btn danger small", type: "button", onclick: async () => {
+          if (!confirm("Delete the recorded payment " + i.number + " (" + gbp(i.amount_pence) + ")?")) return;
+          const work = confirm("Also delete the work line saved with it?\n\nOK = delete both · Cancel = keep the work line");
+          try { await api("/api/admin/invoices/" + i.id + (work ? "?work=1" : ""), { method: "DELETE" }); openClient(id); loadClients(); } catch (e) { alert(e.message); }
+        } }, "Delete") : i.status !== "unpaid" ? "" : el("span", { class: "row" },
         el("select", { "aria-label": "Paid by", style: "width:auto;padding:5px" }, ["Bank transfer", "Card", "Direct Debit", "Cash"].map(m => el("option", {}, m))),
         el("button", { class: "btn small", type: "button", onclick: async ev => {
           const method = ev.target.previousElementSibling.value;
@@ -313,12 +323,33 @@
       return el("div", {}, bar, list);
     };
     const dateTime = v => { const x = new Date(v); return isNaN(x) ? "" : x.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" }); };
+    function recordPay(c) {
+      const m = el("div", { class: "m", role: "status" });
+      const svcs = Array.from(new Set([c.wanted_service, ...meta.services].filter(Boolean)));
+      const f = el("form", { novalidate: true },
+        el("div", { class: "grid2" },
+          el("div", {}, el("label", {}, "Service *"), el("input", { name: "service", list: "rpSvc", value: c.wanted_service || "", required: true }), el("datalist", { id: "rpSvc" }, svcs.map(x => el("option", { value: x })))),
+          el("div", {}, el("label", {}, "Period / tax year"), el("input", { name: "period", placeholder: "e.g. 2024-25" })),
+          el("div", {}, el("label", {}, "Amount paid (£) *"), el("input", { name: "amount", inputmode: "decimal", placeholder: "50" })),
+          el("div", {}, el("label", {}, "Date paid"), el("input", { name: "date", type: "date", value: new Date().toISOString().slice(0, 10) })),
+          el("div", {}, el("label", {}, "Paid by"), el("select", { name: "method" }, ["Bank transfer", "Card", "Payment link", "Cash", "Direct Debit", "Other"].map(x => el("option", {}, x)))),
+          el("div", {}, el("label", {}, "Work status"), el("select", { name: "status" }, ["Completed", "Submitted", "In progress", "Not started"].map(x => el("option", {}, x))))),
+        el("label", {}, "Note (optional)"), el("input", { name: "note", placeholder: "e.g. paid before the portal" }),
+        el("p", { style: "margin-top:10px" }, el("button", { class: "btn gold", type: "submit" }, "Save payment")), m);
+      f.addEventListener("submit", async ev => {
+        ev.preventDefault(); busy(f, true); msg(m, "");
+        const v = Object.fromEntries(new FormData(f));
+        try { const r = await api("/api/admin/clients/" + c.id + "/payments", { method: "POST", body: v }); msg(m, "Saved as " + r.number + " (paid). No email is sent to the client.", true); await openClient(c.id); loadClients(); }
+        catch (e) { msg(m, e.message); } finally { busy(f, false); }
+      });
+      return el("div", { class: "card" }, el("h2", {}, "Record a payment"), el("p", { class: "muted" }, "For money received outside the portal (for example before the portal existed). It is saved as a paid invoice and a work line, and shows in the client's history. Nothing is emailed."), f);
+    }
     const panes = {
       overview: [c.stage === "rejected" ? el("div", { class: "card" }, el("p", {}, "Rejected. " + (c.reject_reason || ""))) : (c.stage === "active" && !d.quote ? null : onboard),
         el("div", { class: "card" }, el("h2", {}, "Work and status"), workList(), el("h3", { style: "margin-top:22px" }, "Everything that has happened"), activityList()), partnerOrders, checklist ? el("div", { class: "card" }, checklist) : null].filter(Boolean),
       work: [el("div", { class: "card" }, el("h2", {}, "Work and status"), el("p", { class: "muted" }, "Under review → In progress → Completed. The client sees this in their portal."), workList(), el("h3", { style: "margin-top:22px" }, "Add work"), serviceForm(c, null)), el("div", { class: "card" }, el("h2", {}, "Everything that has happened"), activityList()), partnerOrders].filter(Boolean),
       docs: [el("div", { class: "card" }, el("h2", {}, "Send a document to the client"), up), el("div", { class: "card" }, el("h2", {}, "All documents"), docs)],
-      billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), invoices), c.stage === "active" ? onboard : null].filter(Boolean),
+      billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), el("p", { class: "muted" }, "Total paid: " + gbp(d.invoices.filter(i => i.status === "paid").reduce((a, i) => a + i.amount_pence, 0))), invoices), recordPay(c), c.stage === "active" ? onboard : null].filter(Boolean),
       orders: [el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email }))))],
       details: [el("div", { class: "card" }, el("h2", {}, "Client details"), details)],
       chat: [el("div", { class: "card" }, el("h2", {}, "Chat with " + c.name), el("p", { class: "muted" }, "The client sees this under Messages in their portal. New messages appear here within a few seconds; the client is emailed when you write after a quiet spell."), (clientChat = window.P.chatBox("/api/admin/clients/" + id + "/chat", "firm", { clientName: c.name, placeholder: "Write to " + c.name + "…", onNew: () => loadClients() })).node)],

@@ -128,7 +128,12 @@
       el("p", { class: "muted" }, "Their payment reference is PARTNER-" + p.id + ". Record a top-up only after the money has arrived in the bank."),
       el("div", { class: "grid2" }, el("div", {}, el("label", {}, "Amount received (£)"), amt), el("div", {}, el("label", {}, "Note"), tnote)), el("p", { style: "margin-top:10px" }, tbtn), tm,
       table([["Date", l => dt(l.at)], ["What", l => ({ topup: "Top-up", charge: "Case fee", refund: "Returned" }[l.kind] || l.kind) + (l.note ? " – " + l.note : "")],
-        ["Amount", l => el("span", { class: l.amount_pence >= 0 ? "p-plus" : "p-minus" }, (l.amount_pence >= 0 ? "+" : "−") + gbp(Math.abs(l.amount_pence)))], ["By", l => l.by]], r.ledger, "No payments yet."));
+        ["Amount", l => el("span", { class: l.amount_pence >= 0 ? "p-plus" : "p-minus" }, (l.amount_pence >= 0 ? "+" : "−") + gbp(Math.abs(l.amount_pence)))], ["By", l => l.by],
+        ["", l => l.kind === "topup" && !l.ext_ref && l.by !== "system" ? el("button", { class: "btn small danger", type: "button", onclick: async ev => {
+          if (!confirm("Delete this top-up of " + gbp(l.amount_pence) + "? The balance goes down by the same amount.")) return;
+          ev.currentTarget.disabled = true;
+          try { await api("/api/admin/partners/" + id + "/ledger/" + l.id, { method: "DELETE" }); await open(id); } catch (e) { msg(tm, e.message); }
+        } }, "Delete") : ""]], r.ledger, "No payments yet."));
 
     // prices
     const pm = el("div", { class: "m", role: "status" });

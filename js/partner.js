@@ -88,7 +88,7 @@
     if (!me.hasPassword) { app.replaceChildren(el("div", { class: "p-wrap" }, el("div", { class: "card" }, el("h1", { style: "margin:0 0 4px" }, p.legal_name || p.name), el("p", { class: "muted", style: "margin:0" }, "NextGen partner portal")), passwordCard(true))); return; }
     const head = el("div", { class: "card" }, el("h1", { style: "margin:0 0 4px" }, p.legal_name || p.name), el("p", { class: "muted", style: "margin:0" }, "NextGen partner portal"));
     if (me.step === "suspended") { app.replaceChildren(el("div", { class: "p-wrap" }, head, el("div", { class: "card" }, el("p", {}, "This partner account is paused. Please contact NextGen at info@nextgenca.co.uk.")))); return; }
-    if (me.step === "active") { app.replaceChildren(el("div", { class: "p-wrap" }, dashboard())); return; }
+    if (me.step === "active") { app.replaceChildren(el("div", { class: "p-wrap ph-wide" }, dashboard())); return; }
     const body = { details: detailsCard, documents: docsCard, agreement: agreementCard, review: reviewCard }[me.step]();
     app.replaceChildren(el("div", { class: "p-wrap" }, head, stepBar(), body));
   }
@@ -213,12 +213,12 @@
     const waiting = me.cases.filter(c => c.status === "Waiting for payment");
     const cheapest = Math.min(...Object.values(me.prices).filter(s => s.on).map(s => s.fee + s.gov));
     const FILTERS = { all: ["All", () => true], open: ["Open", c => !["Completed", "Cancelled"].includes(c.status)], completed: ["Completed", c => c.status === "Completed"], waiting: ["Waiting for payment", c => c.status === "Waiting for payment"] };
-    const go = f => { caseFilter = f; openCase = null; render(); const t = document.getElementById("casesCard"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); };
+    const go = f => { caseFilter = f; openCase = null; render(); window.PShell.open("cases"); };
     const tile = (cls, big, label, onclick, on) => el("button", { type: "button", class: "p-tile " + cls + (on ? " on" : ""), onclick }, el("b", {}, big), el("span", {}, label));
     const kpis = el("div", { class: "p-kpis" },
       tile(prepaid ? (me.balance < cheapest ? "low" : "") : (me.balance < 0 ? "low" : ""), prepaid ? gbp(me.balance) : me.balance < 0 ? gbp(-me.balance) : gbp(me.balance),
         prepaid ? "Prepaid balance · top up" : me.balance < 0 ? "Amount due · pay" : me.billing === "fixed" ? "Account in credit · fixed fee " + gbp(me.fixedFee) + " a month" : "Nothing to pay · " + me.billingLabel.toLowerCase(),
-        () => { const t = document.getElementById("topupCard"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }),
+        () => window.PShell.open("money")),
       tile("", String(open.length), "Open " + W.many + " · view", () => go("open"), caseFilter === "open"),
       tile("", String(me.completed), (out ? "Completed" : "Completed (price review at 50)") + " · view", () => go("completed"), caseFilter === "completed"),
       tile(waiting.length ? "low" : "", String(waiting.length), (prepaid ? "Waiting for payment" : "On hold for payment") + " · view", () => go("waiting"), caseFilter === "waiting"));
@@ -243,6 +243,7 @@
         const r = await api("/api/partner/cases", { method: "POST", body: Object.fromEntries(new FormData(jf)) });
         caseFilter = "all"; await load();
         const made = me.cases.find(c => c.ref === r.ref); if (made) { openCase = made.id; render(); }
+        window.PShell.open(made ? "cases" : "new");
         const box = app.querySelector("#newMsg");
         if (box) msg(box, r.started ? r.ref + " sent. Now upload the records for it in the tracker below." : r.ref + " saved, but it cannot start yet: " + (prepaid ? "your balance does not cover it (" + gbp(r.needed) + " needed). It starts automatically after your next top-up." : "your account is over its credit limit. It starts automatically once a payment is received."), r.started);
         const t = document.getElementById("tracker"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -389,22 +390,46 @@
       ["Amount", l => el("span", { class: l.amount_pence >= 0 ? "p-plus" : "p-minus" }, (l.amount_pence >= 0 ? "+" : "−") + gbp(Math.abs(l.amount_pence)))],
     ], me.ledger, "No payments yet.");
 
-    return [
-      el("div", { class: "card" }, el("div", { class: "p-row", style: "justify-content:space-between" }, el("div", {}, el("h1", { style: "margin:0 0 4px" }, p.legal_name || p.name), el("p", { class: "muted", style: "margin:0" }, "NextGen partner portal")),
-        el("button", { class: "btn small", type: "button", onclick: load }, "↻ Refresh"))),
-      kpis,
-      paidNote,
-      el("div", { class: "card" }, el("h2", {}, out ? "Send a job" : "Submit an applicant"), el("div", { id: "newMsg" }), f, el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), bulk),
-      el("div", { class: "card", id: "casesCard" }, el("h2", {}, "Your " + W.many), filterBar, cases, tracker),
-      el("div", { class: "card", id: "topupCard" }, el("h2", {}, prepaid ? "Top up your balance" : "Pay your account"),
-        prepaid ? "" : el("p", {}, el("b", {}, me.billingLabel + ". "), me.balance < 0 ? "Amount due now: " + gbp(-me.balance) + "." : "Nothing is due at the moment.", me.creditLimit ? " Credit limit: " + gbp(me.creditLimit) + "." : ""),
-        cardBox, me.card ? el("h3", { style: "margin:0 0 6px" }, "By bank transfer (no fee)") : "",
-        el("p", {}, "Pay any amount by bank transfer using your reference. We add it to your balance as soon as it arrives and email you a confirmation."), bank),
-      el("div", { class: "card" }, el("h2", {}, "Statement"), stmt, ledger),
-      el("div", { class: "card" }, apiBox),
-      passwordCard(false), window.NGPk ? window.NGPk.manageCard() : null,
-      el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Partnership agreement (signed " + date(p.signed_at) + " by " + (p.signed_name || "") + ")"), el("div", { class: "p-agree", style: "margin-top:10px" }, me.agreement))),
-    ];
+    const due = !prepaid && me.balance < 0;
+    const lowBal = prepaid && me.balance < cheapest;
+    const queries = me.cases.filter(c => c.status === "Query" || c.status === "Ready for review").length;
+    const done = me.cases.filter(c => c.status === "Completed").length;
+    const S = window.PShell;
+    const openFilter = f => () => { caseFilter = f; openCase = null; render(); S.open("cases"); };
+    return S.build({
+      key: "partner", portalName: "Partner portal", title: p.legal_name || p.name,
+      subtitle: (out ? "Outsourcing partner" : "White-label partner") + " · " + me.billingLabel,
+      headRight: el("button", { class: "btn small line", type: "button", onclick: load }, "↻ Refresh"),
+      top: [paidNote],
+      tiles: [
+        { icon: "new", label: out ? "Send a job" : "Submit applicant", sub: out ? "Accounts, VAT, payroll…" : "Fee from " + (isFinite(cheapest) ? gbp(cheapest) : "—"), open: "new" },
+        { icon: "work", label: "Track " + W.many, sub: open.length ? open.length + " open" : "Nothing open", count: open.length, open: openFilter("open") },
+        queries ? { icon: "action", label: "Needs your reply", sub: queries + " " + (queries === 1 ? W.one : W.many), count: queries, hot: true, open: openFilter("open") } : null,
+        { icon: "clock", label: prepaid ? "Waiting for payment" : "On hold", sub: waiting.length ? waiting.length + " " + (waiting.length === 1 ? W.one : W.many) : "None", count: waiting.length, hot: waiting.length > 0, open: openFilter("waiting") },
+        { icon: "done", label: "Completed", sub: done + " " + (done === 1 ? W.one : W.many), open: openFilter("completed") },
+        { icon: "wallet", label: prepaid ? "Balance & top-up" : "Account & payment", sub: prepaid ? gbp(me.balance) + (lowBal ? " · top up" : "") : due ? gbp(-me.balance) + " due" : "Nothing due", hot: lowBal || due, open: "money" },
+        { icon: "statement", label: "Statement", sub: "Monthly CSV download", open: "statement" },
+        { icon: "money", label: "Your prices", sub: Object.values(me.prices).filter(x => x.on).length + " services", open: "prices" },
+        { icon: "letter", label: "Agreement", sub: "Signed " + date(p.signed_at), open: "account" },
+        { icon: "code", label: "API", sub: me.apiKey ? "Key " + me.apiKey.hint : "Connect your system", open: "api" },
+        { icon: "lock", label: "Login & security", sub: "Password, passkey", open: "account" },
+      ],
+      sections: [
+        { id: "new", label: out ? "Send a job" : "Submit applicant", icon: "new", nodes: [el("div", { class: "card" }, el("h2", {}, out ? "Send a job" : "Submit an applicant"), el("div", { id: "newMsg" }), f, el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:16px 0" }), bulk)] },
+        { id: "cases", label: "Your " + W.many, icon: "work", badge: queries || 0, nodes: [kpis, el("div", { class: "card", id: "casesCard" }, el("h2", {}, "Your " + W.many), filterBar, cases, tracker)] },
+        { id: "money", label: prepaid ? "Balance & top-up" : "Pay your account", icon: "wallet", badge: lowBal || due ? "!" : 0, nodes: [el("div", { class: "card", id: "topupCard" }, el("h2", {}, prepaid ? "Top up your balance" : "Pay your account"),
+          el("p", {}, el("b", {}, prepaid ? "Balance: " + gbp(me.balance) + ". " : me.billingLabel + ". "), prepaid ? "" : me.balance < 0 ? "Amount due now: " + gbp(-me.balance) + "." : "Nothing is due at the moment.", me.creditLimit ? " Credit limit: " + gbp(me.creditLimit) + "." : ""),
+          cardBox, me.card ? el("h3", { style: "margin:0 0 6px" }, "By bank transfer (no fee)") : "",
+          el("p", {}, "Pay any amount by bank transfer using your reference. We add it to your balance as soon as it arrives and email you a confirmation."), bank)] },
+        { id: "statement", label: "Statement", icon: "statement", nodes: [el("div", { class: "card" }, el("h2", {}, "Statement"), stmt, ledger)] },
+        { id: "prices", label: "Prices", icon: "money", nodes: [el("div", { class: "card" }, el("h2", {}, "Your prices"), el("p", { class: "muted" }, me.billing === "fixed" ? "Covered by your fixed monthly fee of " + gbp(me.fixedFee) + "." : "Agreed in your partnership agreement. Ask us if you need a service that is not listed."),
+          table([["Service", x => x.label], ["Our fee", x => me.billing === "fixed" ? "Included" : x.fee ? gbp(x.fee) : "Quoted"], ["Government fee", x => x.gov ? gbp(x.gov) : "—"]], Object.values(me.prices).filter(x => x.on), "No services set yet."))] },
+        { id: "api", label: "API", icon: "code", nodes: [el("div", { class: "card" }, apiBox)] },
+        { id: "account", label: "Agreement & login", icon: "lock", nodes: [
+          el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Partnership agreement (signed " + date(p.signed_at) + " by " + (p.signed_name || "") + ")"), el("div", { class: "p-agree", style: "margin-top:10px" }, me.agreement))),
+          passwordCard(false), window.NGPk ? window.NGPk.manageCard() : null] },
+      ],
+    });
   }
 
   load();

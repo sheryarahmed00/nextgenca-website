@@ -1,6 +1,6 @@
 // Associate portal (accountants NextGen outsources work to). All data is inserted with textContent (never innerHTML).
 (function () {
-  const { api, el, msg, date, size, pill, busy, chatBox } = window.P;
+  const { api, el, msg, date, size, pill, busy, chatBox, table } = window.P;
   const $ = id => document.getElementById(id);
   const gbp = p => "£" + ((p || 0) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dt = v => v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
@@ -153,11 +153,34 @@
       el("div", { class: "a-bar" }, el("i", { style: "width:" + progressOf(j) + "%" })));
     const list = jobs.length ? el("div", { class: "a-jobs" }, jobs.map(card)) : el("p", { class: "muted" }, "No jobs yet. When NextGen offers you work, it appears here and you get an email.");
     const general = chatBox("/api/associate/chat", "client", { placeholder: "Message NextGen…", empty: "Ask NextGen anything here." }); chats.push(general);
-    app.replaceChildren(el("div", { class: "p-wrap" }, head(), kpis,
-      el("div", { class: "card" }, el("h2", {}, "Your jobs"), list),
-      el("div", { class: "card" }, el("h2", {}, "Messages with NextGen", me.generalUnread ? el("span", { class: "badge-new" }, me.generalUnread + " new") : null), el("p", { class: "muted" }, "For questions about a particular job, use the chat on that job."), general.node),
-      el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Your signed agreement"), el("p", { class: "p-note" }, "Signed by " + me.associate.signed_name + " on " + dt(me.associate.signed_at) + ". Payment terms: " + me.associate.pay_terms_text + "."), el("div", { class: "p-agree" }, me.signedAgreement || ""))),
-      passwordCard(false), window.NGPk ? window.NGPk.manageCard() : null));
+    const review = jobs.filter(j => ["Submitted for review"].includes(j.status)).length;
+    const changes = jobs.filter(j => j.status === "Changes requested").length;
+    const lateN = jobs.filter(late).length;
+    const unreadJobs = jobs.reduce((n, j) => n + (j.unread || 0), 0);
+    const a = me.associate, S = window.PShell;
+    app.replaceChildren(el("div", { class: "p-wrap ph-wide" }, S.build({
+      key: "associate", portalName: "Associate portal", title: a.company || a.name || "Associate", subtitle: "NextGen associate · outsourced work",
+      tiles: [
+        { icon: "offer", label: "New offers", sub: offers ? offers + " waiting for you" : "None right now", count: offers, hot: offers > 0, open: "jobs" },
+        { icon: "work", label: "Jobs in progress", sub: open ? open + " open" + (lateN ? " · " + lateN + " late" : "") : "Nothing open", count: open, hot: lateN > 0, open: "jobs" },
+        changes ? { icon: "action", label: "Changes requested", sub: changes + " job" + (changes > 1 ? "s" : ""), count: changes, hot: true, open: "jobs" } : null,
+        { icon: "clock", label: "With NextGen for review", sub: review ? review + " submitted" : "None", open: "jobs" },
+        { icon: "chat", label: "Messages", sub: me.generalUnread || unreadJobs ? (me.generalUnread + unreadJobs) + " new" : "Ask us anything", count: (me.generalUnread || 0) + unreadJobs, open: "chat" },
+        { icon: "wallet", label: "To be paid", sub: gbp(mo.due) + " approved", open: "money" },
+        { icon: "money", label: "Paid to you", sub: gbp(mo.paid) + " so far", open: "money" },
+        { icon: "letter", label: "Agreement", sub: "Signed " + date(a.signed_at), open: "account" },
+        { icon: "lock", label: "Login & security", sub: "Password, passkey", open: "account" },
+      ],
+      sections: [
+        { id: "jobs", label: "Your jobs", icon: "work", badge: offers + changes, nodes: [kpis, el("div", { class: "card" }, el("h2", {}, "Your jobs"), list)] },
+        { id: "chat", label: "Messages", icon: "chat", badge: me.generalUnread || 0, nodes: [el("div", { class: "card" }, el("h2", {}, "Messages with NextGen", me.generalUnread ? el("span", { class: "badge-new" }, me.generalUnread + " new") : null), el("p", { class: "muted" }, "For questions about a particular job, use the chat on that job."), general.node)] },
+        { id: "money", label: "Payments", icon: "wallet", nodes: [el("div", { class: "card" }, el("h2", {}, "Your payments"), el("p", {}, "Approved, to be paid: ", el("b", {}, gbp(mo.due)), " · Paid to you so far: ", el("b", {}, gbp(mo.paid))), el("p", { class: "muted" }, "Payment terms: " + (a.pay_terms_text || "as in your agreement") + "."),
+          table([["Job", j => j.ref + " · " + j.service], ["Status", j => pill(j.status)], ["Your fee", j => gbp(j.fee_pence)]], jobs.filter(j => ["Approved", "Paid"].includes(j.status)), "No approved jobs yet."))] },
+        { id: "account", label: "Agreement & login", icon: "lock", nodes: [
+          el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Your signed agreement"), el("p", { class: "p-note" }, "Signed by " + a.signed_name + " on " + dt(a.signed_at) + ". Payment terms: " + a.pay_terms_text + "."), el("div", { class: "p-agree" }, me.signedAgreement || ""))),
+          passwordCard(false), window.NGPk ? window.NGPk.manageCard() : null] },
+      ],
+    })));
     general.start();
   }
 

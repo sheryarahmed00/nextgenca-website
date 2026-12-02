@@ -56,3 +56,17 @@ html[data-theme="dark"] .ph-tile.hot{background:linear-gradient(180deg,#2a2414,v
 .ph-attn{margin:26px 0 12px;font-size:1.5rem}
 #tHome{margin-bottom:6px}
 @media (max-width:899px){.ph-person{padding:12px 14px}.ph-person b{font-size:.98rem}}
+
+/* partner / associate shell */
+.p-wrap.ph-wide{max-width:1180px}
+.ph-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
+.ph-head h1{margin:0 0 2px}.ph-head p{margin:0}
+.ph-pane > .card:first-child{margin-top:0}
+
+@media (max-width:899px){
+  .ph-side .tabs.ph-nav{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;border:0;background:#fff;padding:6px;border-radius:14px;box-shadow:0 1px 3px rgba(11,27,52,.08);scrollbar-width:none;margin:0}
+  .ph-side .tabs.ph-nav::-webkit-scrollbar{display:none}
+  .ph-side .tabs.ph-nav button{border:0;border-radius:10px;white-space:nowrap;padding:9px 14px;flex:none}
+  .ph-side .tabs.ph-nav button[aria-selected="true"]{background:var(--navy-deep);color:#fff}
+  html[data-theme="dark"] .ph-side .tabs.ph-nav{background:var(--card)}
+}

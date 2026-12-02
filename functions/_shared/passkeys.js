@@ -17,15 +17,19 @@ export async function ensurePasskeySchema(env) {
       jwk TEXT NOT NULL, alg INTEGER NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, name TEXT, created_at TEXT NOT NULL, last_used TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS webauthn_challenges (challenge TEXT PRIMARY KEY, kind TEXT NOT NULL, client_id INTEGER, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_passkeys_client ON passkeys(client_id)`),
+    // staff (admin dashboard) passkeys, linked to the staff email
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS staff_passkeys (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, cred_id TEXT NOT NULL UNIQUE,
+      jwk TEXT NOT NULL, alg INTEGER NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, name TEXT, created_at TEXT NOT NULL, last_used TEXT)`),
   ]);
+  try { await env.DB.prepare("ALTER TABLE webauthn_challenges ADD COLUMN who TEXT").run(); } catch (e) { /* already there */ }
   ready = true;
 }
 
-export async function newChallenge(env, kind, clientId) {
+export async function newChallenge(env, kind, clientId, who) {
   const ch = b64u(crypto.getRandomValues(new Uint8Array(32)));
   await env.DB.batch([
     env.DB.prepare("DELETE FROM webauthn_challenges WHERE expires_at < ?").bind(Date.now()),
-    env.DB.prepare("INSERT INTO webauthn_challenges (challenge, kind, client_id, expires_at) VALUES (?, ?, ?, ?)").bind(ch, kind, clientId ?? null, Date.now() + CHALLENGE_TTL),
+    env.DB.prepare("INSERT INTO webauthn_challenges (challenge, kind, client_id, expires_at, who) VALUES (?, ?, ?, ?, ?)").bind(ch, kind, clientId ?? null, Date.now() + CHALLENGE_TTL, who ?? null),
   ]);
   return ch;
 }
@@ -101,7 +105,7 @@ function checkClientData(cdBytes, type, origin) {
 export function registerOptions(rpId, client, challenge, existing) {
   return {
     challenge, rp: { name: "NextGen Chartered Accountant", id: rpId },
-    user: { id: b64u(enc.encode("ngc-" + client.id)), name: client.email, displayName: client.name },
+    user: { id: b64u(enc.encode(client.userId || "ngc-" + client.id)), name: client.email, displayName: client.name },
     pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
     authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
     excludeCredentials: existing.map(x => ({ type: "public-key", id: x.cred_id })),
@@ -110,11 +114,11 @@ export function registerOptions(rpId, client, challenge, existing) {
 }
 
 // Checks a new passkey and returns what to store. Throws a short reason if anything is wrong.
-export async function verifyRegistration(env, { origin, rpId, clientId, clientDataJSON, attestationObject }) {
+export async function verifyRegistration(env, { origin, rpId, clientId, who, kind = "register", clientDataJSON, attestationObject }) {
   const cdBytes = unb64u(clientDataJSON);
   const cd = checkClientData(cdBytes, "webauthn.create", origin);
-  const ch = await takeChallenge(env, cd.challenge, "register");
-  if (!ch || ch.client_id !== clientId) throw new Error("challenge");
+  const ch = await takeChallenge(env, cd.challenge, kind);
+  if (!ch || (clientId != null && ch.client_id !== clientId) || (who != null && ch.who !== who)) throw new Error("challenge");
   const att = cbor(unb64u(attestationObject)).value;
   const ad = parseAuthData(att.get("authData"));
   if (!same(ad.rpIdHash, await sha256(rpId))) throw new Error("rp");
@@ -125,12 +129,13 @@ export async function verifyRegistration(env, { origin, rpId, clientId, clientDa
 }
 
 // Checks a passkey login. Returns the passkey row. Throws if anything is wrong.
-export async function verifyLogin(env, { origin, rpId, id, clientDataJSON, authenticatorData, signature }) {
+export async function verifyLogin(env, { origin, rpId, id, clientDataJSON, authenticatorData, signature, kind = "login", table = "passkeys" }) {
+  if (!["passkeys", "staff_passkeys"].includes(table)) throw new Error("table");
   const cdBytes = unb64u(clientDataJSON);
   const cd = checkClientData(cdBytes, "webauthn.get", origin);
-  const pk = await env.DB.prepare("SELECT * FROM passkeys WHERE cred_id = ?").bind(String(id)).first();
+  const pk = await env.DB.prepare(`SELECT * FROM ${table} WHERE cred_id = ?`).bind(String(id)).first();
   if (!pk) throw new Error("unknown passkey");
-  if (!(await takeChallenge(env, cd.challenge, "login"))) throw new Error("challenge");
+  if (!(await takeChallenge(env, cd.challenge, kind))) throw new Error("challenge");
   const adBytes = unb64u(authenticatorData);
   const ad = parseAuthData(adBytes);
   if (!same(ad.rpIdHash, await sha256(rpId))) throw new Error("rp");
@@ -148,7 +153,7 @@ export async function verifyLogin(env, { origin, rpId, id, clientDataJSON, authe
   if (!ok) throw new Error("bad signature");
   // a counter that goes backwards means a copied key (synced passkeys always send 0, which is fine)
   if (ad.signCount && pk.sign_count && ad.signCount <= pk.sign_count) throw new Error("counter");
-  await env.DB.prepare("UPDATE passkeys SET sign_count = ?, last_used = ? WHERE id = ?").bind(ad.signCount, new Date().toISOString(), pk.id).run();
+  await env.DB.prepare(`UPDATE ${table} SET sign_count = ?, last_used = ? WHERE id = ?`).bind(ad.signCount, new Date().toISOString(), pk.id).run();
   return pk;
 }
 

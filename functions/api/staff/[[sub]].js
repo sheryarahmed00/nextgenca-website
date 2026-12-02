@@ -10,6 +10,7 @@ import {
   json, bad, ensureSchema, sameOrigin, getSession, createSession, sessionCookie, audit,
   rateLimit, clientIp, isAdminEmail, safeEqual, randomToken, nowIso, SESSION_MAX_MS,
 } from "../../_shared/portal.js";
+import { ensurePasskeySchema, newChallenge, registerOptions, verifyRegistration, verifyLogin, deviceName } from "../../_shared/passkeys.js";
 
 const ROUNDS = 100000;
 let ready = false;
@@ -62,9 +63,56 @@ export async function onRequest({ request, env, params }) {
       return json({ ok: true, role: "admin" }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
     }
 
+    // ----- Face ID / fingerprint login for staff -----
+    if (route === "passkey/login/options" && m === "POST") {
+      await ensurePasskeySchema(env);
+      if (!(await rateLimit(env, "spk-opt:" + clientIp(request), 30, 15 * 60 * 1000))) return bad("Too many attempts. Please wait 15 minutes.", 429);
+      return json({ challenge: await newChallenge(env, "staff-login", null), rpId: new URL(request.url).hostname, timeout: 120000 });
+    }
+    if (route === "passkey/login/finish" && m === "POST") {
+      await ensurePasskeySchema(env);
+      if (!(await rateLimit(env, "spk-ip:" + clientIp(request), 15, 15 * 60 * 1000))) return bad("Too many attempts. Please wait 15 minutes.", 429);
+      const u = new URL(request.url);
+      let pk;
+      try { pk = await verifyLogin(env, { origin: u.origin, rpId: u.hostname, id: b.id, clientDataJSON: b.clientDataJSON, authenticatorData: b.authenticatorData, signature: b.signature, kind: "staff-login", table: "staff_passkeys" }); }
+      catch (e) { await audit(env, request, "?", "staff_passkey_failed", String(e && e.message || e).slice(0, 80)); return bad("Face ID / fingerprint login did not work. Use your username and password.", 401); }
+      if (!isAdminEmail(env, pk.email)) return bad("This staff account is no longer active.", 403);
+      const token = await createSession(env, request, pk.email, "admin", null);
+      await audit(env, request, pk.email, "login_ok", "admin (passkey: " + (pk.name || "device") + ")");
+      return json({ ok: true, role: "admin" }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
+    }
+
     const s = await getSession(env, request);
     if (!s) return bad("Please log in.", 401);
     if (s.role !== "admin") return bad("Not allowed.", 403);
+
+    if (route.startsWith("passkey/")) {
+      await ensurePasskeySchema(env);
+      const u = new URL(request.url);
+      const mine = (await env.DB.prepare("SELECT id, cred_id, name, created_at, last_used FROM staff_passkeys WHERE email = ? ORDER BY id").bind(s.email).all()).results;
+      if (route === "passkey/list" && m === "GET") return json({ items: mine.map(({ cred_id, ...x }) => x) });
+      if (route === "passkey/register/options" && m === "POST") {
+        if (mine.length >= 10) return bad("You already have 10 devices. Remove one first.");
+        const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.email)))].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join("");
+        const st = await env.DB.prepare("SELECT username FROM staff_logins WHERE email = ?").bind(s.email).first();
+        return json(registerOptions(u.hostname, { userId: "ngs-" + hex, email: (st && st.username) || s.email, name: "NextGen staff · " + s.email }, await newChallenge(env, "staff-register", null, s.email), mine));
+      }
+      if (route === "passkey/register/finish" && m === "POST") {
+        let r;
+        try { r = await verifyRegistration(env, { origin: u.origin, rpId: u.hostname, who: s.email, kind: "staff-register", clientDataJSON: b.clientDataJSON, attestationObject: b.attestationObject }); }
+        catch (e) { await audit(env, request, s.email, "staff_passkey_add_failed", String(e && e.message || e).slice(0, 80)); return bad("Could not turn on Face ID / fingerprint login. Please try again."); }
+        const name = deviceName(request.headers.get("user-agent"));
+        await env.DB.prepare("INSERT INTO staff_passkeys (email, cred_id, jwk, alg, sign_count, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(s.email, r.credId, JSON.stringify(r.jwk), r.alg, r.signCount, name, nowIso()).run();
+        await audit(env, request, s.email, "staff_passkey_added", name);
+        return json({ ok: true, name });
+      }
+      const del = route.match(/^passkey\/(\d+)\/delete$/);
+      if (del && m === "POST") {
+        await env.DB.prepare("DELETE FROM staff_passkeys WHERE id = ? AND email = ?").bind(Number(del[1]), s.email).run();
+        await audit(env, request, s.email, "staff_passkey_removed", "#" + del[1]);
+        return json({ ok: true });
+      }
+    }
 
     if (route === "me" && m === "GET") {
       const row = await env.DB.prepare("SELECT username, must_change FROM staff_logins WHERE email = ?").bind(s.email).first();

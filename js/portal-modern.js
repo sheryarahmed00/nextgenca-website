@@ -89,7 +89,7 @@
   // ---------- Face ID / fingerprint (passkeys) ----------
   const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const canPasskey = () => !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
-  const bioName = () => isIOS ? "Face ID or Touch ID" : /Android/.test(navigator.userAgent) ? "fingerprint or face unlock" : /Mac/.test(navigator.userAgent) ? "Touch ID" : "Windows Hello or fingerprint";
+  const bioName = () => isIOS ? "Face ID or Touch ID" : /Android/.test(navigator.userAgent) ? "fingerprint or face unlock" : /Mac/.test(navigator.userAgent) ? "Touch ID" : /Windows/.test(navigator.userAgent) ? "Windows Hello" : "Face ID / fingerprint";
 
   async function addPasskey(box) {
     const o = await api("/api/portal-auth/passkey/register/options", { method: "POST", body: {} });

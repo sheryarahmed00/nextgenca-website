@@ -8,7 +8,8 @@
 
   async function start() {
     tabs($("authTabs"));
-    if (location.hash === "#signup") document.querySelector('[data-tab="tSignup"]').click();
+    // "#signup" or a friend's referral link opens the sign-up tab
+    if (location.hash === "#signup" || new URLSearchParams(location.search).get("ref")) document.querySelector('[data-tab="tSignup"]').click();
     const qt = new URLSearchParams(location.search).get("quote");
     if (qt && await openQuote(qt)) return;
     try {
@@ -77,7 +78,7 @@
     if (!f.elements.consent.checked) { msg($("quoteMsg"), "Please tick the box to agree to our privacy notice."); return; }
     busy(f, true);
     try {
-      const r = await api("/api/portal/quote/" + quoteToken + "/accept", { method: "POST", body: withLetter ? { consent: true, letter_agree: true, letter_name: f.elements.letter_name.value.trim() } : { consent: true } });
+      const r = await api("/api/portal/quote/" + quoteToken + "/accept", { method: "POST", body: Object.assign(withLetter ? { consent: true, letter_agree: true, letter_name: f.elements.letter_name.value.trim() } : { consent: true }, window.NG && window.NG.ref() ? { ref: window.NG.ref() } : {}) });
       history.replaceState(null, "", "/portal");
       if (r.next === "password") { $("pEmail").value = r.email; show("stepEmail"); msg($("passMsg"), r.message, true); $("pPass").focus(); }
       else toCode(r.email, r.message);
@@ -108,6 +109,7 @@
     const fd = new FormData(f);
     try {
       const body = Object.fromEntries(fd); body.consent = fd.get("consent") === "1"; body.turnstile = turnstileToken;
+      if (window.NG && window.NG.ref()) body.ref = window.NG.ref();
       const r = await api("/api/portal/signup", { method: "POST", body });
       toCode(body.email.trim(), "We have emailed a 6-digit code to " + body.email.trim() + ". It expires in 10 minutes.");
     } catch (e) {
@@ -325,6 +327,7 @@
         try { await api("/api/portal/upload", { method: "POST", body: new FormData(f) }); await loadDash(); }
         catch (err) { msg(box, err.message); busy(f, false); }
       });
+      f.append(window.P.scanButton(inp, { name: it.label }));
       return el("div", { class: "todo" }, el("b", {}, it.label), f, box);
     });
     // Anything not on the list: the client must say what it is.
@@ -332,7 +335,7 @@
     const oWhat = el("input", { name: "title", maxlength: 120, required: true, placeholder: "What is this document? e.g. Mortgage statement 2025", "aria-label": "What is this document?" });
     const oFile = el("input", { type: "file", name: "file", accept: "image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt", style: "max-width:240px" });
     const oForm = el("form", { novalidate: true, style: "display:grid;gap:8px;width:100%" }, el("input", { type: "hidden", name: "other", value: "1" }), oWhat,
-      el("div", { class: "row" }, oFile, el("button", { class: "btn small", type: "submit" }, "Upload")));
+      el("div", { class: "row" }, oFile, el("button", { class: "btn small", type: "submit" }, "Upload")), window.P.scanButton(oFile, { name: "Document" }));
     oForm.addEventListener("submit", async ev => {
       ev.preventDefault();
       if (oWhat.value.trim().length < 3) { msg(oBox, "Please write what this document is first."); oWhat.focus(); return; }
@@ -524,6 +527,7 @@
     const sel = $("oService");
     if (sel.options.length < 2) data.serviceList.forEach(s => sel.append(el("option", { value: s }, s)));
     show("dash");
+    if (window.NG) window.NG.afterDash(data);
   }
 
   $("orderForm").addEventListener("submit", async ev => {
@@ -554,5 +558,6 @@
   });
 
   tabs(document.querySelector("#dash"));
+  $("upScan").append(window.P.scanButton($("upFile"), { name: "Document", onReady: () => { if (!$("upTitle").value) $("upTitle").focus(); } }));
   start();
 })();

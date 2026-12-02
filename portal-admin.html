@@ -131,6 +131,8 @@
     </div>
 
     <div class="tab hide" id="tSignups">
+      <div class="card today-card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Today</h2><span class="muted" id="todayWhen"></span></div><p class="muted">Everything that needs someone, in one list. Tap a line to open the client.</p><div id="todayBox"><p class="muted">Loading…</p></div></div>
+      <div class="card"><h2>Refer a friend: cashback</h2><div id="refAdminBox"><p class="muted">Loading…</p></div></div>
       <div class="card"><h2>To do</h2><p class="muted">ID to check, payments to confirm, documents submitted (start work) and new orders.</p><div id="signupsBox"></div></div>
     </div>
 
@@ -149,6 +151,8 @@
           <label>Direct Debit link (optional, e.g. GoCardless or Stripe)</label><input name="dd_link" placeholder="https://...">
           <label>Card payment fee the client pays (%), plus 20p per payment</label><input name="biz_card_fee" inputmode="decimal" placeholder="2.5" style="max-width:140px">
           <p class="muted" style="margin-top:4px">Added on top of every card, Apple Pay and Google Pay payment (Direct Debit: 1% + 20p, at most £4). Bank transfer never has a fee. Enter 0 to switch all fees off.</p>
+          <label>Refer-a-friend cashback (% of the friend's first invoice)</label><input name="referral_percent" inputmode="numeric" placeholder="20" style="max-width:140px">
+          <p class="muted" style="margin-top:4px">Paid to the client who recommended them, after the friend pays. 0 switches cashback off for new referrals.</p>
           <h3 style="margin-top:22px">Engagement letter template</h3>
           <p class="muted">Placeholders: {date} {name} {company_line} {service} {period_line} {scope} {fee}. Leave empty to restore the standard letter.</p>
           <textarea name="letter_template" style="min-height:360px;font-size:.85rem"></textarea>
@@ -234,7 +238,8 @@
   </section>
 </main>
 <script src="/js/portal-common.js?v=20261202w"></script>
-<script src="/js/portal-admin.js?v=20261202w"></script>
+<script src="/js/portal-admin.js?v=20261202x"></script>
+<script src="/js/portal-today.js?v=20261202a"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-enquiries.js?v=20261202w"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>

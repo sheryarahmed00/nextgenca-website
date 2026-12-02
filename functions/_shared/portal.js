@@ -84,6 +84,8 @@ export const DEFAULT_CHECKLIST = {
   "Bookkeeping": ["Bank statements", "Sales invoices", "Purchase receipts"],
 };
 
+import { pushForEmail } from "./push.js";
+
 // ---------- responses ----------
 const BASE_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -247,6 +249,8 @@ export async function sendEmail(env, to, subject, text, opts = {}) {
   const staff = String(env.NOTIFY_EMAIL || "").trim().toLowerCase();
   const toStaff = isAdminEmail(env, String(to).toLowerCase()) || String(to).toLowerCase() === staff;
   const cc = !opts.noCc && staff && !toStaff ? [staff] : undefined;
+  // Clients who turned on notifications also get the news on their phone (never for login or reset codes).
+  if (!opts.noCc && !toStaff && !opts.noPush) await pushForEmail(env, to, subject, text);
   if (env.DEV_MODE === "1") { console.log(`[DEV EMAIL] to=${to}${cc ? " cc=" + cc.join(",") : ""} subject=${subject}\n${text}`); return true; }
   if (!env.RESEND_API_KEY) throw new Error("RESEND_API_KEY missing");
   const r = await fetch("https://api.resend.com/emails", {

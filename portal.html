@@ -10,11 +10,20 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261130f">
+<link rel="stylesheet" href="/css/portal.css?v=20261202w">
+<link rel="stylesheet" href="/css/portal-modern.css?v=20261202a">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1b34">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NextGen">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 </head>
 <body>
 <header class="top"><div class="in">
   <a class="brand" href="/"><img src="/img/mark.jpg" alt="NextGen Chartered Accountant" width="54" height="40"><span><b>NEXT<i>GEN</i></b><small>CLIENT PORTAL</small></span></a>
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch to dark mode">🌙</button>
   <div class="who hide" id="who"><span id="whoEmail"></span><button class="btn line small" id="logoutBtn" type="button">Log out</button></div>
 </div></header>
 
@@ -28,6 +37,11 @@
       </div>
       <div class="tab" id="tLogin">
         <h1>Client login</h1>
+        <div id="pkLoginBox" class="pk-login hide">
+          <button class="btn gold wide" type="button" id="pkLoginBtn">Log in with Face ID</button>
+          <div id="pkLoginMsg" role="status" aria-live="polite"></div>
+          <p class="or"><span>or use your password</span></p>
+        </div>
         <form id="passForm" novalidate>
           <label for="pEmail">Email address</label>
           <input id="pEmail" name="email" type="email" autocomplete="username" required>
@@ -63,6 +77,7 @@
       <div class="tab hide" id="tSignup">
         <h1>Become a client</h1>
         <p class="muted">4 quick steps on your phone: sign up, show your ID, sign and pay, send your documents.</p>
+        <p class="ref-note hide" id="refNote">🎁 A NextGen client recommended us to you. They receive a thank-you reward if you become a client; it does not change your fee.</p>
         <form id="signupForm" novalidate>
           <label for="sName">Full name</label><input id="sName" name="name" autocomplete="name" required maxlength="120">
           <label for="sEmail">Email</label><input id="sEmail" name="email" type="email" autocomplete="email" required>
@@ -184,7 +199,9 @@
       <p class="muted">This usually takes under an hour (Monday to Saturday, 9am to 7pm). We will email you as soon as your agreement and invoice are ready.</p>
     </div>
 
+    <div id="deadlineBox" class="deadlines"></div>
     <div id="actionBox"></div>
+    <div id="nudgeBox"></div>
 
     <div class="card hide" id="chatEarly">
       <h2>Questions? Message us</h2>
@@ -199,11 +216,13 @@
       <button role="tab" aria-selected="false" data-tab="tChat">Messages<span class="badge-new hide" id="chatBadge"></span></button>
       <button role="tab" aria-selected="false" data-tab="tOrders">My orders</button>
       <button role="tab" aria-selected="false" data-tab="tNew">Order a service</button>
+      <button role="tab" aria-selected="false" data-tab="tRefer">🎁 Refer a friend</button>
+      <button role="tab" aria-selected="false" data-tab="tAccount">App &amp; security</button>
     </div>
 
     <div class="card tab" id="tServices">
       <h2>Your work and its status</h2>
-      <p class="muted" style="margin-top:-6px">Under review → In progress → Completed. We update this as we go and email you when it changes.</p>
+      <p class="muted" style="margin-top:-6px">Follow every step of your work. We update it as we go and tell you when it changes.</p>
       <div id="servicesBox"></div>
     </div>
 
@@ -214,7 +233,7 @@
       <p class="muted">Bank statements, receipts, HMRC letters and so on. PDF, JPG, PNG, Excel, Word, CSV. Up to 20 MB each.</p>
       <form id="upForm" novalidate>
         <div class="grid2">
-          <div><label for="upFile">File</label><input id="upFile" name="file" type="file" required accept="image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt"></div>
+          <div><label for="upFile">File</label><input id="upFile" name="file" type="file" required accept="image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt"><div id="upScan"></div></div>
           <div><label for="upTitle">What is it? *</label><input id="upTitle" name="title" maxlength="120" required placeholder="e.g. Barclays statements April to June"></div>
         </div>
         <p style="margin-top:14px"><button class="btn" type="submit">Upload securely</button></p>
@@ -226,6 +245,14 @@
       <h2>Messages</h2>
       <p class="muted" style="margin-top:-6px">Write to us here at any time. We reply here too, and email you when there is a new message. Please do not send passwords or bank card numbers in a message.</p>
       <div id="chatBox"></div>
+    </div>
+
+    <div class="tab hide" id="tRefer"><div id="referBox"><div class="card"><p class="muted">Loading…</p></div></div></div>
+
+    <div class="card tab hide" id="tAccount">
+      <h2>App &amp; security</h2>
+      <p class="muted" style="margin-top:-6px">Install the app, get notifications, and log in with your face or fingerprint.</p>
+      <div id="accountBox"><p class="muted">Loading…</p></div>
     </div>
 
     <div class="card tab hide" id="tOrders">
@@ -249,7 +276,9 @@
   <p class="muted" style="text-align:center;font-size:.82rem;margin:30px 0 10px">Not happy with our service? Tell us: email <a href="mailto:info@nextgenca.co.uk?subject=Complaint">info@nextgenca.co.uk</a> with the subject "Complaint" or call +44 7591 246395. We reply within 5 working days. <a href="/complaints" target="_blank" rel="noopener">Complaints procedure</a></p>
 </main>
 <script src="/js/vendor/qrcode.js?v=1"></script>
-<script src="/js/portal-common.js?v=20261201a"></script>
-<script src="/js/portal.js?v=20261201b"></script>
+<script src="/js/portal-common.js?v=20261202w"></script>
+<script src="/js/scan.js?v=20261202a"></script>
+<script src="/js/portal-modern.js?v=20261202a"></script>
+<script src="/js/portal.js?v=20261202a"></script>
 </body>
 </html>

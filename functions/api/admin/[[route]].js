@@ -11,6 +11,7 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 
 
 import { chatList, chatPost, chatUnread, ensureChat } from "../../_shared/chat.js";
+import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } from "../../_shared/referrals.js";
 import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES } from "../../_shared/partners.js";
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -94,6 +95,10 @@ export async function onRequest(context) {
     if (route === "orders/state" && m === "PUT") return await setOrderState(env, request, s);
     if (route === "orders" && m === "GET") return await listOrders(env, request);
     if ((x = route.match(/^orders\/(\d+)$/)) && m === "PUT") return await updateOrder(env, request, s, Number(x[1]));
+    if (route === "today" && m === "GET") return await today(env, request);
+    if (route === "referrals" && m === "GET") return await listReferrals(env, request);
+    if ((x = route.match(/^referrals\/(\d+)\/paid$/)) && m === "POST") return await payReferral(env, request, s, Number(x[1]));
+    if ((x = route.match(/^clients\/(\d+)\/referrer$/)) && m === "POST") return await setReferrer(env, request, s, Number(x[1]));
     if (route === "audit" && m === "GET") {
       // newest first, 200 at a time (before = last id shown), optional search; who each person is (staff, client, partner, associate)
       const u = new URL(request.url), before = Number(u.searchParams.get("before")) || 0, q = cleanText(u.searchParams.get("q"), 80).toLowerCase();
@@ -166,6 +171,7 @@ async function recordPayment(env, request, s, id) {
       .bind(id, service, period || null, note || null, status, day, done ? day : null, gbp(pence), at, at).run();
   }
   await audit(env, request, s.email, "payment_recorded", `client#${id} ${number} ${gbp(pence)} ${service} ${method}`);
+  await syncReferrals(env, request);
   return json({ ok: true, number });
 }
 
@@ -383,6 +389,8 @@ async function getClient(env, id, request) {
   let chatNew = 0;
   try { chatNew = (await env.DB.prepare("SELECT COUNT(*) AS n FROM client_messages WHERE client_id = ? AND side = 'client' AND read_at IS NULL").bind(id).first()).n || 0; } catch (e) {}
   activity.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const refC = c.results[0];
+  if (refC) { try { await ensureReferralSchema(env); const rr = await env.DB.prepare("SELECT c.referred_by, r.name FROM clients c LEFT JOIN clients r ON r.id = c.referred_by WHERE c.id = ?").bind(id).first(); if (rr && rr.referred_by) { refC.referred_by = rr.referred_by; refC.referrer_name = rr.name; } } catch (e) {} }
   return json({ chatUnread: chatNew, activity, partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
 }
 
@@ -600,7 +608,7 @@ async function updateOrder(env, request, s, id) {
 
 async function saveSettings(env, request, s) {
   const b = await body(request);
-  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000 };
+  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3 };
   const stmts = [];
   for (const [k, max] of Object.entries(keys)) {
     if (b[k] === undefined) continue;
@@ -611,6 +619,7 @@ async function saveSettings(env, request, s) {
     if (k === "account_number" && v && !/^\d{8}$/.test(v)) return bad("Account number should be 8 digits.");
     if (k === "biz_card_fee") { v = v.replace(/[%\s]/g, ""); if (v === "") v = "2.5"; if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 5) return bad("Business card fee should be a percentage from 0 to 5, e.g. 2.5 (0 switches it off)."); }
     if (k === "letter_template" && !v.trim()) v = DEFAULT_LETTER;
+    if (k === "referral_percent") { v = v.replace(/[%\s]/g, "") || "20"; if (!/^\d{1,2}$/.test(v) || Number(v) > 50) return bad("Referral cashback should be a whole percentage from 0 to 50, e.g. 20."); }
     stmts.push(env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, v));
   }
   if (stmts.length) await env.DB.batch(stmts);
@@ -672,6 +681,7 @@ async function updateInvoice(env, request, s, id) {
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM checklist WHERE engagement_id = ?").bind(inv.engagement_id).first();
     await sendEmail(env, inv.email, `Payment received: ${inv.number}`,
       `Dear ${inv.name},\n\nThank you, we have received your payment of ${gbp(inv.amount_pence)} for invoice ${inv.number}.${n && n.n ? "\n\nNext step: please upload the documents on your checklist so we can start: " : "\n\nWe will now start the work and keep you updated in your portal: "}${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
+    await syncReferrals(env, request);
   }
   return json({ ok: true });
 }
@@ -838,5 +848,67 @@ async function deleteClient(env, request, s, id) {
   for (const t of ["client_auth", "kyc_checks", "client_messages"]) { try { await env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(id).run(); } catch (e) {} }
   try { await env.DB.prepare("UPDATE quotes SET client_id = NULL WHERE client_id = ?").bind(id).run(); } catch (e) {}
   await audit(env, request, s.email, "client_deleted", `#${id} ${c.name} <${c.email}> · ${docs.results.length} files${paid.n ? " · had " + paid.n + " paid invoice(s)" : ""}`);
+  return json({ ok: true });
+}
+
+// ---------- Today: everything that needs a person, in one list ----------
+async function today(env, request) {
+  await ensureDueSchema(env); await ensureReferralSchema(env); await syncReferrals(env, request);
+  const q = async (sql, ...v) => { try { return (await env.DB.prepare(sql).bind(...v).all()).results; } catch (e) { return []; } };
+  const deadlines = await q(`SELECT s.id, s.client_id, s.service, s.period, s.due_date, s.due_label, s.status, c.name FROM services s JOIN clients c ON c.id = s.client_id
+    WHERE s.due_date IS NOT NULL AND s.status NOT IN ('Submitted','Completed') AND c.active = 1 AND s.due_date <= date('now','+30 days') ORDER BY s.due_date LIMIT 50`);
+  const saysPaid = await q(`SELECT i.id, i.number, i.amount_pence, i.client_id, c.name FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL ORDER BY i.client_says_paid_at`);
+  const overdue = await q(`SELECT i.id, i.number, i.amount_pence, i.client_id, i.created_at, c.name, c.phone FROM invoices i JOIN clients c ON c.id = i.client_id
+    WHERE i.status = 'unpaid' AND i.client_says_paid_at IS NULL AND i.created_at < datetime('now','-3 days') ORDER BY i.created_at LIMIT 30`);
+  const idCheck = await q(`SELECT id AS client_id, name, created_at FROM clients WHERE stage = 'review' AND active = 1 ORDER BY created_at`);
+  const stuckKyc = await q(`SELECT id AS client_id, name, phone, created_at FROM clients WHERE stage = 'kyc' AND active = 1 AND created_at < datetime('now','-2 days') ORDER BY created_at LIMIT 30`);
+  const toStart = await q(`SELECT s.client_id, s.service, s.updated_at, c.name FROM services s JOIN clients c ON c.id = s.client_id WHERE s.status = 'Under review' ORDER BY s.updated_at LIMIT 30`);
+  const changes = await q(`SELECT d.client_id, d.title, c.name FROM documents d JOIN clients c ON c.id = d.client_id WHERE d.change_requested = 1 AND d.approved_at IS NULL`);
+  const orders = await q(`SELECT o.id, o.client_id, o.service, o.created_at, c.name FROM orders o JOIN clients c ON c.id = o.client_id WHERE o.status = 'New' ORDER BY o.created_at`);
+  const chats = await q(`SELECT m.client_id, COUNT(*) AS n, c.name FROM client_messages m JOIN clients c ON c.id = m.client_id WHERE m.side = 'client' AND m.read_at IS NULL GROUP BY m.client_id`);
+  const leads = await q(`SELECT id, name, email, phone, service, status, COALESCE(updated_at, created_at) AS since FROM enquiries
+    WHERE status IN ('New','Call booked','Quote sent','Engagement sent') AND COALESCE(updated_at, created_at) < datetime('now','-2 days') ORDER BY since LIMIT 30`);
+  const payouts = await q(`SELECT r.referrer_id AS client_id, c.name, SUM(r.reward_pence) AS pence, COUNT(*) AS n, k.payout_name, k.payout_sort, k.payout_account
+    FROM referral_rewards r JOIN clients c ON c.id = r.referrer_id LEFT JOIN referral_codes k ON k.client_id = r.referrer_id WHERE r.status = 'earned' GROUP BY r.referrer_id`);
+  return json({ deadlines, saysPaid, overdue, idCheck, stuckKyc, toStart, changes, orders, chats, leads, payouts });
+}
+
+async function listReferrals(env, request) {
+  await ensureReferralSchema(env); await syncReferrals(env, request);
+  const items = (await env.DB.prepare(`SELECT r.*, a.name AS referrer_name, a.email AS referrer_email, b.name AS referred_name, k.payout_name, k.payout_sort, k.payout_account
+    FROM referral_rewards r JOIN clients a ON a.id = r.referrer_id JOIN clients b ON b.id = r.referred_id LEFT JOIN referral_codes k ON k.client_id = r.referrer_id ORDER BY r.id DESC LIMIT 300`).all()).results;
+  const waiting = (await env.DB.prepare(`SELECT b.id, b.name, b.referred_at, a.name AS referrer_name FROM clients b JOIN clients a ON a.id = b.referred_by
+    WHERE NOT EXISTS (SELECT 1 FROM referral_rewards r WHERE r.referred_id = b.id) ORDER BY b.referred_at DESC LIMIT 300`).all()).results;
+  return json({ items, waiting, percent: await referralPercent(env) });
+}
+
+// Staff paid the cashback (all earned cashback of this referrer) by bank transfer
+async function payReferral(env, request, s, referrerId) {
+  await ensureReferralSchema(env);
+  const b = await body(request);
+  const method = cleanText(b.method, 40) || "Bank transfer";
+  const owed = await env.DB.prepare("SELECT COALESCE(SUM(reward_pence),0) AS p, COUNT(*) AS n FROM referral_rewards WHERE referrer_id = ? AND status = 'earned'").bind(referrerId).first();
+  if (!owed.n) return bad("Nothing to pay for this client.");
+  await env.DB.prepare("UPDATE referral_rewards SET status = 'paid', paid_at = ?, paid_method = ?, paid_by = ? WHERE referrer_id = ? AND status = 'earned'").bind(nowIso(), method, s.email, referrerId).run();
+  await audit(env, request, s.email, "referral_paid", `client#${referrerId} ${gbp(owed.p)} ${method}`);
+  const c = await env.DB.prepare("SELECT email, name FROM clients WHERE id = ?").bind(referrerId).first();
+  if (c) await sendEmail(env, c.email, `Your ${gbp(owed.p)} cashback is on its way`, `Dear ${c.name},\n\nWe have paid your referral cashback of ${gbp(owed.p)} (${method}). It should reach your account shortly.\n\nThank you for recommending NextGen. Your referral link stays active, so you can keep earning.\n\nKind regards,\nTeam NextGen Chartered Accountant`);
+  return json({ ok: true, pence: owed.p });
+}
+
+// Staff link a client to the client who recommended them (e.g. they came by phone, not by the link)
+async function setReferrer(env, request, s, id) {
+  await ensureReferralSchema(env);
+  const b = await body(request);
+  const email = cleanEmail(b.email);
+  if (!email) return bad("Enter the email of the client who recommended them.");
+  const ref = await env.DB.prepare("SELECT id, name FROM clients WHERE email = ?").bind(email).first();
+  if (!ref) return bad("No client with that email.");
+  const k = await env.DB.prepare("SELECT code FROM referral_codes WHERE client_id = ?").bind(ref.id).first();
+  const { codeFor } = await import("../../_shared/referrals.js");
+  const code = k ? k.code : await codeFor(env, { id: ref.id, name: ref.name });
+  const ok = await linkReferral(env, request, id, code, "set by " + s.email);
+  if (!ok) return bad("Could not link: this client already has a referrer, or it is the same person.");
+  await syncReferrals(env, request);
   return json({ ok: true });
 }

@@ -104,6 +104,7 @@
   let currentPaneClient = null;
   let clientChat = null;
   window.ngOpenClient = id => { document.querySelector('[data-tab="tClients"]').click(); openClient(id); };
+  window.NGAdmin = { open: (id, pane) => { const t = document.querySelector('[data-tab="tClients"]'); if (t) t.click(); return openClient(id, pane); } };
   async function openClient(id, pane) {
     if (clientChat) { clientChat.stop(); clientChat = null; }
     currentId = id; $("newClient").classList.add("hide");
@@ -294,7 +295,12 @@
       (d.partnerCases || []).length ? el("p", { class: "via-partner-box" }, el("b", {}, "Partner client: " + d.partnerCases[0].partner_name), " · ",
         d.partnerCases.map(x => x.ref + " " + x.service + " (" + x.status + ")").join(" · "),
         el("br"), el("small", {}, "Sent to us by this partner firm. Every order, with the partner's notes and messages, is listed under \"Partner orders\" below.")) : "",
-      el("p", { class: "muted", style: "margin:10px 0 0;font-size:.82rem" }, "Client since " + date(c.created_at)),
+      el("p", { class: "muted", style: "margin:10px 0 0;font-size:.82rem" }, "Client since " + date(c.created_at),
+        c.referrer_name ? [" · 🎁 Referred by ", el("a", { href: "#", onclick: ev => { ev.preventDefault(); openClient(c.referred_by); } }, c.referrer_name)] : [" · ", el("button", { class: "linkbtn", type: "button", onclick: async () => {
+          const em = prompt("Who recommended " + c.name + "? Enter that client's email.\n\nThey will earn the referral cashback when " + c.name + " pays their first invoice.");
+          if (!em) return;
+          try { await api("/api/admin/clients/" + id + "/referrer", { method: "POST", body: { email: em.trim() } }); openClient(id); } catch (e) { alert(e.message); }
+        } }, "Add who referred them")]),
       P.waBox(c.phone, waTemplates, { name: first }));
     // Orders a partner firm placed for this client: one block each, with the partner's note, messages, files and a status box.
     const partnerOrders = (d.partnerCases || []).length ? el("div", { class: "card" },
@@ -443,6 +449,7 @@
     const f = $("settingsForm");
     for (const k of ["account_name", "bank_name", "sort_code", "account_number", "pay_link", "dd_link", "letter_template"]) f.elements[k].value = st[k] || "";
     f.elements.biz_card_fee.value = st.biz_card_fee === undefined || st.biz_card_fee === "" ? "2.5" : st.biz_card_fee;
+    if (f.elements.referral_percent) f.elements.referral_percent.value = st.referral_percent || "20";
   }
   $("settingsForm").addEventListener("submit", async ev => {
     ev.preventDefault(); const f = ev.target; busy(f, true);

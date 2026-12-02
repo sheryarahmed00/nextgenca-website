@@ -13,6 +13,7 @@ import {
   rateLimit, clientIp, cleanEmail, randomToken, safeEqual, nowIso, SESSION_MAX_MS,
   randomCode, hmac, sendEmail, OTP_TTL_MS, OTP_MAX_ATTEMPTS,
 } from "../../_shared/portal.js";
+import { ensurePasskeySchema, newChallenge, registerOptions, verifyRegistration, verifyLogin, deviceName } from "../../_shared/passkeys.js";
 import { base32Encode, checkTotp, sealSecret, openSecret, hashPassword, passwordProblem } from "../../_shared/totp.js";
 
 let ready = false;
@@ -59,6 +60,30 @@ export async function onRequest({ request, env, params }) {
       return json({ ok: true, role: "client" }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
     }
 
+    // ----- Face ID / fingerprint login (passkey) -----
+    if (route === "passkey/login/options" && m === "POST") {
+      await ensurePasskeySchema(env);
+      if (!(await rateLimit(env, "pk-opt:" + clientIp(request), 40, 15 * 60 * 1000))) return bad("Too many attempts. Please wait 15 minutes.", 429);
+      const u = new URL(request.url);
+      return json({ challenge: await newChallenge(env, "login", null), rpId: u.hostname, timeout: 120000, userVerification: "required", allowCredentials: [] });
+    }
+    if (route === "passkey/login/finish" && m === "POST") {
+      await ensurePasskeySchema(env);
+      if (!(await rateLimit(env, "pk-ip:" + clientIp(request), 20, 15 * 60 * 1000))) return bad("Too many attempts. Please wait 15 minutes.", 429);
+      const u = new URL(request.url);
+      let pk;
+      try { pk = await verifyLogin(env, { origin: u.origin, rpId: u.hostname, id: b.id, clientDataJSON: b.clientDataJSON, authenticatorData: b.authenticatorData, signature: b.signature }); }
+      catch (e) {
+        await audit(env, request, "?", "passkey_login_failed", String(e && e.message || e).slice(0, 80));
+        return bad(/unknown passkey/.test(String(e && e.message)) ? "This Face ID / fingerprint login is no longer linked to a portal account. Log in with your password, then turn it on again." : "Face ID / fingerprint login did not work. Please try again, or use your password.", 401);
+      }
+      const c = await env.DB.prepare("SELECT id, email, active FROM clients WHERE id = ?").bind(pk.client_id).first();
+      if (!c || !c.active) return bad("This account is not active.", 403);
+      const token = await createSession(env, request, c.email, "client", c.id);
+      await audit(env, request, c.email, "login_ok", "client (passkey: " + (pk.name || "device") + ")");
+      return json({ ok: true, role: "client", email: c.email }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
+    }
+
     // ----- forgot password / lost phone: prove the email again, then set up a new password + authenticator -----
     if (route === "forgot/request" && m === "POST") {
       const email = cleanEmail(b.email);
@@ -99,6 +124,7 @@ export async function onRequest({ request, env, params }) {
         env.DB.prepare("DELETE FROM client_auth WHERE client_id = ?").bind(c.id),
         env.DB.prepare("DELETE FROM sessions WHERE client_id = ?").bind(c.id),
       ]);
+      try { await env.DB.prepare("DELETE FROM passkeys WHERE client_id = ?").bind(c.id).run(); } catch (e) {}
       const token = await createSession(env, request, email, "client", c.id);
       await audit(env, request, email, "client_login_reset_by_client");
       await sendEmail(env, email, "Your NextGen portal login was reset", `Dear ${c.name},\n\nYour client portal password and authenticator app were just reset, and you have been asked to set new ones. If this was not you, contact us straight away.\n\nNextGen Chartered Accountant`);
@@ -118,6 +144,7 @@ export async function onRequest({ request, env, params }) {
         env.DB.prepare("DELETE FROM client_auth WHERE client_id = ?").bind(c.id),
         env.DB.prepare("DELETE FROM sessions WHERE client_id = ?").bind(c.id),
       ]);
+      try { await env.DB.prepare("DELETE FROM passkeys WHERE client_id = ?").bind(c.id).run(); } catch (e) {}
       await audit(env, request, s.email, "client_login_reset", email);
       return json({ ok: true });
     }
@@ -126,6 +153,36 @@ export async function onRequest({ request, env, params }) {
     const row = await env.DB.prepare("SELECT * FROM client_auth WHERE client_id = ?").bind(s.client_id).first();
 
     if (route === "status" && m === "GET") return json({ enabled: !!(row && row.enabled) });
+
+    // ----- passkeys: add, list, remove (logged-in client) -----
+    if (route.startsWith("passkey/")) {
+      await ensurePasskeySchema(env);
+      const u = new URL(request.url);
+      const mine = (await env.DB.prepare("SELECT id, cred_id, name, created_at, last_used FROM passkeys WHERE client_id = ? ORDER BY id").bind(s.client_id).all()).results;
+      if (route === "passkey/list" && m === "GET") return json({ items: mine.map(({ cred_id, ...x }) => x) });
+      if (route === "passkey/register/options" && m === "POST") {
+        if (mine.length >= 10) return bad("You already have 10 devices. Remove one first.");
+        if (!(await rateLimit(env, "pk-reg:" + s.client_id, 20, 60 * 60 * 1000))) return bad("Too many attempts. Please try later.", 429);
+        const c = await env.DB.prepare("SELECT id, email, name FROM clients WHERE id = ?").bind(s.client_id).first();
+        return json(registerOptions(u.hostname, c, await newChallenge(env, "register", s.client_id), mine));
+      }
+      if (route === "passkey/register/finish" && m === "POST") {
+        let r;
+        try { r = await verifyRegistration(env, { origin: u.origin, rpId: u.hostname, clientId: s.client_id, clientDataJSON: b.clientDataJSON, attestationObject: b.attestationObject }); }
+        catch (e) { await audit(env, request, s.email, "passkey_add_failed", String(e && e.message || e).slice(0, 80)); return bad("Could not turn on Face ID / fingerprint login. Please try again."); }
+        const name = deviceName(request.headers.get("user-agent"));
+        await env.DB.prepare("INSERT INTO passkeys (client_id, cred_id, jwk, alg, sign_count, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+          .bind(s.client_id, r.credId, JSON.stringify(r.jwk), r.alg, r.signCount, name, nowIso()).run();
+        await audit(env, request, s.email, "passkey_added", name);
+        return json({ ok: true, name });
+      }
+      const del = route.match(/^passkey\/(\d+)\/delete$/);
+      if (del && m === "POST") {
+        await env.DB.prepare("DELETE FROM passkeys WHERE id = ? AND client_id = ?").bind(Number(del[1]), s.client_id).run();
+        await audit(env, request, s.email, "passkey_removed", "#" + del[1]);
+        return json({ ok: true });
+      }
+    }
 
     if (route === "setup/start" && m === "POST") {
       if (row && row.enabled) return bad("Your login is already set up.");

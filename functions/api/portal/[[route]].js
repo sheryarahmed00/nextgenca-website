@@ -15,6 +15,8 @@ const GENERIC_SENT = { ok: true, message: "If this email is registered with Next
 import { partnerOfEmail } from "../../_shared/partners.js";
 import { associateOfEmail } from "../../_shared/associates.js";
 import { chatList, chatPost, chatUnreadForClient } from "../../_shared/chat.js";
+import { ensurePushSchema, vapid, pushToClient } from "../../_shared/push.js";
+import { linkReferral, referralSummary, savePayout, syncReferrals } from "../../_shared/referrals.js";
 export async function onRequest(context) {
   const { request, env, params } = context;
   try {
@@ -54,6 +56,31 @@ export async function onRequest(context) {
       if (r.error) return bad(r.error);
       await audit(env, request, s.email, "chat_message", `client#${s.client_id}`);
       return json(r);
+    }
+    // phone notifications (free web push)
+    if (route === "push/key" && m === "GET") { await ensurePushSchema(env); return json({ key: (await vapid(env)).pub }); }
+    if (route === "push/subscribe" && m === "POST") return await pushSubscribe(env, request, s);
+    if (route === "push/unsubscribe" && m === "POST") {
+      await ensurePushSchema(env);
+      const ep = cleanText((await body(request)).endpoint, 1000);
+      await env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND client_id = ?").bind(ep, s.client_id).run();
+      return json({ ok: true });
+    }
+    if (route === "push/test" && m === "POST") {
+      if (!(await rateLimit(env, "pushtest:" + s.client_id, 5, 60 * 60 * 1000))) return bad("Please wait a little before testing again.", 429);
+      const n = await pushToClient(env, s.client_id, { title: "Notifications are on", body: "You will get a message here when there is news about your work.", url: "/portal" });
+      return n ? json({ ok: true, sent: n }) : bad("The test did not arrive. Please switch notifications off and on again.");
+    }
+    // refer a friend
+    if (route === "referral" && m === "GET") {
+      await syncReferrals(env, request);
+      const c = await env.DB.prepare("SELECT id, name, stage FROM clients WHERE id = ?").bind(s.client_id).first();
+      return json(await referralSummary(env, c, new URL(request.url).origin));
+    }
+    if (route === "referral/payout" && m === "POST") {
+      if (!(await rateLimit(env, "payout:" + s.client_id, 5, 24 * 60 * 60 * 1000))) return bad("Too many changes today. Please message us.", 429);
+      const r = await savePayout(env, request, s, await body(request));
+      return r.error ? bad(r.error) : json(r);
     }
     if (route === "kyc" && m === "POST") return await kyc(env, request, s);
     if (route === "kyc/start" && m === "POST") return await kycStart(env, request, s);
@@ -225,6 +252,10 @@ async function signup(env, request) {
     await env.DB.prepare("INSERT INTO clients (email, name, company, phone, active, stage, wanted_service, signup_note, created_at) VALUES (?, ?, ?, ?, 1, 'kyc', ?, ?, ?)")
       .bind(email, name, cleanText(b.company, 150) || null, phone, service, cleanText(b.note, 1000) || null, nowIso()).run();
     await audit(env, request, email, "signup", service);
+    if (b.ref) {
+      const nc = await env.DB.prepare("SELECT id FROM clients WHERE email = ?").bind(email).first();
+      if (nc) await linkReferral(env, request, nc.id, b.ref, "portal sign-up");
+    }
     if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `New portal sign-up: ${name}`, `${name} <${email}>, ${phone}\nService: ${service}\n\nThey will now upload ID. Review at ${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
   }
   // Same next step for new and existing emails: a login code (only sent to active accounts)
@@ -509,6 +540,7 @@ async function acceptQuote(env, request, token) {
       .bind(q.email, q.name, q.company, q.phone, q.service, `Accepted quote ${q.number}`, nowIso()).run();
     c = await env.DB.prepare("SELECT * FROM clients WHERE email = ?").bind(q.email).first();
     await audit(env, request, q.email, "signup_from_quote", q.number);
+    if (b.ref) await linkReferral(env, request, c.id, b.ref, "quote " + q.number);
   }
   if (q.status !== "accepted") {
     await env.DB.prepare("UPDATE quotes SET status = 'accepted', accepted_at = ?, accepted_ip = ?, client_id = ? WHERE id = ?").bind(nowIso(), ip, c.id, q.id).run();
@@ -570,3 +602,21 @@ async function paymentProof(env, request, s, id) {
   return json({ ok: true });
 }
 
+
+async function pushSubscribe(env, request, s) {
+  await ensurePushSchema(env);
+  const b = await body(request);
+  const sub = b.subscription || {};
+  const endpoint = cleanText(sub.endpoint, 1000), p256dh = cleanText(sub.keys && sub.keys.p256dh, 200), auth = cleanText(sub.keys && sub.keys.auth, 100);
+  // only the real push services of the browser makers
+  let host = "";
+  try { host = new URL(endpoint).hostname; } catch (e) {}
+  if (!/^https:/.test(endpoint) || !/(\.push\.apple\.com|fcm\.googleapis\.com|\.mozilla\.com|\.notify\.windows\.com|push\.services\.mozilla\.com|android\.googleapis\.com)$/.test(host)) return bad("This browser's notifications are not supported.");
+  if (!p256dh || !auth) return bad("Notifications could not be turned on. Please try again.");
+  if (!(await rateLimit(env, "pushsub:" + s.client_id, 20, 24 * 60 * 60 * 1000))) return bad("Too many attempts today.", 429);
+  await env.DB.prepare(`INSERT INTO push_subs (client_id, endpoint, p256dh, auth, ua, created_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET client_id = excluded.client_id, p256dh = excluded.p256dh, auth = excluded.auth, fails = 0`)
+    .bind(s.client_id, endpoint, p256dh, auth, cleanText(request.headers.get("user-agent"), 200), nowIso()).run();
+  await audit(env, request, s.email, "push_on", host);
+  return json({ ok: true });
+}

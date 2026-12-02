@@ -145,3 +145,15 @@ body.locked{overflow:hidden}
 .wa-btn{background:#25d366;color:#fff}.wa-btn:hover{background:#1da851}
 .wa-inv{background:#fff;color:#128c4a;border-color:#9fd8b2;margin-left:6px}
 .wa-none{font-size:.82rem;margin-top:10px}
+
+/* admin: Today list */
+.today-card{border-top:3px solid var(--gold)}
+.td-group{margin-top:14px}.td-group h3{display:flex;align-items:center;gap:6px;font-size:1.05rem;margin:0 0 6px}
+.td-group .count{background:#eef1f6;color:var(--navy);border-radius:10px;padding:1px 8px;font:700 .75rem var(--body)}
+.td-group.hot .count{background:#fdecea;color:var(--err)}
+.td-list{border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.td-item{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--rule);padding:10px 12px;font:inherit;color:inherit;cursor:pointer}
+.td-item:last-child{border-bottom:0}.td-item:hover{background:#f7f3e8}
+.td-item b{display:block;font-size:.92rem}.td-item small{display:block;color:var(--muted);font-size:.8rem}
+div.td-item{cursor:default}
+.td-clear{font-size:1.05rem;font-weight:700;color:var(--ok)}

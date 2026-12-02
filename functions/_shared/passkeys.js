@@ -20,6 +20,9 @@ export async function ensurePasskeySchema(env) {
     // staff (admin dashboard) passkeys, linked to the staff email
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS staff_passkeys (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, cred_id TEXT NOT NULL UNIQUE,
       jwk TEXT NOT NULL, alg INTEGER NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, name TEXT, created_at TEXT NOT NULL, last_used TEXT)`),
+    // partner firms and associates (they share one login), linked to their email
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS member_passkeys (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, cred_id TEXT NOT NULL UNIQUE,
+      jwk TEXT NOT NULL, alg INTEGER NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, name TEXT, created_at TEXT NOT NULL, last_used TEXT)`),
   ]);
   try { await env.DB.prepare("ALTER TABLE webauthn_challenges ADD COLUMN who TEXT").run(); } catch (e) { /* already there */ }
   ready = true;
@@ -130,7 +133,7 @@ export async function verifyRegistration(env, { origin, rpId, clientId, who, kin
 
 // Checks a passkey login. Returns the passkey row. Throws if anything is wrong.
 export async function verifyLogin(env, { origin, rpId, id, clientDataJSON, authenticatorData, signature, kind = "login", table = "passkeys" }) {
-  if (!["passkeys", "staff_passkeys"].includes(table)) throw new Error("table");
+  if (!["passkeys", "staff_passkeys", "member_passkeys"].includes(table)) throw new Error("table");
   const cdBytes = unb64u(clientDataJSON);
   const cd = checkClientData(cdBytes, "webauthn.get", origin);
   const pk = await env.DB.prepare(`SELECT * FROM ${table} WHERE cred_id = ?`).bind(String(id)).first();

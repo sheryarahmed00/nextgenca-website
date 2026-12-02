@@ -90,7 +90,7 @@ export async function onRequest({ request, env, params }) {
       await ensurePasskeySchema(env);
       const u = new URL(request.url);
       const mine = (await env.DB.prepare("SELECT id, cred_id, name, created_at, last_used FROM staff_passkeys WHERE email = ? ORDER BY id").bind(s.email).all()).results;
-      if (route === "passkey/list" && m === "GET") return json({ items: mine.map(({ cred_id, ...x }) => x) });
+      if (route === "passkey/list" && (m === "GET" || m === "POST")) return json({ items: mine.map(({ cred_id, ...x }) => x) });
       if (route === "passkey/register/options" && m === "POST") {
         if (mine.length >= 10) return bad("You already have 10 devices. Remove one first.");
         const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.email)))].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join("");

@@ -155,6 +155,7 @@
       const email = $("pEmail").value.trim();
       await api("/api/portal-auth/login", { method: "POST", body: { email, password: $("pPass").value, code: $("pCode").value } });
       currentEmail = email; $("pPass").value = ""; $("pCode").value = "";
+      if (window.NG) await window.NG.offerPasskey();
       await loadDash();
     } catch (e) { msg($("passMsg"), e.message); $("pCode").value = ""; }
     busy(f, false);
@@ -184,6 +185,7 @@
     try {
       await api("/api/portal-auth/setup/finish", { method: "POST", body: { password: $("nPass").value, code: $("nCode").value } });
       $("nPass").value = $("nPass2").value = $("nCode").value = "";
+      if (window.NG) await window.NG.offerPasskey();
       await loadDash();
     } catch (e) { msg($("secureMsg"), e.message); }
     busy(f, false);

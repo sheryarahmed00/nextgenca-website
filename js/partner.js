@@ -25,7 +25,7 @@
         const r = await api("/api/portal/login/verify", { method: "POST", body: { email, code: $("lCode").value.trim() } });
         if (r.role === "admin") { location.replace("/portal-admin"); return; }
         if (r.role !== "partner") { location.replace("/portal"); return; }
-        await load();
+        if (window.NGPk) await window.NGPk.offer(); await load();
       }
     } catch (e) { msg(m, e.message); }
     busy(f, false);
@@ -37,7 +37,7 @@
     const email = $("pEmail").value.trim(), password = $("pPass").value;
     if (!email || !password) { msg(m, "Enter your email and password."); return; }
     busy(f, true);
-    try { await api("/api/partner-auth/login", { method: "POST", body: { email, password } }); $("pPass").value = ""; await load(); }
+    try { await api("/api/partner-auth/login", { method: "POST", body: { email, password } }); $("pPass").value = ""; if (window.NGPk) await window.NGPk.offer(); await load(); }
     catch (e) { msg(m, e.message); $("pPass").value = ""; }
     busy(f, false);
   });
@@ -402,7 +402,7 @@
         el("p", {}, "Pay any amount by bank transfer using your reference. We add it to your balance as soon as it arrives and email you a confirmation."), bank),
       el("div", { class: "card" }, el("h2", {}, "Statement"), stmt, ledger),
       el("div", { class: "card" }, apiBox),
-      passwordCard(false),
+      passwordCard(false), window.NGPk ? window.NGPk.manageCard() : null,
       el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Partnership agreement (signed " + date(p.signed_at) + " by " + (p.signed_name || "") + ")"), el("div", { class: "p-agree", style: "margin-top:10px" }, me.agreement))),
     ];
   }

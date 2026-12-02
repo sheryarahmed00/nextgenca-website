@@ -27,7 +27,7 @@
         if (r.role === "admin") { location.replace("/portal-admin"); return; }
         if (r.role === "partner") { location.replace("/partner"); return; }
         if (r.role !== "associate") { location.replace("/portal"); return; }
-        await load();
+        if (window.NGPk) await window.NGPk.offer(); await load();
       }
     } catch (e) { msg(m, e.message); }
     busy(f, false);
@@ -38,7 +38,7 @@
     const email = $("pEmail").value.trim(), password = $("pPass").value;
     if (!email || !password) { msg(m, "Enter your email and password."); return; }
     busy(f, true);
-    try { const r = await api("/api/partner-auth/login", { method: "POST", body: { email, password } }); $("pPass").value = ""; if (r.role === "partner") { location.replace("/partner"); return; } await load(); }
+    try { const r = await api("/api/partner-auth/login", { method: "POST", body: { email, password } }); $("pPass").value = ""; if (r.role === "partner") { location.replace("/partner"); return; } if (window.NGPk) await window.NGPk.offer(); await load(); }
     catch (e) { msg(m, e.message); $("pPass").value = ""; }
     busy(f, false);
   });
@@ -157,7 +157,7 @@
       el("div", { class: "card" }, el("h2", {}, "Your jobs"), list),
       el("div", { class: "card" }, el("h2", {}, "Messages with NextGen", me.generalUnread ? el("span", { class: "badge-new" }, me.generalUnread + " new") : null), el("p", { class: "muted" }, "For questions about a particular job, use the chat on that job."), general.node),
       el("div", { class: "card" }, el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Your signed agreement"), el("p", { class: "p-note" }, "Signed by " + me.associate.signed_name + " on " + dt(me.associate.signed_at) + ". Payment terms: " + me.associate.pay_terms_text + "."), el("div", { class: "p-agree" }, me.signedAgreement || ""))),
-      passwordCard(false)));
+      passwordCard(false), window.NGPk ? window.NGPk.manageCard() : null));
     general.start();
   }
 

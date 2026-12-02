@@ -121,6 +121,27 @@
       } }, items.length ? "Add this device" : "Turn on"), box);
   }
 
+  // Right after a password login: offer Face ID for next time (once per device). Needs a tap, so it is a screen with a button.
+  async function offerPasskey() {
+    if (!canPasskey() || store.get("ngPasskey")) return;
+    try { if (PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && !(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) return; } catch (e) {}
+    try { if ((await api("/api/portal-auth/passkey/list")).items.length) { store.set("ngPasskey", "1"); return; } } catch (e) { return; }
+    const card = document.querySelector("#stepEmail .card"); if (!card) return;
+    ["stepCode", "stepSecure", "stepQuote", "dash"].forEach(x => $(x) && $(x).classList.add("hide")); $("stepEmail").classList.remove("hide");
+    return new Promise(done => {
+      const m = el("div", { role: "status" });
+      const on = el("button", { class: "btn gold wide", type: "button", onclick: async () => {
+        on.disabled = true; msg(m, "");
+        try { await addPasskey(); store.set("ngNudge", "1"); msg(m, "Done. Next time just tap \"Log in with " + bioName() + "\".", true); setTimeout(done, 1200); }
+        catch (e) { msg(m, e.message); on.disabled = false; }
+      } }, "Turn on " + bioName());
+      const skip = el("button", { class: "btn line wide", type: "button", style: "margin-top:10px", onclick: () => { store.set("ngPasskey", "skip"); done(); } }, "Not now");
+      card.replaceChildren(el("div", { class: "nudge-ic", style: "font-size:2.4rem" }, "🔐"), el("h1", {}, "Log in faster next time?"),
+        el("p", { class: "muted" }, "Turn on " + bioName() + " for this phone. Next time you log in with your face or fingerprint: no password and no authenticator code. Your fingerprint never leaves your phone."),
+        on, skip, m);
+    });
+  }
+
   // login screen button
   async function passkeyLogin(btn, box) {
     btn.disabled = true; msg(box, "");
@@ -128,7 +149,7 @@
       const o = await api("/api/portal-auth/passkey/login/options", { method: "POST", body: {} });
       let a;
       try { a = await navigator.credentials.get({ publicKey: { challenge: b64uToBytes(o.challenge), rpId: o.rpId, timeout: o.timeout, userVerification: "required", allowCredentials: [] } }); }
-      catch (e) { throw new Error("Cancelled. Try again, or log in with your password below."); }
+      catch (e) { throw new Error(store.get("ngPasskey") === "1" ? "Cancelled. Try again, or log in with your password below." : bioName() + " login is not set up on this phone yet. Log in once with your password below, then tap \"Turn on\" when asked."); }
       const r = await api("/api/portal-auth/passkey/login/finish", { method: "POST", body: { id: a.id, clientDataJSON: b64u(a.response.clientDataJSON), authenticatorData: b64u(a.response.authenticatorData), signature: b64u(a.response.signature) } });
       store.set("ngPasskey", "1");
       location.replace("/portal");
@@ -139,7 +160,7 @@
     $("pkLoginBox").classList.remove("hide");
     $("pkLoginBtn").textContent = "Log in with " + bioName();
     $("pkLoginBtn").addEventListener("click", ev => passkeyLogin(ev.currentTarget, $("pkLoginMsg")));
-    if (store.get("ngPasskey")) $("pkLoginBox").classList.add("preferred");
+    if (store.get("ngPasskey") === "1") $("pkLoginBox").classList.add("preferred");
   }
 
   // ---------- Account tab ----------
@@ -250,5 +271,5 @@
   });
 
   installBanner();
-  window.NG = { afterDash, ref, openTab };
+  window.NG = { afterDash, ref, openTab, offerPasskey };
 })();

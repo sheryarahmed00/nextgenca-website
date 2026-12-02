@@ -9,6 +9,7 @@
     busy(f, true);
     try {
       await api("/api/staff/login", { method: "POST", body: { username, password } });
+      if (window.NGStaffPk) await window.NGStaffPk.offer();
       location.replace("/portal-admin");
     } catch (err) {
       msg(m, err.message);
@@ -35,7 +36,7 @@
         cf.code.focus();
       } else {
         const r = await api("/api/portal/login/verify", { method: "POST", body: { email, code: cf.code.value.trim() } });
-        if (r.role === "admin") { location.replace("/portal-admin"); return; }
+        if (r.role === "admin") { if (window.NGStaffPk) await window.NGStaffPk.offer(); location.replace("/portal-admin"); return; }
         try { await api("/api/portal/logout", { method: "POST" }); } catch (x) {}
         msg(cm, "This email is not a staff account. Clients log in at nextgenca.co.uk/portal.");
       }

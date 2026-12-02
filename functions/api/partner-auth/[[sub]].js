@@ -7,6 +7,7 @@
 import { json, bad, ensureSchema, sameOrigin, getSession, createSession, sessionCookie, audit, rateLimit, clientIp, safeEqual, randomToken, nowIso, cleanEmail, SESSION_MAX_MS } from "../../_shared/portal.js";
 import { ensurePartnerSchema, partnerOfEmail } from "../../_shared/partners.js";
 import { associateOfEmail } from "../../_shared/associates.js";
+import { ensurePasskeySchema, newChallenge, registerOptions, verifyRegistration, verifyLogin, deviceName } from "../../_shared/passkeys.js";
 
 const ROUNDS = 100000;
 async function hashPassword(password, saltHex) {
@@ -39,6 +40,53 @@ export async function onRequestPost({ request, env, params }) {
       const token = await createSession(env, request, email, role, null);
       await audit(env, request, email, "login_ok", role + " (password)");
       return json({ ok: true, role }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
+    }
+
+    // ----- Face ID / fingerprint login (passkeys) for partner firms and associates -----
+    if (route.startsWith("passkey/")) {
+      await ensurePasskeySchema(env);
+      const u = new URL(request.url);
+      if (route === "passkey/login/options") {
+        if (!(await rateLimit(env, "mpk-opt:" + clientIp(request), 30, 15 * 60 * 1000))) return bad("Too many attempts. Please wait 15 minutes.", 429);
+        return json({ challenge: await newChallenge(env, "member-login", null), rpId: u.hostname, timeout: 120000 });
+      }
+      if (route === "passkey/login/finish") {
+        if (!(await rateLimit(env, "mpk-ip:" + clientIp(request), 15, 15 * 60 * 1000))) return bad("Too many attempts. Please wait 15 minutes.", 429);
+        let pk;
+        try { pk = await verifyLogin(env, { origin: u.origin, rpId: u.hostname, id: b.id, clientDataJSON: b.clientDataJSON, authenticatorData: b.authenticatorData, signature: b.signature, kind: "member-login", table: "member_passkeys" }); }
+        catch (e) { await audit(env, request, "?", "member_passkey_failed", String(e && e.message || e).slice(0, 80)); return bad("Face ID / fingerprint login did not work. Use your email and password.", 401); }
+        const role = (await partnerOfEmail(env, pk.email)) ? "partner" : (await associateOfEmail(env, pk.email)) ? "associate" : null;
+        if (!role) return bad("This account is no longer active.", 403);
+        const token = await createSession(env, request, pk.email, role, null);
+        await audit(env, request, pk.email, "login_ok", role + " (passkey: " + (pk.name || "device") + ")");
+        return json({ ok: true, role }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
+      }
+      const s = await getSession(env, request);
+      if (!s) return bad("Please log in.", 401);
+      if (s.role !== "partner" && s.role !== "associate") return bad("Not allowed.", 403);
+      const mine = (await env.DB.prepare("SELECT id, cred_id, name, created_at, last_used FROM member_passkeys WHERE email = ? ORDER BY id").bind(s.email).all()).results;
+      if (route === "passkey/list") return json({ items: mine.map(({ cred_id, ...x }) => x) });
+      if (route === "passkey/register/options") {
+        if (mine.length >= 10) return bad("You already have 10 devices. Remove one first.");
+        const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.email)))].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join("");
+        return json(registerOptions(u.hostname, { userId: "ngm-" + hex, email: s.email, name: "NextGen " + s.role + " · " + s.email }, await newChallenge(env, "member-register", null, s.email), mine));
+      }
+      if (route === "passkey/register/finish") {
+        let r;
+        try { r = await verifyRegistration(env, { origin: u.origin, rpId: u.hostname, who: s.email, kind: "member-register", clientDataJSON: b.clientDataJSON, attestationObject: b.attestationObject }); }
+        catch (e) { await audit(env, request, s.email, "member_passkey_add_failed", String(e && e.message || e).slice(0, 80)); return bad("Could not turn on Face ID / fingerprint login. Please try again."); }
+        const name = deviceName(request.headers.get("user-agent"));
+        await env.DB.prepare("INSERT INTO member_passkeys (email, cred_id, jwk, alg, sign_count, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(s.email, r.credId, JSON.stringify(r.jwk), r.alg, r.signCount, name, nowIso()).run();
+        await audit(env, request, s.email, "member_passkey_added", name);
+        return json({ ok: true, name });
+      }
+      const del = route.match(/^passkey\/(\d+)\/delete$/);
+      if (del) {
+        await env.DB.prepare("DELETE FROM member_passkeys WHERE id = ? AND email = ?").bind(Number(del[1]), s.email).run();
+        await audit(env, request, s.email, "member_passkey_removed", "#" + del[1]);
+        return json({ ok: true });
+      }
+      return bad("Not found.", 404);
     }
 
     if (route === "password") {

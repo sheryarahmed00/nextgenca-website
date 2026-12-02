@@ -10,10 +10,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261130f">
+<link rel="stylesheet" href="/css/portal.css?v=20261202y">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 </head>
-<body>
+<body data-pk-base="/api/partner-auth" data-pk-after="reload">
 <header class="top"><div class="in">
   <a class="brand" href="/"><img src="/img/mark.jpg" alt="NextGen Chartered Accountant" width="54" height="40"><span><b>NEXT<i>GEN</i></b><small>PARTNER PORTAL</small></span></a>
   <div class="who hide" id="who"><span id="whoEmail"></span><button class="btn line small" id="logoutBtn" type="button">Log out</button></div>
@@ -24,6 +24,11 @@
     <div class="card">
       <h1>Partner login</h1>
       <p class="muted">For firms working with NextGen.</p>
+      <div id="staffPkBox" class="hide" style="margin-bottom:6px">
+        <button class="btn wide" type="button" id="staffPkBtn">Log in with Face ID</button>
+        <div id="staffPkMsg" role="status"></div>
+        <p class="muted" style="text-align:center;margin:14px 0 0;font-size:.85rem">or use your email and password</p>
+      </div>
       <form id="passForm" novalidate>
         <label for="pEmail">Work email</label>
         <input id="pEmail" name="email" type="email" autocomplete="username" required>
@@ -49,7 +54,8 @@
   <section id="app" class="hide"></section>
 </main>
 
-<script src="/js/portal-common.js?v=20261201a"></script>
-<script src="/js/partner.js?v=20261202a"></script>
+<script src="/js/portal-common.js?v=20261202w"></script>
+<script src="/js/passkey-ui.js?v=1"></script>
+<script src="/js/partner.js?v=20261202pk"></script>
 </body>
 </html>

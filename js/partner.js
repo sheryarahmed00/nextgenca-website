@@ -385,7 +385,7 @@
 
     const ledger = table([
       ["Date", l => dt(l.at)],
-      ["What", l => ({ topup: "Top-up", charge: "Case fee", refund: "Returned" }[l.kind] || l.kind) + (l.note ? " – " + l.note : "")],
+      ["What", l => ({ topup: "Top-up", charge: "Case fee", refund: "Returned", adjust: "Balance adjustment" }[l.kind] || l.kind) + (l.note ? " – " + l.note : "")],
       ["Amount", l => el("span", { class: l.amount_pence >= 0 ? "p-plus" : "p-minus" }, (l.amount_pence >= 0 ? "+" : "−") + gbp(Math.abs(l.amount_pence)))],
     ], me.ledger, "No payments yet.");
 

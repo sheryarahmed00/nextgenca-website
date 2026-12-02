@@ -281,12 +281,23 @@ export async function onRequest({ request, env, params }) {
       return json({ ok: true, signed: !!p.signed_at });
     }
 
+    // take money off (or put back on) a partner's balance by hand: amount in £, "all" clears the balance to £0
+    if (act === "adjust" && m === "POST") {
+      const bal = await balanceOf(env, p.id);
+      const note = cleanText(b.note, 200);
+      if (!note) return bad("Write the reason (it shows on the statement).");
+      let pence = b.all ? -bal : parsePence(b.amount) * (b.add ? 1 : -1);
+      if (!pence) return bad(b.all ? "The balance is already £0." : "Enter the amount.");
+      await env.DB.prepare("INSERT INTO partner_ledger (partner_id, at, kind, amount_pence, note, by) VALUES (?, ?, 'adjust', ?, ?, ?)").bind(p.id, nowIso(), pence, note, s.email).run();
+      await audit(env, request, s.email, "partner_balance_adjusted", `partner#${p.id} ${pence < 0 ? "-" : "+"}${gbp(Math.abs(pence))} ${note}`);
+      return json({ ok: true, balance: await balanceOf(env, p.id) });
+    }
     if ((x = act.match(/^ledger\/(\d+)$/)) && m === "DELETE") {
       const l = await env.DB.prepare("SELECT * FROM partner_ledger WHERE id = ? AND partner_id = ?").bind(Number(x[1]), p.id).first();
       if (!l) return bad("Not found.", 404);
-      if (l.kind !== "topup" || l.ext_ref || l.by === "system") return bad("Only a top-up you recorded by hand can be deleted. Card payments and case fees stay on the statement.");
+      if (!["topup", "adjust"].includes(l.kind) || l.ext_ref || l.by === "system") return bad("Only a top-up or adjustment you made by hand can be deleted. Card payments and case fees stay on the statement.");
       await env.DB.prepare("DELETE FROM partner_ledger WHERE id = ?").bind(l.id).run();
-      await audit(env, request, s.email, "partner_topup_deleted", `partner#${p.id} ledger#${l.id} ${gbp(l.amount_pence)}`);
+      await audit(env, request, s.email, "partner_" + l.kind + "_deleted", `partner#${p.id} ledger#${l.id} ${gbp(l.amount_pence)}`);
       return json({ ok: true, balance: await balanceOf(env, p.id) });
     }
     if (act === "topup" && m === "POST") {

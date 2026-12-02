@@ -124,13 +124,29 @@
       try { const x = await api("/api/admin/partners/" + id + "/topup", { method: "POST", body: { amount: amt.value, note: tnote.value } }); msg(tm, "Recorded. Balance now " + gbp(x.balance) + (x.started ? ". " + x.started + " waiting case(s) started." : "."), true); await load(); }
       catch (e) { msg(tm, e.message); tbtn.disabled = false; }
     } }, "Record top-up");
+    function adjustBox() {
+      const am = el("div", { class: "m", role: "status" });
+      const a = el("input", { inputmode: "decimal", placeholder: "35", "aria-label": "Amount to take off" }), n = el("input", { placeholder: "e.g. test top-up removed", maxlength: 200, "aria-label": "Reason" });
+      const go = async body => {
+        if (!n.value.trim()) { msg(am, "Write the reason (it shows on the statement)."); return; }
+        try { const x = await api("/api/admin/partners/" + id + "/adjust", { method: "POST", body: Object.assign({ note: n.value }, body) }); msg(am, "Done. Balance now " + gbp(x.balance) + ".", true); await open(id); }
+        catch (e) { msg(am, e.message); }
+      };
+      return el("details", { style: "margin-top:14px" }, el("summary", { style: "cursor:pointer;font-weight:600" }, "Remove or adjust balance"),
+        el("p", { class: "muted" }, "Takes money off the balance (or adds it back) with a line on the statement. To undo a top-up typed in by mistake you can also press Delete on that line below."),
+        el("div", { class: "grid2" }, el("div", {}, el("label", {}, "Amount (£)"), a), el("div", {}, el("label", {}, "Reason"), n)),
+        el("p", { class: "row", style: "margin-top:10px;gap:8px;flex-wrap:wrap" },
+          el("button", { class: "btn danger small", type: "button", onclick: () => { if (!a.value.trim()) { msg(am, "Enter the amount."); return; } if (confirm("Take £" + a.value.trim() + " off " + p.name + "'s balance?")) go({ amount: a.value }); } }, "Take off balance"),
+          el("button", { class: "btn line small", type: "button", onclick: () => { if (!a.value.trim()) { msg(am, "Enter the amount."); return; } if (confirm("Add £" + a.value.trim() + " to " + p.name + "'s balance (no money received)?")) go({ amount: a.value, add: true }); } }, "Add to balance"),
+          el("button", { class: "btn danger small", type: "button", onclick: () => { if (confirm("Set " + p.name + "'s balance to £0.00? (now " + gbp(r.balance) + ")")) go({ all: true }); } }, "Clear balance to £0")), am);
+    }
     const money = el("div", { class: "card" }, el("h3", {}, "Balance and statement"),
       el("p", { class: "muted" }, "Their payment reference is PARTNER-" + p.id + ". Record a top-up only after the money has arrived in the bank."),
-      el("div", { class: "grid2" }, el("div", {}, el("label", {}, "Amount received (£)"), amt), el("div", {}, el("label", {}, "Note"), tnote)), el("p", { style: "margin-top:10px" }, tbtn), tm,
-      table([["Date", l => dt(l.at)], ["What", l => ({ topup: "Top-up", charge: "Case fee", refund: "Returned" }[l.kind] || l.kind) + (l.note ? " – " + l.note : "")],
+      el("div", { class: "grid2" }, el("div", {}, el("label", {}, "Amount received (£)"), amt), el("div", {}, el("label", {}, "Note"), tnote)), el("p", { style: "margin-top:10px" }, tbtn), tm, adjustBox(),
+      table([["Date", l => dt(l.at)], ["What", l => ({ topup: "Top-up", charge: "Case fee", refund: "Returned", adjust: "Balance adjustment" }[l.kind] || l.kind) + (l.note ? " – " + l.note : "")],
         ["Amount", l => el("span", { class: l.amount_pence >= 0 ? "p-plus" : "p-minus" }, (l.amount_pence >= 0 ? "+" : "−") + gbp(Math.abs(l.amount_pence)))], ["By", l => l.by],
-        ["", l => l.kind === "topup" && !l.ext_ref && l.by !== "system" ? el("button", { class: "btn small danger", type: "button", onclick: async ev => {
-          if (!confirm("Delete this top-up of " + gbp(l.amount_pence) + "? The balance goes down by the same amount.")) return;
+        ["", l => ["topup", "adjust"].includes(l.kind) && !l.ext_ref && l.by !== "system" ? el("button", { class: "btn small danger", type: "button", onclick: async ev => {
+          if (!confirm("Delete this " + (l.kind === "adjust" ? "adjustment" : "top-up") + " of " + gbp(Math.abs(l.amount_pence)) + "? The balance changes back by the same amount.")) return;
           ev.currentTarget.disabled = true;
           try { await api("/api/admin/partners/" + id + "/ledger/" + l.id, { method: "DELETE" }); await open(id); } catch (e) { msg(tm, e.message); }
         } }, "Delete") : ""]], r.ledger, "No payments yet."));

@@ -403,7 +403,7 @@ export function statementCsv(st) {
   const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
   const money = p => (p / 100).toFixed(2);
   const rows = [["Date", "Type", "Case", "Description", "Amount GBP"], ["", "Opening balance", "", "", money(st.opening)],
-    ...st.lines.map(l => [l.at.slice(0, 10), { topup: "Top-up", charge: "Case fee", refund: "Returned" }[l.kind] || l.kind, l.case_id ? caseRef(l.case_id) : "", l.note || "", money(l.amount_pence)]),
+    ...st.lines.map(l => [l.at.slice(0, 10), { topup: "Top-up", charge: "Case fee", refund: "Returned", adjust: "Balance adjustment" }[l.kind] || l.kind, l.case_id ? caseRef(l.case_id) : "", l.note || "", money(l.amount_pence)]),
     ["", "Closing balance", "", "", money(st.closing)]];
   return rows.map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
 }

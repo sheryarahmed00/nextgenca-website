@@ -21,7 +21,14 @@
         ["Status", p => spill(p.status)],
         ["Balance", p => p.balance < 0 ? el("span", { class: "p-minus" }, "Owes " + gbp(-p.balance)) : gbp(p.balance)],
         ["Cases", p => p.open_cases + " open · " + p.completed + " completed"],
-        ["", p => el("button", { class: "btn small", type: "button", onclick: () => open(p.id) }, "Open")],
+        ["", p => el("div", { class: "p-row", style: "gap:6px;flex-wrap:nowrap" },
+          el("button", { class: "btn small", type: "button", onclick: () => open(p.id) }, "Open"),
+          el("button", { class: "btn small danger", type: "button", title: "Delete partner", onclick: async ev => {
+            if (!confirm("Delete " + p.name + " completely?\n\nTheir logins, cases, documents and history are removed and cannot be brought back. A partner with payments or a balance cannot be deleted (use Pause).")) return;
+            const b = ev.currentTarget; b.disabled = true;
+            try { await api("/api/admin/partners/" + p.id, { method: "DELETE" }); await load(); }
+            catch (e) { b.disabled = false; window.alert(e.message); }
+          } }, "Delete"))],
       ], r.items, "No partners yet."));
       $("partnerQueue").replaceChildren(caseTable(r.queue, true));
     } catch (e) { msg($("partnersBox"), e.message); }

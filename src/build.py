@@ -70,7 +70,8 @@ FOOT='''<footer>
 const menuBtn=document.getElementById("menuBtn"),nav=document.getElementById("mainNav");
 menuBtn.addEventListener("click",()=>{const open=nav.classList.toggle("open");menuBtn.setAttribute("aria-expanded",open);menuBtn.setAttribute("aria-label",open?"Close menu":"Open menu");});
 </script>
-<script src="/chat.js?v=6" defer></script>'''
+<script src="/chat.js?v=6" defer></script>
+<script src="/pwa.js?v=1" defer></script>'''
 CTA='''<div class="cta"><p><b>Want a fixed quote?</b> Tell us what you need. We reply within 1 hour, Monday to Saturday, 9am to 7pm, and send a fixed fee after a free call.</p>
 <a class="btn btn-navy" href="/#contact">Book a free call</a><a class="btn btn-wa" href="https://wa.me/447591246395">Message on WhatsApp</a></div>'''
 PAGES={}
@@ -103,6 +104,8 @@ def page(slug,title,desc,body,ld=None,noindex=False,image=None,ogtype='website',
 <meta name="robots" content="{'noindex' if noindex else 'index, follow'}">
 <link rel="icon" href="/img/mark.jpg">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1b34">
 '''
     if not noindex:
         h+=f'''<link rel="canonical" href="{url}">
@@ -467,6 +470,10 @@ if 'apple-touch-icon' not in s:
 btn='<button class="btn btn-gold" type="submit">Request my free call</button>'
 if 'privacy notice</a>' not in s.split('</form>')[0]:
     s=s.replace(btn,btn+'\n      <p style="margin-top:12px;font-size:.82rem;opacity:.8">We use your details only to reply to your enquiry. See our <a href="/privacy">privacy notice</a>.</p>')
+if 'rel="manifest"' not in s:
+    s=s.replace('<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">','<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">\n<link rel="manifest" href="/manifest.webmanifest">\n<meta name="theme-color" content="#0b1b34">',1)
+if '/pwa.js' not in s:
+    s=s.replace('</body>','<script src="/pwa.js?v=1" defer></script>\n</body>',1)
 if '/chat.js?v=6' not in s:
     s=s.replace('</body>','<script src="/chat.js?v=6" defer></script>\n</body>')
 exec(open(R+'src/extras.py').read())

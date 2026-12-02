@@ -32,15 +32,24 @@
   if (ref() && $("refNote")) $("refNote").classList.remove("hide");
 
   // ---------- app (service worker + install) ----------
-  let swReg = null, installEvt = null;
+  // installing is handled by /pwa.js (also on every website page); this file shows its button in the portal
+  let swReg = null;
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").then(r => { swReg = r; }).catch(() => {});
-  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; refreshAccount(); });
-  window.addEventListener("appinstalled", () => { installEvt = null; store.set("ngInstalled", "1"); refreshAccount(); });
+  const canInstall = () => !!(window.NGPwa && window.NGPwa.canInstall());
+  window.addEventListener("ng-install-change", () => { refreshAccount(); installBanner(); });
+  // banner at the top of the login page and the dashboard while the app can be installed
+  function installBanner() {
+    const host = $("installBanner"); if (!host) return;
+    if (!canInstall() || standalone()) { host.replaceChildren(); return; }
+    host.replaceChildren(el("div", { class: "install-banner" }, el("img", { src: "/img/icon-192.png", alt: "" }),
+      el("div", {}, el("b", {}, "Get the NextGen app"), el("small", {}, "One tap from your home screen. Notifications and Face ID / fingerprint login.")),
+      el("button", { class: "btn gold small", type: "button", onclick: () => window.NGPwa.install() }, "Install")));
+  }
 
   function installBlock() {
     if (standalone()) return el("div", { class: "acc-row ok" }, el("span", { class: "acc-ic" }, "📱"), el("div", {}, el("b", {}, "App installed"), el("small", {}, "You are using the NextGen app.")));
-    if (installEvt) return el("div", { class: "acc-row" }, el("span", { class: "acc-ic" }, "📱"), el("div", {}, el("b", {}, "Install the NextGen app"), el("small", {}, "Opens straight to your portal from your home screen.")),
-      el("button", { class: "btn gold small", type: "button", onclick: async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; refreshAccount(); } }, "Install"));
+    if (canInstall()) return el("div", { class: "acc-row" }, el("span", { class: "acc-ic" }, "📱"), el("div", {}, el("b", {}, "Install the NextGen app"), el("small", {}, "Opens straight to your portal from your home screen.")),
+      el("button", { class: "btn gold small", type: "button", onclick: () => window.NGPwa.install() }, "Install"));
     if (isIOS) return el("div", { class: "acc-row" }, el("span", { class: "acc-ic" }, "📱"), el("div", {}, el("b", {}, "Install the NextGen app on iPhone"),
       el("small", {}, "In Safari tap the Share button ", el("span", { class: "ios-share", "aria-hidden": "true" }, "⬆︎"), " then \"Add to Home Screen\". Open NextGen from your home screen to get notifications.")));
     return el("div", { class: "acc-row" }, el("span", { class: "acc-ic" }, "📱"), el("div", {}, el("b", {}, "Install the NextGen app"), el("small", {}, "In Chrome or Edge open the menu (⋮) and choose \"Install app\" or \"Add to Home screen\".")));
@@ -240,5 +249,6 @@
     if (t.dataset.tab === "tAccount") refreshAccount();
   });
 
+  installBanner();
   window.NG = { afterDash, ref, openTab };
 })();

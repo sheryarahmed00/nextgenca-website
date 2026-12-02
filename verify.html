@@ -426,7 +426,8 @@ async function run(code){
   const p=parse(code); if(!p){$('vNone').hidden=false;return;}
   $('vLoading').hidden=false;
   try{
-    const r=await fetch('/letters/'+p.id+'.json',{cache:'no-store'});
+    let r=await fetch('/api/letters/'+p.id,{cache:'no-store'});
+    if(r.status===404) r=await fetch('/letters/'+p.id+'.json',{cache:'no-store'}); // letters issued before the register moved into the portal
     if(!r.ok) throw 0;
     const rec=await r.json();
     const k=await crypto.subtle.importKey('raw',b64d(p.key),'AES-GCM',false,['decrypt']);

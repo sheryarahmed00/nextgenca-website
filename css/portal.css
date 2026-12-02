@@ -161,3 +161,11 @@ div.td-item{cursor:default}
 /* staff Face ID devices */
 .pk-staff{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.pk-staff li{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--ok);font-size:.92rem}
 #staffPkBtn.gold{background:var(--gold)}
+
+/* admin: letters */
+.qr-wrap{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
+.qr-canvas{width:100%;max-width:300px;height:auto;border:1px solid var(--rule);border-radius:8px}
+.qr-link{word-break:break-all;font-size:.85rem}
+.import-card{border-top:3px solid var(--gold);background:#fffbf1}
+@media(max-width:760px){.qr-wrap{grid-template-columns:1fr}}
+.ref-big-txt{font-size:1.05rem;color:var(--navy);background:#f6f0e1;padding:2px 8px;border-radius:4px}

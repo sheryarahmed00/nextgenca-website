@@ -11,6 +11,7 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 
 
 import { chatList, chatPost, chatUnread, ensureChat } from "../../_shared/chat.js";
+import { ensureLetters, newLetterId, newLetterKey, cleanLetter, nextLetterRef, letterRow } from "../../_shared/letters.js";
 import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } from "../../_shared/referrals.js";
 import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES } from "../../_shared/partners.js";
 export async function onRequest(context) {
@@ -95,6 +96,7 @@ export async function onRequest(context) {
     if (route === "orders/state" && m === "PUT") return await setOrderState(env, request, s);
     if (route === "orders" && m === "GET") return await listOrders(env, request);
     if ((x = route.match(/^orders\/(\d+)$/)) && m === "PUT") return await updateOrder(env, request, s, Number(x[1]));
+    if (route.startsWith("letters")) return await letters(env, request, s, route, m);
     if (route === "today" && m === "GET") return await today(env, request);
     if (route === "referrals" && m === "GET") return await listReferrals(env, request);
     if ((x = route.match(/^referrals\/(\d+)\/paid$/)) && m === "POST") return await payReferral(env, request, s, Number(x[1]));
@@ -911,4 +913,60 @@ async function setReferrer(env, request, s, id) {
   if (!ok) return bad("Could not link: this client already has a referrer, or it is the same person.");
   await syncReferrals(env, request);
   return json({ ok: true });
+}
+
+// ---------- signed letters register (QR-verified letters) ----------
+async function letters(env, request, s, route, m) {
+  await ensureLetters(env);
+  const b = m === "GET" ? {} : await body(request);
+  if (route === "letters" && m === "GET") {
+    const r = await env.DB.prepare("SELECT * FROM letters ORDER BY ref DESC").all();
+    const st = await env.DB.prepare("SELECT v FROM settings WHERE k = 'letters_imported'").first();
+    return json({ items: r.results.map(letterRow), imported: !!st });
+  }
+  if (route === "letters" && m === "POST") {
+    const d = cleanLetter(b);
+    if (!d.issuedTo || !d.type || !d.purpose || !d.issueDate) return bad("Fill in who it is issued to, the type, the purpose and the date issued.");
+    if (!d.signedBy) d.signedBy = "Sheryar Ahmed ACA, ICAEW Chartered Accountant";
+    const id = newLetterId(), key = newLetterKey(), ref = await nextLetterRef(env, d.issueDate.slice(0, 4)), now = nowIso();
+    await env.DB.prepare("INSERT INTO letters (id, key, ref, data, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)")
+      .bind(id, key, ref, JSON.stringify(d), s.email, now, now).run();
+    await audit(env, request, s.email, "letter_issued", `${ref} to ${d.issuedTo} (${d.type})`);
+    return json({ ok: true, item: letterRow(await env.DB.prepare("SELECT * FROM letters WHERE id = ?").bind(id).first()) });
+  }
+  // move letters issued with the old GitHub register into the portal (the browser decrypts them with the old register password)
+  if (route === "letters/import" && m === "POST") {
+    let n = 0;
+    for (const x of (Array.isArray(b.items) ? b.items : []).slice(0, 500)) {
+      const id = String(x.id || ""), key = String(x.key || ""), ref = cleanText(x.data && x.data.ref, 30);
+      if (!/^[a-z2-7]{12}$/.test(id) || !/^[A-Za-z0-9_-]{16,64}$/.test(key) || !/^NGCA-\d{4}-\d{4}$/.test(ref)) continue;
+      const d = cleanLetter(x.data || {});
+      const r = await env.DB.prepare("INSERT OR IGNORE INTO letters (id, key, ref, data, status, withdrawn_on, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(id, key, ref, JSON.stringify(d), x.status === "withdrawn" ? "withdrawn" : "active", cleanDate(x.withdrawn_on), "imported", (d.issueDate || nowIso().slice(0, 10)) + "T12:00:00.000Z", nowIso()).run();
+      n += r.meta.changes;
+    }
+    // skipped: keep new numbers after the old letters so no reference is used twice
+    const reserve = Math.min(500, Math.max(0, Number(b.reserve) || 0));
+    if (reserve) { const k = "seq:NGCA-2026-"; const cur = await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(k).first(); if (!cur || Number(cur.v) < reserve) await env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, String(reserve)).run(); }
+    await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('letters_imported', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(nowIso()).run();
+    await audit(env, request, s.email, "letters_imported", n + " letter(s) from the old register");
+    return json({ ok: true, imported: n });
+  }
+  const x = route.match(/^letters\/([a-z2-7]{12})$/);
+  if (x && m === "PUT") {
+    const row = await env.DB.prepare("SELECT * FROM letters WHERE id = ?").bind(x[1]).first();
+    if (!row) return bad("Letter not found.", 404);
+    if (b.action === "withdraw") {
+      await env.DB.prepare("UPDATE letters SET status = 'withdrawn', withdrawn_on = ?, updated_at = ? WHERE id = ?").bind(nowIso().slice(0, 10), nowIso(), row.id).run();
+      await audit(env, request, s.email, "letter_withdrawn", row.ref);
+      return json({ ok: true });
+    }
+    const old = JSON.parse(row.data);
+    const d = { ...old, ...cleanLetter({ ...old, ...b }) };
+    if (!d.issuedTo || !d.type || !d.purpose || !d.issueDate) return bad("Fill in who it is issued to, the type, the purpose and the date issued.");
+    await env.DB.prepare("UPDATE letters SET data = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(d), nowIso(), row.id).run();
+    await audit(env, request, s.email, b.docHash ? "letter_pdf_linked" : "letter_edited", row.ref + (b.docName ? " " + cleanText(b.docName, 80) : ""));
+    return json({ ok: true });
+  }
+  return bad("Not found.", 404);
 }

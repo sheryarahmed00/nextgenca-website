@@ -83,7 +83,12 @@
         el("div", { class: "p-row" },
           p.status === "review" || p.status === "suspended" ? el("button", { class: "btn gold small", type: "button", onclick: () => { if (confirm("Activate " + p.name + "? They will be able to submit applicants.")) act("activate"); } }, "Activate") : "",
           p.status === "active" ? el("button", { class: "btn small danger", type: "button", onclick: () => { if (confirm("Pause " + p.name + "? They will not be able to submit applicants.")) act("suspend"); } }, "Pause") : "",
-          !p.signed_at ? el("button", { class: "btn small", type: "button", onclick: () => act("resend", {}, "Registration email sent again.") }, "Resend registration email") : "")),
+          !p.signed_at ? el("button", { class: "btn small", type: "button", onclick: () => act("resend", {}, "Registration email sent again.") }, "Resend registration email") : "",
+          el("button", { class: "btn small danger", type: "button", onclick: async () => {
+            if (!confirm("Delete " + p.name + " completely?\n\nTheir logins, cases, documents and history are removed and cannot be brought back. A partner with payments or a balance cannot be deleted (use Pause).")) return;
+            try { await api("/api/admin/partners/" + id, { method: "DELETE" }); openId = null; $("partnerView").replaceChildren(); $("partnersList").classList.remove("hide"); await load(); }
+            catch (e) { msg(m, e.message); }
+          } }, "Delete partner"))),
       m,
       el("div", { class: "p-kpis", style: "margin-top:14px" },
         el("div", { class: r.balance < 0 ? "low" : "" }, el("b", {}, r.balance < 0 ? gbp(-r.balance) : gbp(r.balance)), el("span", {}, r.balance < 0 ? "Owes us" : r.billing === "prepaid" ? "Prepaid balance" : "Account balance")),

@@ -178,6 +178,44 @@ export async function onRequest({ request, env, params }) {
         cases: cases.results.map(c => ({ ...publicCase(c), docs: cd.results.filter(d => d.case_id === c.id) })), ledger: ledger.results.map(l => ({ ...l, ref: l.case_id ? caseRef(l.case_id) : null })), caseStatuses: CASE_STATUSES });
     }
 
+    if (act === "" && m === "DELETE") {
+      // money on record stays: a partner who has paid us (top-ups) or owes / holds a balance is paused, not deleted
+      const bal = await balanceOf(env, p.id);
+      if (bal !== 0) return bad("This partner has a balance of " + gbp(Math.abs(bal)) + (bal < 0 ? " owed to us" : " held for them") + ". Settle or refund it first, or use Pause instead.");
+      const paid = await env.DB.prepare("SELECT COUNT(*) AS n FROM partner_ledger WHERE partner_id = ? AND kind = 'topup'").bind(p.id).first();
+      if (paid && paid.n) return bad("This partner has payments on record, so it is kept for the accounts. Use Pause instead.");
+      const emails = await partnerEmails(env, p.id);
+      const keys = [
+        ...(await env.DB.prepare("SELECT storage_key FROM partner_docs WHERE partner_id = ?").bind(p.id).all()).results,
+        ...(await env.DB.prepare("SELECT storage_key FROM partner_case_docs WHERE partner_id = ?").bind(p.id).all()).results,
+      ].map(r => r.storage_key);
+      const st = files(env);
+      for (const k of keys) { try { if (st.del) await st.del(k); } catch (e) {} }
+      const q = (sql, ...v) => env.DB.prepare(sql).bind(...v);
+      const batch = [
+        q("DELETE FROM partner_events WHERE case_id IN (SELECT id FROM partner_cases WHERE partner_id = ?)", p.id),
+        q("DELETE FROM partner_case_docs WHERE partner_id = ?", p.id),
+        q("DELETE FROM partner_cases WHERE partner_id = ?", p.id),
+        q("DELETE FROM partner_ledger WHERE partner_id = ?", p.id),
+        q("DELETE FROM partner_docs WHERE partner_id = ?", p.id),
+        q("DELETE FROM partner_kyc WHERE partner_id = ?", p.id),
+        q("DELETE FROM partner_keys WHERE partner_id = ?", p.id),
+        q("DELETE FROM partner_users WHERE partner_id = ?", p.id),
+        q("DELETE FROM partners WHERE id = ?", p.id),
+      ];
+      for (const e of emails) {
+        batch.push(q("DELETE FROM sessions WHERE email = ? AND role = 'partner'", e));
+        batch.push(q("DELETE FROM partner_logins WHERE email = ? AND NOT EXISTS (SELECT 1 FROM associates WHERE email = ?)", e, e));
+      }
+      try { await env.DB.batch(batch); }
+      catch (e) { // associates table may not exist yet
+        await env.DB.batch(batch.slice(0, 9).concat(emails.map(x => q("DELETE FROM sessions WHERE email = ? AND role = 'partner'", x))));
+        for (const x of emails) { try { await q("DELETE FROM partner_logins WHERE email = ?", x).run(); } catch (er) {} }
+      }
+      await audit(env, request, s.email, "partner_deleted", `partner#${p.id} ${p.name} ${p.email}`);
+      return json({ ok: true });
+    }
+
     if (act === "resend" && m === "POST") { await invite(env, p, p.email); await audit(env, request, s.email, "partner_invite_resent", `partner#${p.id}`); return json({ ok: true }); }
 
     if (act === "users" && m === "POST") {

@@ -530,6 +530,7 @@
     if (sel.options.length < 2) data.serviceList.forEach(s => sel.append(el("option", { value: s }, s)));
     show("dash");
     if (window.NG) window.NG.afterDash(data);
+    if (window.NGHome) window.NGHome.render(data);
   }
 
   $("orderForm").addEventListener("submit", async ev => {

@@ -137,3 +137,11 @@ body.locked{overflow:hidden}
 .aud-who{font-size:.82rem;overflow-wrap:anywhere}.aud-who small{display:block;color:#667085;font-size:.74rem}
 .aud-login{border-left-color:#98a2b3}.aud-quote{border-left-color:#b7913b}.aud-doc{border-left-color:#2e6bc6}.aud-client{border-left-color:#1c7a43}.aud-enquiry{border-left-color:#8a5a00}.aud-partner{border-left-color:#6941c6}.aud-associate{border-left-color:#c11574}.aud-chat{border-left-color:#0e9384}
 @media(max-width:760px){.aud-row{grid-template-columns:52px 1fr}.aud-who{grid-column:2}}
+
+/* WhatsApp click-to-chat box (admin) */
+.wa-box{margin-top:12px;border:1px solid #cfe9d6;background:#f4fbf6;border-radius:6px;padding:8px 12px}
+.wa-box summary{cursor:pointer;font-weight:700;color:#128c4a}
+.wa-box select,.wa-box textarea{width:100%;margin:6px 0;font:inherit;padding:8px;border:1px solid #cfd8dc;border-radius:4px;box-sizing:border-box}
+.wa-btn{background:#25d366;color:#fff}.wa-btn:hover{background:#1da851}
+.wa-inv{background:#fff;color:#128c4a;border-color:#9fd8b2;margin-left:6px}
+.wa-none{font-size:.82rem;margin-top:10px}

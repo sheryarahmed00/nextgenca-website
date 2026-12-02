@@ -109,6 +109,17 @@
     currentId = id; $("newClient").classList.add("hide");
     const d = await api("/api/admin/clients/" + id);
     const c = d.client;
+    const first = String(c.name || "").trim().split(/\s+/)[0] || "there";
+    const sign = "\n\nThank you,\nTeam NextGen Chartered Accountant";
+    const waTemplates = [
+      { label: "General message", text: "Hi " + first + "," + "\n\n" + sign.trim() },
+      { label: "Please log in to the portal", text: "Hi " + first + ", there is an update for you in your NextGen client portal. Please log in here: https://nextgenca.co.uk/portal" + sign },
+      { label: "Documents needed", text: "Hi " + first + ", to carry on with your work we need some documents from you. Please upload them in your client portal: https://nextgenca.co.uk/portal" + sign },
+      { label: "Agreement ready to sign", text: "Hi " + first + ", your engagement letter is ready to sign in your client portal: https://nextgenca.co.uk/portal" + sign },
+      { label: "Invoice / payment reminder", text: "Hi " + first + ", a friendly reminder that your invoice is waiting in your client portal. You can pay by card, Apple Pay, Google Pay, Direct Debit or bank transfer: https://nextgenca.co.uk/portal" + sign },
+      { label: "Work completed", text: "Hi " + first + ", good news: your work is complete. You can see it and download your documents in your client portal: https://nextgenca.co.uk/portal" + sign },
+      { label: "Please complete ID check", text: "Hi " + first + ", please complete your ID check in your client portal so we can start your work: https://nextgenca.co.uk/portal" + sign },
+    ];
     loadClients();
     const svcName = sid => (d.services.find(s => s.id === sid) || {}).service || "";
 
@@ -247,6 +258,8 @@
       ["Amount", i => gbp(i.amount_pence)],
       ["Status", i => el("span", {}, pill(i.status === "paid" ? "Paid" : i.status === "cancelled" ? "Cancelled" : "Unpaid"), i.client_says_paid_at && i.status === "unpaid" ? el("div", { class: "muted" }, "Client says paid " + date(i.client_says_paid_at)) : null, i.paid_at ? el("div", { class: "muted" }, date(i.paid_at) + " · " + (i.paid_method || "")) : null)],
       ["Agreement", i => { const e = d.engagements.find(x => x.id === i.engagement_id); return e ? (e.status === "signed" ? "Signed by " + e.signed_name + " " + date(e.signed_at) : "Not signed yet") : ""; }],
+      ["WhatsApp", i => i.status === "unpaid" && P.waNumber(c.phone) ? el("a", { class: "btn small wa-inv", target: "_blank", rel: "noopener",
+          href: P.waLink(c.phone, "Hi " + first + ", your invoice " + i.number + " for " + gbp(i.amount_pence) + " is ready in your NextGen client portal. You can pay by card, Apple Pay, Google Pay, Direct Debit or bank transfer here: https://nextgenca.co.uk/portal\n\nThank you,\nTeam NextGen Chartered Accountant") }, "Send on WhatsApp") : ""],
       ["", i => !i.engagement_id && /recorded by staff/.test(i.paid_method || "") ? el("button", { class: "btn danger small", type: "button", onclick: async () => {
           if (!confirm("Delete the recorded payment " + i.number + " (" + gbp(i.amount_pence) + ")?")) return;
           const work = confirm("Also delete the work line saved with it?\n\nOK = delete both · Cancel = keep the work line");
@@ -281,7 +294,8 @@
       (d.partnerCases || []).length ? el("p", { class: "via-partner-box" }, el("b", {}, "Partner client: " + d.partnerCases[0].partner_name), " · ",
         d.partnerCases.map(x => x.ref + " " + x.service + " (" + x.status + ")").join(" · "),
         el("br"), el("small", {}, "Sent to us by this partner firm. Every order, with the partner's notes and messages, is listed under \"Partner orders\" below.")) : "",
-      el("p", { class: "muted", style: "margin:10px 0 0;font-size:.82rem" }, "Client since " + date(c.created_at)));
+      el("p", { class: "muted", style: "margin:10px 0 0;font-size:.82rem" }, "Client since " + date(c.created_at)),
+      P.waBox(c.phone, waTemplates, { name: first }));
     // Orders a partner firm placed for this client: one block each, with the partner's note, messages, files and a status box.
     const partnerOrders = (d.partnerCases || []).length ? el("div", { class: "card" },
       el("h2", {}, "Partner orders (" + d.partnerCases.length + ")"),

@@ -194,7 +194,13 @@
              el("div", { class: "enq-text" }, e.query || "(no message written)"))]
         : el("p", { class: "muted" }, "This client did not use the website form. Their first message is in the Emails tab."),
       el("p", { style: "margin-top:12px" }, "Email: ", el("a", { href: "mailto:" + e.email }, e.email),
-        e.phone ? [" · Phone: ", el("a", { href: "tel:" + e.phone.replace(/[^\d+]/g, "") }, e.phone)] : ""));
+        e.phone ? [" · Phone: ", el("a", { href: "tel:" + e.phone.replace(/[^\d+]/g, "") }, e.phone)] : ""),
+      P.waBox(e.phone, [
+        { label: "Reply to enquiry", text: "Hi " + (String(e.name || "").trim().split(/\s+/)[0] || "there") + ", thank you for contacting NextGen Chartered Accountant" + (e.service ? " about " + e.service : "") + ". We have received your enquiry and would be happy to help. Could you share a little more detail so we can give you an exact quote?\n\nTeam NextGen Chartered Accountant" },
+        { label: "Follow-up (no reply yet)", text: "Hi " + (String(e.name || "").trim().split(/\s+/)[0] || "there") + ", just following up on your enquiry with NextGen Chartered Accountant" + (e.service ? " about " + e.service : "") + ". Are you still looking for help? Happy to answer any questions.\n\nTeam NextGen Chartered Accountant" },
+        { label: "Quote sent by email", text: "Hi " + (String(e.name || "").trim().split(/\s+/)[0] || "there") + ", we have emailed you our quote" + (e.service ? " for " + e.service : "") + ". Please have a look and let us know if you would like to go ahead.\n\nTeam NextGen Chartered Accountant" },
+        { label: "General message", text: "Hi " + (String(e.name || "").trim().split(/\s+/)[0] || "there") + ",\n\nTeam NextGen Chartered Accountant" },
+      ], { name: (String(e.name || "").trim().split(/\s+/)[0] || "there"), who: "lead" }));
 
     // 2. the full email conversation, oldest first, exact wording
     const mailPane = el("div", { class: "enq-pane" }, el("p", { class: "muted" }, "Loading emails…"));

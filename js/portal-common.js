@@ -85,7 +85,40 @@
     function stop() { if (timer) clearInterval(timer); timer = null; }
     return { node: el("div", { class: "chat" }, list, el("div", { class: "chat-send" }, txt, send), m), start, stop };
   }
-  window.P = { api, el, msg, date, size, pill, table, busy, tabs, chatBox };
+
+  // WhatsApp click-to-chat (free). Opens WhatsApp with the message already written; staff press Send themselves.
+  // UK numbers written as 07… are changed to 447…; numbers with + or 00 keep their country code.
+  function waNumber(phone) {
+    let n = String(phone || "").trim();
+    const plus = n.startsWith("+") || n.startsWith("00");
+    n = n.replace(/\D/g, "");
+    if (n.startsWith("00")) n = n.slice(2);
+    if (!plus && n.startsWith("0")) n = "44" + n.slice(1);
+    return n.length >= 10 && n.length <= 15 ? n : "";
+  }
+  function waLink(phone, text) {
+    const n = waNumber(phone);
+    return n ? "https://wa.me/" + n + (text ? "?text=" + encodeURIComponent(text) : "") : "";
+  }
+  // Box with ready-made messages: pick one, change the wording if needed, press the green button.
+  // templates: [{ label, text }]
+  function waBox(phone, templates, opts) {
+    opts = opts || {};
+    if (!waNumber(phone)) return el("p", { class: "wa-none muted" }, "WhatsApp: add a mobile number to this " + (opts.who || "client") + " to send WhatsApp messages.");
+    const sel = el("select", { "aria-label": "WhatsApp message" }, templates.map((t, i) => el("option", { value: i }, t.label)));
+    const txt = el("textarea", { rows: 4, maxlength: 2000, "aria-label": "WhatsApp message text" });
+    const fill = () => { txt.value = templates[sel.value].text; };
+    sel.addEventListener("change", fill); fill();
+    const go = el("button", { class: "btn small wa-btn", type: "button", onclick: () => {
+      const url = waLink(phone, txt.value.trim());
+      if (url) window.open(url, "_blank", "noopener");
+      if (opts.onSend) opts.onSend(templates[sel.value].label);
+    } }, "Open in WhatsApp");
+    return el("details", { class: "wa-box" }, el("summary", {}, "WhatsApp " + (opts.name || "") + " · +" + waNumber(phone)),
+      el("p", { class: "muted", style: "font-size:.82rem;margin:6px 0" }, "Pick a message, change it if you want, then press the button. WhatsApp opens with it written, you press Send. Free, nothing is sent automatically."),
+      sel, txt, go);
+  }
+  window.P = { api, el, msg, date, size, pill, table, busy, tabs, chatBox, waNumber, waLink, waBox };
 
   // Log out after 5 minutes with no activity (mouse, keys, touch, scroll).
   // While someone is active, a light check every minute keeps their session alive on the server.

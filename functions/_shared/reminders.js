@@ -95,7 +95,9 @@ export async function maybeRunReminders(env, request) {
     const st = await getSettings(env);
     if (st.reminders_last_run === today) return;
     await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('reminders_last_run', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(today).run();
+    try { const { refreshAllCompanies } = await import("./companies-house.js"); await refreshAllCompanies(env, request); } catch (e) { console.log("companies house failed", e && e.message); }
     await runReminders(env, request);
+    try { const { runChase } = await import("./chase.js"); await runChase(env, request); } catch (e) { console.log("chase failed", e && e.message); }
   } catch (e) { console.log("reminders failed", e && e.message); }
 }
 

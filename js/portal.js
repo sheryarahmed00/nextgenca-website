@@ -315,6 +315,21 @@
       el("div", { class: "paybox" }, opts, inv.proof ? el("p", { class: "msg ok" }, "Thank you, we received your proof of payment and will confirm it shortly. You can upload your documents below.") : [btn, proofForm], box),
       el("p", { class: "muted", style: "margin-top:10px;font-size:.8rem" }, bank.stripe_card ? "Card, Apple Pay, Google Pay and Direct Debit payments are handled securely by Stripe and confirmed here automatically. We never see your card details. For a bank transfer, use the invoice number as the reference." : "Use the invoice number as your payment reference. Card, Direct Debit and bank payments are handled by your bank or the payment provider. We never see your card details."));
   }
+  function planCard(p, bank) {
+    const m = el("div", { role: "status" });
+    const go = kind => async ev => {
+      const b = ev.currentTarget; b.disabled = true; msg(m, "");
+      try { const r = await api("/api/portal/plans/" + p.id + "/checkout", { method: "POST", body: { kind } }); location.href = r.url; }
+      catch (e) { msg(m, e.message); b.disabled = false; }
+    };
+    return el("div", { class: "card action" }, el("h2", {}, "Set up your monthly payment"),
+      el("p", {}, el("b", {}, p.service), " · " + gbpP(p.amount_pence) + " a month", p.note ? el("span", { class: "muted" }, " · " + p.note) : ""),
+      el("p", { class: "muted" }, "Paid automatically each month. You can stop it at any time by telling us. You get a receipt by email every month."),
+      el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" },
+        bank.stripe_dd ? el("button", { class: "btn gold", type: "button", onclick: go("dd") }, "Direct Debit" + (p.dd_fee_pence ? " (+" + gbpP(p.dd_fee_pence) + " fee)" : "")) : "",
+        bank.stripe_card ? el("button", { class: bank.stripe_dd ? "btn line" : "btn gold", type: "button", onclick: go("card") }, "Card" + (p.card_fee_pence ? " (+" + gbpP(p.card_fee_pence) + " fee)" : "")) : el("p", { class: "muted" }, "Online payment is not switched on yet; we will contact you.")), m);
+  }
+  const gbpP = x => "£" + (x / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function checklistCard(items) {
     const rows = items.map(it => {
       if (it.done_at) return el("div", { class: "todo done" }, el("b", {}, "✓ " + it.label), el("small", { class: "muted" }, "Received " + date(it.done_at)));
@@ -461,6 +476,8 @@
     if (openEng) cards.push(agreementCard(openEng, unpaid.find(i => i.engagement_id === openEng.id)));
     signedUnpaid.forEach(i => cards.push(payCard(i, data.bank || {})));
     data.documents.filter(d => d.needs_approval && !d.approved_at).forEach(d => cards.push(approveCard(d)));
+    (data.plans || []).filter(p => p.status === "pending").forEach(p => cards.push(planCard(p, data.bank || {})));
+    if (new URLSearchParams(location.search).get("plan")) { cards.unshift(el("div", { class: "card action" }, el("h2", {}, "Thank you, your monthly payment is set up"), el("p", { class: "muted" }, "Your first payment is taken shortly (Direct Debit takes 3 to 5 working days). Each month's receipt appears under My orders."))); history.replaceState(null, "", "/portal"); }
     if (c.stage === "active" && !openEng && !signedUnpaid.length && !submitted) cards.push(checklistCard(data.checklist));
     if (submitted && new URLSearchParams(location.search).get("submitted") === null && window.__justSubmitted) cards.push(el("div", { class: "card action" }, el("h2", {}, "Thank you, we have your documents"), el("p", { class: "muted" }, "Your work is now under review. Follow the status below.")));
     // Back from Stripe: wait for the confirmation to arrive (webhook) and refresh
@@ -515,6 +532,8 @@
         ["Placed", o => date(o.created_at)],
         ["Note from NextGen", o => o.firm_note || ""],
       ], data.orders, "You have not placed any orders yet."),
+      (data.plans || []).length ? el("h3", { style: "margin-top:24px" }, "Monthly plans") : "",
+      (data.plans || []).length ? table([["Plan", p => el("b", {}, p.service)], ["Monthly", p => gbpP(p.amount_pence)], ["Status", p => pill(p.status === "pending" ? "Waiting for you" : p.label)], ["Paid so far", p => p.months_paid + " month" + (p.months_paid === 1 ? "" : "s")]], data.plans, "") : "",
       el("h3", { style: "margin-top:24px" }, "Invoices"),
       table([
         ["Invoice", i => el("b", {}, i.number)], ["For", i => i.description], ["Amount", i => gbp(i.amount_pence)],

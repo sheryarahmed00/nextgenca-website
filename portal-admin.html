@@ -139,6 +139,16 @@
 
     <div class="tab hide" id="tSettings">
       <div class="card"><h2>Face ID / fingerprint login</h2><div id="staffPkManage"><p class="muted">Loading…</p></div></div>
+      <div class="card" id="chaseCard">
+        <h2>Automatic reminders to clients (chasers)</h2>
+        <p class="muted">One friendly email per client, after a set number of days, listing everything they still have to do: sign the agreement, pay the invoice, upload documents, approve a draft. After the last reminder you get an email so you can call. Sent once a day, from 8am. Deadline reminders (60 to 5 days before a due date) are separate and always on.</p>
+        <label class="row" style="gap:8px;font-weight:700"><input type="checkbox" id="chaseOn" style="width:auto"> Send automatic reminders</label>
+        <label for="chaseDays">Days after which to remind</label><input id="chaseDays" placeholder="3, 7, 14" style="max-width:200px">
+        <p class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="chaseSave">Save</button><button class="btn line" type="button" id="chaseSend">Send today's reminders now</button></p>
+        <div class="m" role="status" id="chaseMsg"></div>
+        <h3 style="margin-top:18px">Who is waiting</h3>
+        <div id="chaseList"><p class="muted">Loading…</p></div>
+      </div>
       <div class="card">
         <h2>Payment details</h2>
         <p class="muted">Shown to clients on unpaid invoices only. Stored in the private database, not on the public website code.</p>
@@ -242,12 +252,13 @@
   </section>
 </main>
 <script src="/js/portal-common.js?v=20261202w"></script>
-<script src="/js/portal-admin.js?v=20261202x"></script>
+<script src="/js/portal-admin.js?v=20261203a"></script>
 <script src="/js/portal-today.js?v=20261202a"></script>
 <script src="/js/passkey-ui.js?v=1"></script>
 <script src="/js/vendor/qrcode.js?v=1"></script>
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
+<script src="/js/portal-chase.js?v=20261203a"></script>
 <script src="/js/portal-enquiries.js?v=20261202w"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>
 <script src="/js/portal-partners.js?v=20261202d"></script>

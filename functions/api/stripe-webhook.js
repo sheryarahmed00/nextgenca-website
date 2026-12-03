@@ -1,9 +1,11 @@
 // Stripe webhook: /api/stripe-webhook
 // Events to send from Stripe: checkout.session.completed,
 // checkout.session.async_payment_succeeded, checkout.session.async_payment_failed
+// Monthly plans also need: invoice.paid, invoice.payment_failed, customer.subscription.updated, customer.subscription.deleted
 import { ensureSchema, sendEmail, audit, gbp } from "../_shared/portal.js";
 import { verifyStripe, markInvoicePaid } from "../_shared/stripe.js";
 import { ensurePartnerSchema, creditTopup } from "../_shared/partners.js";
+import { monthlyWebhook } from "../_shared/monthly.js";
 
 const ok = () => new Response("ok", { status: 200 });
 
@@ -15,6 +17,12 @@ export async function onRequestPost({ request, env }) {
   let event;
   try { event = JSON.parse(payload); } catch { return new Response("bad json", { status: 400 }); }
   const session = event.data && event.data.object;
+  // monthly plans (subscriptions): their checkout, invoices and status changes
+  if (session && (session.mode === "subscription" || ["invoice", "subscription"].includes(session.object))) {
+    await ensureSchema(env);
+    try { await monthlyWebhook(env, request, event); } catch (e) { console.log("monthly webhook failed", e && e.message); return new Response("retry", { status: 500 }); }
+    return ok();
+  }
   if (!session || session.object !== "checkout.session") return ok();
   // a partner topping up its prepaid balance by card
   const partnerId = Number(session.metadata && session.metadata.partner_topup);

@@ -7,6 +7,7 @@ import {
   checkUpload, sniffOk, downloadResponse, nowIso, getSettings, storeUpload, gbp,
   SERVICES, OTP_TTL_MS, OTP_MAX_ATTEMPTS, SESSION_MAX_MS, files, ensureDocExtras,
 } from "../../_shared/portal.js";
+import { plansFor, planCheckout, SUB_LABEL } from "../../_shared/monthly.js";
 import { stripePost, stripePing, bizCardRate, bizCardFee, ddFee } from "../../_shared/stripe.js";
 import { letterFor, diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
 
@@ -92,6 +93,14 @@ export async function onRequest(context) {
     if (pp && m === "POST") return await paymentProof(env, request, s, Number(pp[1]));
     const co = route.match(/^invoices\/(\d+)\/checkout$/);
     if (co && m === "POST") return await checkout(env, request, s, Number(co[1]));
+    const pc = route.match(/^plans\/(\d+)\/checkout$/);
+    if (pc && m === "POST") {
+      if (!env.STRIPE_SECRET_KEY) return bad("Online payments are not switched on yet. Please contact us.");
+      if (!(await rateLimit(env, "checkout:" + s.client_id, 20, 60 * 60 * 1000))) return bad("Too many attempts. Please try again later.", 429);
+      const kind = (await body(request)).kind === "dd" ? "dd" : "card";
+      try { const r = await planCheckout(env, request, s, Number(pc[1]), kind); return r.error ? bad(r.error, r.status || 400) : json(r); }
+      catch (e) { console.log("plan checkout", e && e.message); return bad("The payment page could not be opened. Please try again or contact us."); }
+    }
     const st = await env.DB.prepare("SELECT stage FROM clients WHERE id = ?").bind(s.client_id).first();
     if (!st || st.stage !== "active") return bad("Please finish the steps above first.", 403);
     if (route === "orders" && m === "POST") return await placeOrder(env, request, s);
@@ -226,6 +235,7 @@ async function dashboard(env, s) {
     orders: orders.results, engagements: engagements.results, invoices: inv,
     checklist: checklist.results.filter(c => !c.engagement_id || paidEng.has(c.engagement_id)),
     bank, serviceList: SERVICES, kycAuto: diditOn(env),
+    plans: await (async () => { try { const st = await getSettings(env); return (await plansFor(env, s.client_id)).filter(p => p.status !== "cancelled" || p.months_paid).map(p => ({ id: p.id, service: p.service, amount_pence: p.amount_pence, status: p.status, label: SUB_LABEL[p.status], method: p.method, months_paid: p.months_paid, last_paid_at: p.last_paid_at, note: p.note, dd_fee_pence: ddFee(st, p.amount_pence), card_fee_pence: bizCardFee(st, p.amount_pence) })); } catch (e) { return []; } })(),
   });
 }
 

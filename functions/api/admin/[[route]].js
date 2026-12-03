@@ -1,4 +1,7 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
+import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
+import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
+import { linkCompany, refreshCompany, unlinkCompany, companyFor, chSearch, TRACK } from "../../_shared/companies-house.js";
 import { ensureDueSchema, runReminders, daysLeft, REMINDER_DAYS } from "../../_shared/reminders.js";
 import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, cleanDate, getSession, audit,
@@ -77,6 +80,29 @@ export async function onRequest(context) {
       if (m === "DELETE") return await deleteClient(env, request, s, Number(x[1]));
     }
     if ((x = route.match(/^clients\/(\d+)\/payments$/)) && m === "POST") return await recordPayment(env, request, s, Number(x[1]));
+    // automatic chasers
+    if (route === "chase" && m === "GET") return json(await planChase(env));
+    if (route === "chase/run" && m === "POST") return json(await runChase(env, request, { actor: s.email, force: true }));
+    if ((x = route.match(/^clients\/(\d+)\/no-chase$/)) && m === "PUT") { await ensureChaseSchema(env); const on = !!(await body(request)).paused; await env.DB.prepare("UPDATE clients SET no_chase = ? WHERE id = ?").bind(on ? 1 : 0, Number(x[1])).run(); await audit(env, request, s.email, on ? "chase_paused" : "chase_resumed", "client#" + x[1]); return json({ ok: true }); }
+    // monthly plans
+    if ((x = route.match(/^clients\/(\d+)\/plans$/)) && m === "POST") {
+      const b = await body(request), pence = parsePence(b.amount), service = cleanText(b.service, 120);
+      if (!service) return bad("Enter the service.");
+      if (!pence || pence < 500) return bad("Enter the monthly fee (at least £5).");
+      const r = await createPlan(env, request, s.email, Number(x[1]), { service, pence, note: cleanText(b.note, 200), email: b.email !== false });
+      return r.error ? bad(r.error) : json(r);
+    }
+    if ((x = route.match(/^plans\/(\d+)\/(cancel|pause|resume)$/)) && m === "POST") {
+      try { const r = await changePlan(env, request, s.email, Number(x[1]), x[2]); return r.error ? bad(r.error, r.status || 400) : json(r); }
+      catch (e) { return bad(e.message); }
+    }
+    // Companies House
+    if (route === "companies-house/search" && m === "GET") { try { return json({ items: await chSearch(env, cleanText(new URL(request.url).searchParams.get("q"), 100)) }); } catch (e) { return bad(e.message); } }
+    if ((x = route.match(/^clients\/(\d+)\/companies-house$/))) {
+      if (m === "PUT") { const b = await body(request); const r = await linkCompany(env, request, s.email, Number(x[1]), b.number, b.track); return r.error ? bad(r.error) : json(r); }
+      if (m === "POST") { const r = await refreshCompany(env, request, Number(x[1]), s.email); return r.error ? bad(r.error) : json(r); }
+      if (m === "DELETE") return json(await unlinkCompany(env, request, s.email, Number(x[1])));
+    }
     if (route === "contacts" && m === "GET") return await listContacts(env, request);
     if (route === "contacts" && m === "POST") return await saveContact(env, request, s, null);
     if ((x = route.match(/^contacts\/(\d+)$/)) && (m === "PUT" || m === "DELETE")) return m === "PUT" ? await saveContact(env, request, s, Number(x[1])) : await deleteContact(env, request, s, Number(x[1]));
@@ -393,7 +419,10 @@ async function getClient(env, id, request) {
   activity.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const refC = c.results[0];
   if (refC) { try { await ensureReferralSchema(env); const rr = await env.DB.prepare("SELECT c.referred_by, r.name FROM clients c LEFT JOIN clients r ON r.id = c.referred_by WHERE c.id = ?").bind(id).first(); if (rr && rr.referred_by) { refC.referred_by = rr.referred_by; refC.referrer_name = rr.name; } } catch (e) {} }
-  return json({ chatUnread: chatNew, activity, partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
+  let plans = [], company = null; await ensureChaseSchema(env);
+  try { plans = (await plansFor(env, id)).map(p => Object.assign(p, { label: SUB_LABEL[p.status] || p.status })); } catch (e) { console.log("plans", e && e.message); }
+  try { company = await companyFor(env, id); } catch (e) { console.log("ch", e && e.message); }
+  return json({ plans, company, chTrack: Object.fromEntries(Object.entries(TRACK).map(([k, v]) => [k, v.service])), chOn: !!env.CH_API_KEY, stripeOn: !!env.STRIPE_SECRET_KEY, chatUnread: chatNew, activity, partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
 }
 
 async function updateClient(env, request, s, id) {
@@ -610,7 +639,7 @@ async function updateOrder(env, request, s, id) {
 
 async function saveSettings(env, request, s) {
   const b = await body(request);
-  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3 };
+  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, chase_on: 1, chase_days: 20 };
   const stmts = [];
   for (const [k, max] of Object.entries(keys)) {
     if (b[k] === undefined) continue;
@@ -621,6 +650,8 @@ async function saveSettings(env, request, s) {
     if (k === "account_number" && v && !/^\d{8}$/.test(v)) return bad("Account number should be 8 digits.");
     if (k === "biz_card_fee") { v = v.replace(/[%\s]/g, ""); if (v === "") v = "2.5"; if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 5) return bad("Business card fee should be a percentage from 0 to 5, e.g. 2.5 (0 switches it off)."); }
     if (k === "letter_template" && !v.trim()) v = DEFAULT_LETTER;
+    if (k === "chase_on") v = v === "1" ? "1" : "0";
+    if (k === "chase_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 90); if (!d.length) return bad("Chase days should be numbers like 3, 7, 14."); v = [...new Set(d)].sort((a, b) => a - b).join(","); }
     if (k === "referral_percent") { v = v.replace(/[%\s]/g, "") || "20"; if (!/^\d{1,2}$/.test(v) || Number(v) > 50) return bad("Referral cashback should be a whole percentage from 0 to 50, e.g. 20."); }
     stmts.push(env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, v));
   }

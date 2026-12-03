@@ -19,11 +19,20 @@ function formEncode(obj, prefix = "", out = []) {
   return out;
 }
 
+// STRIPE_API_BASE is only set for local tests (a fake Stripe); live always uses api.stripe.com
+const stripeBase = env => env.DEV_MODE === "1" && env.STRIPE_API_BASE ? env.STRIPE_API_BASE : "https://api.stripe.com/v1/";
+export async function stripeDelete(env, path) {
+  if (!env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY missing");
+  const r = await fetch(stripeBase(env) + path, { method: "DELETE", headers: { authorization: `Bearer ${String(env.STRIPE_SECRET_KEY).replace(/\s/g, "")}` } });
+  const j = await r.json();
+  if (!r.ok) { console.log("stripe error", r.status, JSON.stringify(j.error || j)); throw new Error("Payment provider error: " + ((j.error && j.error.message) || r.status)); }
+  return j;
+}
 export async function stripePost(env, path, params, idempotencyKey) {
   if (!env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY missing");
   const headers = { authorization: `Bearer ${String(env.STRIPE_SECRET_KEY).replace(/\s/g, "")}`, "content-type": "application/x-www-form-urlencoded" };
   if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
-  const r = await fetch("https://api.stripe.com/v1/" + path, { method: "POST", headers, body: formEncode(params).join("&") });
+  const r = await fetch(stripeBase(env) + path, { method: "POST", headers, body: formEncode(params).join("&") });
   const j = await r.json();
   if (!r.ok) { console.log("stripe error", r.status, JSON.stringify(j.error || j)); throw new Error("Payment provider error: " + ((j.error && j.error.message) || r.status)); }
   return j;

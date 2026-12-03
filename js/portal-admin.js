@@ -364,14 +364,81 @@
       });
       return el("div", { class: "card" }, el("h2", {}, "Record a payment"), el("p", { class: "muted" }, "For money received outside the portal (for example before the portal existed). It is saved as a paid invoice and a work line, and shows in the client's history. Nothing is emailed."), f);
     }
+    // ----- monthly plan (Stripe subscription)
+    function monthlyCard(c) {
+      const m = el("div", { class: "m", role: "status" });
+      const act = (pl, a, q) => el("button", { class: "btn small " + (a === "cancel" ? "danger" : "line"), type: "button", onclick: async () => {
+        if (!confirm(q)) return;
+        try { await api("/api/admin/plans/" + pl.id + "/" + a, { method: "POST" }); openClient(c.id, "billing"); } catch (e) { alert(e.message); }
+      } }, a === "cancel" ? "Cancel plan" : a === "pause" ? "Pause" : "Resume");
+      const list = table([
+        ["Plan", pl => el("span", {}, el("b", {}, pl.service), pl.note ? el("div", { class: "muted" }, pl.note) : "")],
+        ["Monthly", pl => gbp(pl.amount_pence) + (pl.fee_pence ? " + " + gbp(pl.fee_pence) + " fee" : "")],
+        ["Status", pl => el("span", {}, pill(pl.label), pl.method ? el("div", { class: "muted" }, pl.method) : "")],
+        ["Paid", pl => pl.months_paid + " month" + (pl.months_paid === 1 ? "" : "s") + (pl.last_paid_at ? " · last " + date(pl.last_paid_at) : "")],
+        ["", pl => pl.status === "cancelled" ? "" : el("span", { class: "row", style: "gap:6px;flex-wrap:nowrap" },
+          pl.status === "active" ? act(pl, "pause", "Pause " + pl.service + "? No payments are taken until you resume.") : pl.status === "paused" ? act(pl, "resume", "Resume the monthly payments?") : "",
+          act(pl, "cancel", "Cancel " + pl.service + " (" + gbp(pl.amount_pence) + " a month)? " + (pl.status === "pending" ? "" : "Stripe stops taking payments straight away.")))],
+      ], d.plans || [], "No monthly plan yet.");
+      const svcs = Array.from(new Set(["Bookkeeping (monthly)", "Payroll (monthly)", "VAT returns (quarterly, paid monthly)", "Management accounts (monthly)", c.wanted_service, ...meta.services].filter(Boolean)));
+      const f = el("form", { novalidate: true },
+        el("div", { class: "grid2" },
+          el("div", {}, el("label", {}, "Service *"), el("input", { name: "service", list: "mpSvc", required: true }), el("datalist", { id: "mpSvc" }, svcs.map(x => el("option", { value: x })))),
+          el("div", {}, el("label", {}, "Monthly fee (£) *"), el("input", { name: "amount", inputmode: "decimal", placeholder: "e.g. 75" }))),
+        el("label", {}, "Note for the client (optional)"), el("input", { name: "note", maxlength: 200, placeholder: "e.g. up to 100 transactions a month" }),
+        el("p", { style: "margin-top:10px" }, el("button", { class: "btn gold", type: "submit" }, "Create plan and email the client")), m);
+      f.addEventListener("submit", async ev => {
+        ev.preventDefault(); busy(f, true); msg(m, "");
+        try { await api("/api/admin/clients/" + c.id + "/plans", { method: "POST", body: Object.fromEntries(new FormData(f)) }); await openClient(c.id, "billing"); }
+        catch (e) { msg(m, e.message); busy(f, false); }
+      });
+      return el("div", { class: "card" }, el("h2", {}, "Monthly plan (Direct Debit)"),
+        el("p", { class: "muted" }, "The client gets an email and a \"Set up monthly payment\" button in their portal. After that Stripe takes the fee every month; each payment shows here as a paid invoice and a new work line." + (d.stripeOn ? "" : " Stripe is not switched on, so the client cannot set it up yet.")),
+        list, el("h3", { style: "margin-top:18px" }, "New monthly plan"), f);
+    }
+    // ----- Companies House deadlines
+    function chCard(c) {
+      const co = d.company, m = el("div", { class: "m", role: "status" });
+      const track = co ? co.track : ["accounts", "cs", "ct_pay", "ct600"];
+      const num = el("input", { name: "number", value: co ? co.company_number : "", placeholder: "e.g. 12345678", maxlength: 10, style: "max-width:200px" });
+      const boxes = Object.entries(d.chTrack || {}).map(([k, label]) => el("label", { class: "row", style: "font-weight:600;gap:8px;margin:6px 0" }, el("input", { type: "checkbox", value: k, checked: track.includes(k), style: "width:auto" }), label));
+      const search = el("input", { placeholder: "Or search by company name", style: "max-width:320px" }), results = el("div");
+      const doSearch = async () => {
+        if (search.value.trim().length < 2) return;
+        results.replaceChildren(el("p", { class: "muted" }, "Searching…"));
+        try { const r = await api("/api/admin/companies-house/search?q=" + encodeURIComponent(search.value.trim()));
+          results.replaceChildren(...(r.items.length ? r.items.map(x => el("button", { type: "button", class: "btn line small", style: "display:block;margin:4px 0;text-align:left", onclick: () => { num.value = x.number; results.replaceChildren(); } }, x.number + " · " + x.name + " (" + x.status + ")")) : [el("p", { class: "muted" }, "Nothing found.")])); }
+        catch (e) { results.replaceChildren(el("p", { class: "msg err" }, e.message)); }
+      };
+      search.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); doSearch(); } });
+      const save = el("button", { class: "btn gold", type: "button", onclick: async () => {
+        msg(m, ""); save.disabled = true;
+        try { const r = await api("/api/admin/clients/" + c.id + "/companies-house", { method: "PUT", body: { number: num.value, track: boxes.map(b => b.querySelector("input")).filter(i => i.checked).map(i => i.value) } });
+          msg(m, "Checked. " + r.added + " deadline(s) added" + (r.moved ? ", " + r.moved + " moved" : "") + (r.filed ? ", " + r.filed + " marked filed" : "") + ".", true); setTimeout(() => openClient(c.id, "details"), 900); }
+        catch (e) { msg(m, e.message); save.disabled = false; }
+      } }, co ? "Save and check now" : "Link and check");
+      const info = co ? el("div", { class: "p-bank", style: "margin:10px 0" },
+        el("span", {}, "Company"), el("span", {}, (co.company_name || "—") + (co.company_status ? " (" + co.company_status + ")" : "")),
+        el("span", {}, "Next accounts"), el("span", {}, co.accounts_period_end ? "year ended " + date(co.accounts_period_end) + ", due " + date(co.accounts_due) : "—"),
+        el("span", {}, "Confirmation statement"), el("span", {}, co.cs_due ? "due " + date(co.cs_due) : "—"),
+        el("span", {}, "Last checked"), el("span", {}, co.fetched_at ? date(co.fetched_at) + (co.error ? " – " + co.error : "") : "not yet")) : "";
+      return el("div", { class: "card" }, el("h2", {}, "Companies House deadlines"),
+        el("p", { class: "muted" }, "Link the company and we read its deadlines from the public register every day. Each ticked deadline becomes a work line with a due date, so the client gets the usual reminders (60 to 5 days before). When the register shows it was filed, the line is marked Submitted."),
+        d.chOn ? "" : el("p", { class: "msg err" }, "The Companies House API key is not set up yet, so checking does not work. Add the secret CH_API_KEY in Cloudflare."),
+        info, el("label", {}, "Company number"), el("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, num, search, el("button", { class: "btn line small", type: "button", onclick: doSearch }, "Search")), results,
+        el("label", { style: "margin-top:12px" }, "Deadlines to track"), ...boxes,
+        el("p", { class: "row", style: "margin-top:12px;gap:8px" }, save, co ? el("button", { class: "btn line", type: "button", onclick: async () => { if (!confirm("Stop tracking this company? Work lines already made are kept.")) return; await api("/api/admin/clients/" + c.id + "/companies-house", { method: "DELETE" }); openClient(c.id, "details"); } }, "Unlink") : ""), m,
+        el("hr", { style: "border:0;border-top:1px solid var(--rule);margin:18px 0" }),
+        el("label", { class: "row", style: "gap:8px;font-weight:600" }, el("input", { type: "checkbox", style: "width:auto", checked: !!c.no_chase, onchange: async ev => { try { await api("/api/admin/clients/" + c.id + "/no-chase", { method: "PUT", body: { paused: ev.target.checked } }); } catch (e) { alert(e.message); ev.target.checked = !ev.target.checked; } } }), "Do not send automatic reminders (chasers) to this client"));
+    }
     const panes = {
       overview: [c.stage === "rejected" ? el("div", { class: "card" }, el("p", {}, "Rejected. " + (c.reject_reason || ""))) : (c.stage === "active" && !d.quote ? null : onboard),
         el("div", { class: "card" }, el("h2", {}, "Work and status"), workList(), el("h3", { style: "margin-top:22px" }, "Everything that has happened"), activityList()), partnerOrders, checklist ? el("div", { class: "card" }, checklist) : null].filter(Boolean),
       work: [el("div", { class: "card" }, el("h2", {}, "Work and status"), el("p", { class: "muted" }, "Under review → In progress → Completed. The client sees this in their portal."), workList(), el("h3", { style: "margin-top:22px" }, "Add work"), serviceForm(c, null)), el("div", { class: "card" }, el("h2", {}, "Everything that has happened"), activityList()), partnerOrders].filter(Boolean),
       docs: [el("div", { class: "card" }, el("h2", {}, "Send a document to the client"), up), el("div", { class: "card" }, el("h2", {}, "All documents"), docs)],
-      billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), el("p", { class: "muted" }, "Total paid: " + gbp(d.invoices.filter(i => i.status === "paid").reduce((a, i) => a + i.amount_pence, 0))), invoices), recordPay(c), c.stage === "active" ? onboard : null].filter(Boolean),
+      billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), el("p", { class: "muted" }, "Total paid: " + gbp(d.invoices.filter(i => i.status === "paid").reduce((a, i) => a + i.amount_pence, 0))), invoices), monthlyCard(c), recordPay(c), c.stage === "active" ? onboard : null].filter(Boolean),
       orders: [el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email }))))],
-      details: [el("div", { class: "card" }, el("h2", {}, "Client details"), details)],
+      details: [el("div", { class: "card" }, el("h2", {}, "Client details"), details), chCard(c)],
       chat: [el("div", { class: "card" }, el("h2", {}, "Chat with " + c.name), el("p", { class: "muted" }, "The client sees this under Messages in their portal. New messages appear here within a few seconds; the client is emailed when you write after a quiet spell."), (clientChat = window.P.chatBox("/api/admin/clients/" + id + "/chat", "firm", { clientName: c.name, placeholder: "Write to " + c.name + "…", onNew: () => loadClients() })).node)],
     };
     const labels = { overview: "Overview", work: "Work", docs: "Documents" + (pendingApproval ? " (" + pendingApproval + ")" : ""), billing: "Billing" + (unpaid ? " (" + unpaid + ")" : ""), chat: "Chat" + (d.chatUnread ? " (" + d.chatUnread + " new)" : ""), orders: "Orders", details: "Details" };

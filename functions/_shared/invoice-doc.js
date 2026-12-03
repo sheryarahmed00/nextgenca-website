@@ -21,7 +21,10 @@ export async function invoiceData(env, id, clientId = null) {
   // a processing fee paid on top shows as its own line (recorded in the payment note)
   const feeM = String(inv.paid_method || "").match(/(?:processing )?fee (?:of )?£([\d,]+\.\d{2})/i);
   const fee = feeM ? Math.round(parseFloat(feeM[1].replace(/,/g, "")) * 100) : 0;
-  const lines = [{ title, detail: inv.service ? (inv.scope || "") : "", pence: inv.amount_pence }];
+  // from the quote's scope keep what was bought; leave out process notes ("After acceptance we will…", totals, VAT notes)
+  const detail = String(inv.service ? inv.scope || "" : "").split(/\n+/).map(x => x.trim()).filter(x => x && x.length <= 160
+    && !/^(after|once|then|scope is|total|registration work|work (begins|starts)|we will|please|payment|note)/i.test(x) && !/no vat (is )?charged/i.test(x)).join("\n");
+  const lines = [{ title, detail, pence: inv.amount_pence }];
   if (fee && inv.status === "paid") lines.push({ title: /direct debit/i.test(inv.paid_method) ? "Direct Debit processing fee" : "Card processing fee", detail: "Paid by the client on top of the fee", pence: fee });
   const total = lines.reduce((t, l) => t + l.pence, 0);
   return {

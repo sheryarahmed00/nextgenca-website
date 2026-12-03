@@ -36,56 +36,85 @@ export async function invoiceData(env, id, clientId = null) {
 
 const STATUS = { paid: ["PAID", "#1f7a4d", "#e6f4ec"], unpaid: ["DUE", "#b42318", "#fdeceb"], cancelled: ["CANCELLED", "#667085", "#f2f4f7"] };
 
-// The invoice itself, with inline styles so it looks the same in a browser and in an email.
+// The invoice itself, with inline styles so it looks the same in a browser, in print and in an email.
 export function invoiceBody(d, site) {
   const [label, col, bg] = STATUS[d.status] || STATUS.unpaid;
-  const row = (a, b, strong) => `<tr><td style="padding:6px 0;color:#475467">${a}</td><td style="padding:6px 0;text-align:right;${strong ? "font-weight:800;color:#0b1b34;font-size:16px" : "color:#101828"}">${b}</td></tr>`;
+  const NAVY = "#0b1b34", GOLD = "#b8923f", MUTED = "#5b6577", RULE = "#e6e8ee";
+  const font = "font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif";
+  const serif = "font-family:Georgia,'Times New Roman',serif";
+  const cap = `font-size:10.5px;font-weight:800;letter-spacing:1.6px;color:${GOLD};text-transform:uppercase`;
+  const meta = (k, v, hi) => `<td style="padding:12px 14px;border:1px solid ${RULE};${hi ? "background:" + NAVY + ";color:#fff;" : "background:#fafbfc;"}vertical-align:top"><div style="${cap};${hi ? "color:#e6c77d" : ""}">${k}</div><div style="margin-top:3px;font-weight:700;font-size:${hi ? "17px" : "14px"}">${v}</div></td>`;
+  const tot = (k, v, strong) => `<tr><td style="padding:7px 18px 7px 0;color:${strong ? NAVY : MUTED};${strong ? "font-weight:800;font-size:15px;border-top:2px solid " + NAVY : ""}">${k}</td><td style="padding:7px 0;text-align:right;white-space:nowrap;${strong ? "font-weight:800;font-size:17px;color:" + NAVY + ";border-top:2px solid " + NAVY : "color:#101828"}">${v}</td></tr>`;
+  const amountBox = d.status === "paid" ? ["Amount paid", gbp(d.paid)] : d.status === "unpaid" ? ["Amount due", gbp(d.due)] : ["Total", gbp(d.total)];
   return `
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:720px;margin:0 auto;background:#fff;border:1px solid #e4e7ec;border-radius:14px;overflow:hidden;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#101828;font-size:14px;line-height:1.5">
-  <tr><td style="background:#0b1b34;padding:24px 28px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:760px;margin:0 auto;background:#fff;border:1px solid ${RULE};border-radius:6px;overflow:hidden;${font};color:#101828;font-size:14px;line-height:1.5">
+  <tr><td style="padding:28px 34px 18px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-      <td style="vertical-align:middle"><img src="${site}/img/mark.jpg" width="46" height="46" alt="" style="border-radius:8px;vertical-align:middle;margin-right:12px"><span style="color:#fff;font-family:Georgia,serif;font-size:20px;letter-spacing:.5px;vertical-align:middle">NEXT<span style="color:#c9a24a">GEN</span></span><div style="color:#c9a24a;font-size:10px;letter-spacing:3px;margin:2px 0 0 60px">CHARTERED ACCOUNTANT</div></td>
-      <td style="text-align:right;vertical-align:middle"><div style="color:#fff;font-family:Georgia,serif;font-size:26px">Invoice</div><div style="color:#c9a24a;font-weight:700">${esc(d.number)}</div></td>
-    </tr></table>
-  </td></tr>
-  <tr><td style="padding:24px 28px 8px">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-      <td style="vertical-align:top;width:50%">
-        <div style="font-size:11px;font-weight:800;letter-spacing:1.5px;color:#b8923f">BILLED TO</div>
-        <div style="font-weight:700;font-size:15px;margin-top:4px">${esc(d.to.name)}</div>
-        ${d.to.company ? `<div>${esc(d.to.company)}</div>` : ""}<div style="color:#475467">${esc(d.to.email)}</div>${d.to.phone ? `<div style="color:#475467">${esc(d.to.phone)}</div>` : ""}
+      <td style="vertical-align:middle">
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+          <td style="vertical-align:middle;padding-right:14px"><img src="${site}/img/brand/nextgen-logo.png" width="86" height="86" alt="NextGen" style="display:block"></td>
+          <td style="vertical-align:middle;border-left:2px solid ${GOLD};padding-left:14px">
+            <div style="${serif};font-size:24px;letter-spacing:2px;color:${NAVY};line-height:1.1">NEXT<span style="color:${GOLD}">GEN</span></div>
+            <div style="font-size:10.5px;letter-spacing:3.2px;color:${GOLD};font-weight:700;margin-top:3px">CHARTERED ACCOUNTANT</div>
+            <div style="font-size:11px;color:${MUTED};margin-top:5px">ICAEW member firm · C011010236</div>
+          </td></tr></table>
       </td>
-      <td style="vertical-align:top;text-align:right">
-        <span style="display:inline-block;background:${bg};color:${col};font-weight:800;letter-spacing:2px;border-radius:999px;padding:4px 14px;font-size:12px">${label}</span>
-        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:10px 0 0 auto;font-size:13px">
-          <tr><td style="color:#475467;padding:2px 12px 2px 0">Issue date</td><td style="text-align:right">${day(d.issued)}</td></tr>
-          ${d.status === "paid" ? `<tr><td style="color:#475467;padding:2px 12px 2px 0">Paid on</td><td style="text-align:right">${day(d.paid_at)}</td></tr>` : d.status === "unpaid" ? `<tr><td style="color:#475467;padding:2px 12px 2px 0">Due</td><td style="text-align:right">On receipt</td></tr>` : ""}
-        </table>
+      <td style="vertical-align:top;text-align:right;font-size:12.5px;color:${MUTED};line-height:1.6">
+        ${FIRM.address.slice(0, 2).join("<br>")}<br>${FIRM.email}<br>${FIRM.phone}<br><span style="color:${NAVY};font-weight:700">${FIRM.web}</span>
       </td>
     </tr></table>
   </td></tr>
-  <tr><td style="padding:16px 28px 0">
+  <tr><td style="padding:0 34px"><div style="height:4px;background:${GOLD};border-radius:2px"></div><div style="height:1px;background:${NAVY};margin-top:2px"></div></td></tr>
+  <tr><td style="padding:22px 34px 6px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td style="vertical-align:bottom"><div style="${serif};font-size:34px;letter-spacing:6px;color:${NAVY};line-height:1">INVOICE</div></td>
+      <td style="vertical-align:bottom;text-align:right"><span style="display:inline-block;border:2px solid ${col};background:${bg};color:${col};font-weight:800;letter-spacing:3px;border-radius:4px;padding:4px 14px;font-size:13px">${label}</span></td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding:14px 34px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
+      ${meta("Invoice no.", esc(d.number))}${meta("Issue date", day(d.issued))}${d.status === "paid" ? meta("Paid on", day(d.paid_at)) : meta("Due", d.status === "unpaid" ? "On receipt" : "—")}${meta(amountBox[0], amountBox[1], true)}
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding:22px 34px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td style="vertical-align:top;width:50%;padding-right:12px">
+        <div style="${cap}">Billed to</div>
+        <div style="font-weight:800;font-size:15.5px;color:${NAVY};margin-top:5px">${esc(d.to.name)}</div>
+        ${d.to.company ? `<div style="font-weight:600">${esc(d.to.company)}</div>` : ""}<div style="color:${MUTED}">${esc(d.to.email)}</div>${d.to.phone ? `<div style="color:${MUTED}">${esc(d.to.phone)}</div>` : ""}
+      </td>
+      <td style="vertical-align:top;width:50%;padding-left:12px">
+        <div style="${cap}">From</div>
+        <div style="font-weight:800;font-size:15.5px;color:${NAVY};margin-top:5px">${FIRM.name}</div>
+        <div style="color:${MUTED}">${FIRM.address.join(", ")}</div>
+      </td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding:24px 34px 0">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-      <tr><th align="left" style="font-size:11px;letter-spacing:1.5px;color:#b8923f;border-bottom:2px solid #0b1b34;padding:8px 0">DESCRIPTION</th><th align="right" style="font-size:11px;letter-spacing:1.5px;color:#b8923f;border-bottom:2px solid #0b1b34;padding:8px 0">AMOUNT</th></tr>
-      ${d.lines.map(l => `<tr><td style="padding:12px 16px 12px 0;border-bottom:1px solid #eaecf0;vertical-align:top"><div style="font-weight:700">${esc(l.title)}</div>${l.detail ? `<div style="color:#475467;font-size:13px;white-space:pre-wrap">${esc(l.detail)}</div>` : ""}</td><td style="padding:12px 0;border-bottom:1px solid #eaecf0;text-align:right;vertical-align:top;white-space:nowrap">${gbp(l.pence)}</td></tr>`).join("")}
+      <tr><th align="left" style="background:${NAVY};color:#fff;font-size:11px;letter-spacing:1.6px;padding:10px 14px;font-weight:700">DESCRIPTION</th><th align="center" style="background:${NAVY};color:#fff;font-size:11px;letter-spacing:1.6px;padding:10px 8px;font-weight:700;width:50px">QTY</th><th align="right" style="background:${NAVY};color:#fff;font-size:11px;letter-spacing:1.6px;padding:10px 14px;font-weight:700;width:110px">AMOUNT</th></tr>
+      ${d.lines.map((l, i) => `<tr style="background:${i % 2 ? "#fafbfc" : "#fff"}"><td style="padding:13px 14px;border-bottom:1px solid ${RULE};vertical-align:top"><div style="font-weight:700;color:${NAVY}">${esc(l.title)}</div>${l.detail ? `<div style="color:${MUTED};font-size:12.5px;margin-top:2px;white-space:pre-wrap">${esc(l.detail)}</div>` : ""}</td><td style="padding:13px 8px;border-bottom:1px solid ${RULE};text-align:center;vertical-align:top">1</td><td style="padding:13px 14px;border-bottom:1px solid ${RULE};text-align:right;vertical-align:top;white-space:nowrap;font-weight:600">${gbp(l.pence)}</td></tr>`).join("")}
     </table>
   </td></tr>
-  <tr><td style="padding:8px 28px 0">
-    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-left:auto;min-width:260px">
-      ${row("Subtotal", gbp(d.total))}${row("VAT", "£0.00")}${row("Total", gbp(d.total), true)}
-      ${d.status === "paid" ? row("Paid" + (d.method ? " – " + esc(d.method) : ""), "−" + gbp(d.paid)) + row("Balance due", "£0.00", true) : d.status === "unpaid" ? row("Balance due", gbp(d.due), true) : ""}
+  <tr><td style="padding:12px 34px 0">
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-left:auto;min-width:280px">
+      ${tot("Subtotal", gbp(d.total))}${tot("VAT (not VAT registered)", "£0.00")}${tot("Total", gbp(d.total), true)}
+      ${d.status === "paid" ? tot("Paid" + (d.method ? " · " + esc(d.method) : ""), "−" + gbp(d.paid)) + tot("Balance due", "£0.00", true) : d.status === "unpaid" ? tot("Balance due", gbp(d.due), true) : ""}
     </table>
   </td></tr>
-  ${d.status === "unpaid" ? `<tr><td style="padding:18px 28px 0">
-    <div style="background:#fff8e6;border-left:4px solid #b8923f;border-radius:8px;padding:12px 14px">
-      <div style="font-weight:800;margin-bottom:4px">How to pay</div>
-      <div>Pay online by card or Direct Debit in your client portal: <a href="${site}/portal" style="color:#0b1b34">${site.replace(/^https?:\/\//, "")}/portal</a></div>
-      ${d.bank ? `<div style="margin-top:6px">Or by bank transfer (no fee): <b>${esc(d.bank.name || "")}</b>${d.bank.bank ? ", " + esc(d.bank.bank) : ""} · Sort code <b>${esc(d.bank.sort)}</b> · Account <b>${esc(d.bank.account)}</b> · Reference <b>${esc(d.number)}</b></div>` : ""}
-    </div></td></tr>` : d.status === "paid" ? `<tr><td style="padding:18px 28px 0"><div style="background:#e6f4ec;border-radius:8px;padding:12px 14px;color:#14532d"><b>Thank you.</b> This invoice is paid in full. Please keep it for your records.</div></td></tr>` : ""}
-  <tr><td style="padding:22px 28px 24px">
-    <div style="border-top:1px solid #eaecf0;padding-top:14px;font-size:12px;color:#667085">
-      <b style="color:#0b1b34">${FIRM.name}</b> · ${FIRM.address.join(", ")} · ${FIRM.email} · ${FIRM.phone} · ${FIRM.web}<br>${FIRM.vat}<br>${FIRM.legal}
-    </div>
+  ${d.status === "unpaid" ? `<tr><td style="padding:22px 34px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #ecd9a8;background:#fffaf0;border-radius:6px"><tr><td style="padding:14px 16px">
+      <div style="${cap}">How to pay</div>
+      <div style="margin-top:6px"><b>Online:</b> card, Apple Pay, Google Pay or Direct Debit in your client portal – <a href="${site}/portal" style="color:${NAVY};font-weight:700">${site.replace(/^https?:\/\//, "")}/portal</a></div>
+      ${d.bank ? `<div style="margin-top:4px"><b>Bank transfer (no fee):</b> ${esc(d.bank.name || "")}${d.bank.bank ? " · " + esc(d.bank.bank) : ""} · Sort code <b>${esc(d.bank.sort)}</b> · Account <b>${esc(d.bank.account)}</b> · Reference <b>${esc(d.number)}</b></div>` : ""}
+    </td></tr></table></td></tr>` : d.status === "paid" ? `<tr><td style="padding:22px 34px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eaf6ef;border-left:4px solid #1f7a4d;border-radius:4px"><tr><td style="padding:12px 16px;color:#14532d"><b>Paid in full – thank you.</b> Please keep this invoice for your records.</td></tr></table></td></tr>` : ""}
+  <tr><td style="padding:26px 34px 0;text-align:center;${serif};font-style:italic;color:${NAVY};font-size:15px">Thank you for your business.</td></tr>
+  <tr><td style="padding:20px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${NAVY};color:#d7deea;font-size:12px"><tr>
+      <td style="padding:16px 34px;vertical-align:top;width:34%"><div style="color:#e6c77d;font-weight:800;letter-spacing:1.4px;font-size:10.5px">QUESTIONS?</div><div style="margin-top:4px">${FIRM.email}<br>${FIRM.phone} (WhatsApp)</div></td>
+      <td style="padding:16px 10px;vertical-align:top;width:33%"><div style="color:#e6c77d;font-weight:800;letter-spacing:1.4px;font-size:10.5px">YOUR PORTAL</div><div style="margin-top:4px">Invoices, documents and updates:<br>${site.replace(/^https?:\/\//, "")}/portal</div></td>
+      <td style="padding:16px 34px 16px 10px;vertical-align:top;text-align:right"><div style="color:#e6c77d;font-weight:800;letter-spacing:1.4px;font-size:10.5px">VAT</div><div style="margin-top:4px">Not VAT registered<br>No VAT charged</div></td>
+    </tr><tr><td colspan="3" style="padding:0 34px 16px;color:#9aa6bb;font-size:10.5px;line-height:1.5;border-top:1px solid #23365a;padding-top:10px">${FIRM.legal}</td></tr></table>
   </td></tr>
 </table>`;
 }
@@ -95,8 +124,8 @@ export function invoicePage(d, site) {
   return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Invoice ${esc(d.number)} – ${FIRM.name}</title><meta name="robots" content="noindex">
 <style>body{margin:0;background:#f2f4f7;padding:24px 12px}.bar{max-width:720px;margin:0 auto 14px;display:flex;gap:8px;justify-content:flex-end}
-.bar button{font:600 14px Inter,Arial,sans-serif;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;background:#0b1b34;color:#fff}.bar button.l{background:#fff;color:#0b1b34;border:1px solid #d0d5dd}
-@media print{body{background:#fff;padding:0}.bar{display:none}table{border:0!important}@page{size:A4;margin:12mm}}</style></head>
+@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}.bar button{font:600 14px Inter,Arial,sans-serif;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;background:#0b1b34;color:#fff}.bar button.l{background:#fff;color:#0b1b34;border:1px solid #d0d5dd}
+@media print{body{background:#fff;padding:0;zoom:.86}.bar{display:none}body>table{border:0!important;max-width:none!important}@page{size:A4;margin:10mm}}</style></head>
 <body><div class="bar"><button class="l" onclick="history.length>1?history.back():window.close()">Close</button><button onclick="window.print()">Print / Save as PDF</button></div>
 ${invoiceBody(d, site)}</body></html>`;
 }

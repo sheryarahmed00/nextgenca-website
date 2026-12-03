@@ -4,6 +4,14 @@
 // Work lines are tied to their job by services.invoice_id (filled in here for older lines).
 import { gbp } from "./portal.js";
 
+export async function ensureJobMeta(env) {
+  try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS job_meta (invoice_id INTEGER PRIMARY KEY, promise_date TEXT, updated_by TEXT, updated_at TEXT)").run(); } catch (e) {}
+  for (const col of ["docs_reminded_at TEXT", "docs_reminded_n INTEGER NOT NULL DEFAULT 0"]) { try { await env.DB.prepare("ALTER TABLE job_meta ADD COLUMN " + col).run(); } catch (e) { /* already there */ } }
+}
+// from a quote's scope keep what was bought; leave out process notes ("After acceptance we will…", totals, VAT notes)
+export function cleanScope(scope) {
+  return String(scope || "").split(/\n+/).map(x => x.trim()).filter(x => x && !/^(after|once|then|scope is|total|registration work|work (begins|starts)|we will|please|payment|note)/i.test(x) && !/no vat (is )?charged/i.test(x)).join("\n");
+}
 export const JOB_STAGES = ["Waiting for documents", "Working on it", "Draft with client", "Approved – to file", "Done"];
 
 let ready = false;
@@ -37,7 +45,7 @@ export async function listJobs(env) {
   const emails = [...new Set(invs.map(i => String(i.email).toLowerCase()))], eph = emails.map(() => "?").join(",");
   const enqs = await q(`SELECT email, form_at, created_at, call_at FROM enquiries WHERE lower(email) IN (${eph})`, ...emails);
   const eBy = new Map(enqs.map(x => [String(x.email).toLowerCase(), x]));
-  try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS job_meta (invoice_id INTEGER PRIMARY KEY, promise_date TEXT, updated_by TEXT, updated_at TEXT)").run(); } catch (e) {}
+  await ensureJobMeta(env);
   const meta = new Map((await q("SELECT * FROM job_meta")).map(m => [m.invoice_id, m]));
 
   // tie older work lines to their invoice: same client, same service name, closest in time, not taken yet
@@ -106,7 +114,8 @@ export async function listJobs(env) {
       took_days: doneAt ? days(since, Date.parse(doneAt)) : null,
       id: i.id, invoice: i.number, client_id: i.client_id, client: i.name, company: i.company, email: i.email, phone: i.phone,
       service: i.e_service || i.description.split(" · ")[0].split(" — ")[0], period: i.e_period || (work[0] && work[0].period) || null,
-      description: i.description, scope: i.scope || null, amount_pence: i.amount_pence, amount: gbp(i.amount_pence), paid_at: since, paid_method: i.paid_method,
+      description: i.description, scope: cleanScope(i.scope) || null,
+      docs_reminded_at: m && m.docs_reminded_at || null, docs_reminded_n: m && m.docs_reminded_n || 0, amount_pence: i.amount_pence, amount: gbp(i.amount_pence), paid_at: since, paid_method: i.paid_method,
       letter: i.letter || null, signed_at: i.signed_at || null, days_since_paid: days(since),
       docs_needed: docs.length, docs_missing: missing, docs_received: got, client_uploads: (upBy.get(i.client_id) || {}).n || 0,
       draft: draft ? { title: draft.title, sent: draft.created_at, approved_at: draft.approved_at, changes: !!draft.change_requested } : null,

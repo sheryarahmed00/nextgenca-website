@@ -68,6 +68,15 @@
         catch (e) { alert(e.message); sel.disabled = false; }
       } }, STATUSES.map(s => el("option", { value: s, selected: s === w.status }, s))))) : [el("p", { class: "muted" }, "No work line yet.")];
     const phone = (j.phone || "").replace(/[^\d+]/g, "").replace(/^0/, "+44");
+    const waText = "Hi " + String(j.client).split(" ")[0] + ", this is NextGen Chartered Accountant. To carry on with your " + j.service + (j.period ? " (" + j.period + ")" : "") + ", we still need:\n" + j.docs_missing.map(d => "• " + d).join("\n") + "\n\nPlease upload them in your client portal (Documents tab): https://nextgenca.co.uk/portal\nThank you!";
+    const remind = j.docs_missing.length ? el("div", { class: "jb-remind" },
+      el("button", { class: "btn small gold", type: "button", onclick: async ev => {
+        if (!confirm("Email " + j.email + " a reminder for the " + j.docs_missing.length + " missing document(s)?\n\n• " + j.docs_missing.join("\n• "))) return;
+        const b = ev.currentTarget; b.disabled = true;
+        try { await api("/api/admin/jobs/" + j.id + "/remind-docs", { method: "POST", body: {} }); await load(); } catch (e) { alert(e.message); b.disabled = false; }
+      } }, "✉ Email reminder for missing documents"),
+      phone ? el("a", { class: "btn small line", href: "https://wa.me/" + phone.replace(/\D/g, "") + "?text=" + encodeURIComponent(waText), target: "_blank", rel: "noopener" }, "WhatsApp reminder") : "",
+      j.docs_reminded_n ? el("small", { class: "muted", style: "width:100%" }, "Reminded " + j.docs_reminded_n + " time" + (j.docs_reminded_n === 1 ? "" : "s") + ", last " + date(j.docs_reminded_at)) : "") : "";
     const fmt = at => at ? new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
     const timeline = el("ul", { class: "jb-tl" }, (j.timeline || []).map(t => el("li", { class: t.at ? "" : "todo" }, el("span", {}, t.at ? fmt(t.at) : "—"), t.what)));
     const pIn = el("input", { type: "date", value: j.promise_date || "", style: "width:auto", "aria-label": "Promised delivery date" });
@@ -92,7 +101,7 @@
         j.promise_date && j.stage !== "Done" ? el("span", { class: "jb-due " + (j.promise_left < 0 ? "jb-late" : j.promise_left <= 3 ? "jb-soon" : "jb-ok"), title: "Promised to client" }, j.promise_left < 0 ? "Promise late" : "Promised " + date(j.promise_date)) : "",
         dueTxt(j) && j.stage !== "Done" ? el("span", { class: "jb-due " + dueCls(j), title: "Statutory deadline" }, dueTxt(j)) : ""),
       el("span", { class: "jb-chev" }, isOpen ? "▴" : "▾"),
-      el("span", { class: "jb-sum-next" }, el("b", {}, "Next: "), nextShort));
+      el("span", { class: "jb-sum-next" }, el("b", {}, "Next: "), nextShort, j.docs_reminded_n && j.stage === "Waiting for documents" ? el("span", { class: "muted" }, " · reminded " + date(j.docs_reminded_at)) : ""));
     if (!isOpen) return el("div", { class: "card jb-card jb-closed " + (j.stage === "Done" ? "jb-done" : "") }, summary);
     return el("div", { class: "card jb-card " + (j.stage === "Done" ? "jb-done" : "") }, summary,
       el("div", { class: "jb-head", style: "margin-top:12px" },
@@ -105,7 +114,7 @@
         el("div", {}, el("small", {}, "ORDERED"), el("p", {}, el("b", {}, j.service), j.period ? " · " + j.period : ""),
           el("small", {}, "WHAT WE DELIVER"), el("p", { class: "jb-scope" }, j.scope || j.description),
           j.letter ? el("p", { class: "muted" }, "Engagement letter " + (j.letter === "signed" ? "signed " + date(j.signed_at) : j.letter)) : ""),
-        el("div", {}, el("small", {}, "DOCUMENTS FROM THE CLIENT"), docs,
+        el("div", {}, el("small", {}, "DOCUMENTS FROM THE CLIENT"), docs, remind,
           el("small", { style: "display:block;margin-top:10px" }, "DRAFT FOR APPROVAL"),
           el("p", {}, j.draft ? (j.draft.approved_at ? "✓ Approved " + date(j.draft.approved_at) : j.draft.changes ? "Client asked for changes" : "Sent " + date(j.draft.sent) + ", waiting") + " – " + j.draft.title : el("span", { class: "muted" }, "Not sent yet")),
           el("small", { style: "display:block;margin-top:10px" }, "WORK"), ...work)),

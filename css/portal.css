@@ -240,3 +240,26 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 .jb-closed + .jb-closed{margin-top:8px}
 @media (max-width:700px){.jb-sum{grid-template-columns:minmax(0,1fr) 22px;grid-template-areas:"main chev" "prog prog" "tags tags" "next next"}.jb-sum-tags{justify-content:flex-start}}
 .jb-card:not(.jb-closed) .jb-sum-next{display:none}
+
+.jb-remind{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 10px}
+/* admin on a phone: one scrolling row of tabs, Jobs cards fit the screen */
+@media (max-width:700px){
+  .tabs:not(.ph-nav){flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;gap:0;margin-left:-12px;margin-right:-12px;padding:0 8px;position:sticky;top:0;z-index:20;background:var(--paper,#f4f6fa)}
+  .tabs:not(.ph-nav)::-webkit-scrollbar{display:none}
+  .tabs:not(.ph-nav) button{white-space:nowrap;flex:none;padding:12px 12px;font-size:.88rem}
+  .tabs:not(.ph-nav) .refresh-btn{flex:none;margin:0 4px 0 8px;padding:5px 10px}
+  .jb-card{padding:14px}
+  .jb-steps li{min-width:0;font-size:.62rem;padding-top:28px}
+  .jb-steps li span{width:22px;height:22px;font-size:.7rem}
+  .jb-steps li::before{top:10px}
+  .jb-promise{flex-direction:column;align-items:stretch}
+  .jb-promise > .row{margin-left:0!important}
+  .jb-promise input[type=date]{flex:1;width:100%!important;min-height:40px}
+  .jb-work{flex-direction:column;align-items:stretch}
+  .jb-work select{max-width:none;width:100%}
+  .jb-head{flex-direction:column}
+  .jb-card .row .btn{flex:1 1 auto;text-align:center}
+  .pl-box b{font-size:1.4rem}
+}
+.jb-remind small{color:var(--muted)!important;font-weight:600!important;letter-spacing:0!important;font-size:.78rem!important}
+@media (max-width:700px){#jobsSearch,#jobsSort{width:100%!important}}

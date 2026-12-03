@@ -1,6 +1,6 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
 import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice } from "../../_shared/invoice-doc.js";
-import { listJobs } from "../../_shared/jobs.js";
+import { listJobs, ensureJobMeta } from "../../_shared/jobs.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
 import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
 import { linkCompany, refreshCompany, unlinkCompany, companyFor, chSearch, TRACK } from "../../_shared/companies-house.js";
@@ -127,9 +127,25 @@ export async function onRequest(context) {
       }
       return json({ ok: true });
     }
+    // remind the client about the documents still missing for this job (email)
+    if ((x = route.match(/^jobs\/(\d+)\/remind-docs$/)) && m === "POST") {
+      const job = (await listJobs(env)).items.find(j => j.id === Number(x[1]));
+      if (!job) return bad("Job not found.", 404);
+      if (!job.docs_missing.length) return bad("Nothing is missing for this job.");
+      const site = env.SITE_URL || "https://nextgenca.co.uk";
+      const note = cleanText((await body(request)).note, 1000);
+      const ok = await sendEmail(env, job.email, `Documents still needed: ${job.service}`,
+        `Dear ${job.client},\n\nTo carry on with your ${job.service}${job.period ? " (" + job.period + ")" : ""}, we still need the following from you:\n\n${job.docs_missing.map(d => "  - " + d).join("\n")}\n${note ? "\n" + note + "\n" : ""}\nPlease upload them in your client portal (Documents tab) – you can take photos with your phone too:\n${site}/portal\n\nIf you have already sent them another way, or something is not available, just reply to this email and let us know.\n\nKind regards,\nNextGen Chartered Accountant`);
+      if (!ok) return bad("The email could not be sent. Please try again.");
+      await ensureJobMeta(env);
+      await env.DB.prepare("INSERT INTO job_meta (invoice_id, docs_reminded_at, docs_reminded_n, updated_by, updated_at) VALUES (?, ?, 1, ?, ?) ON CONFLICT(invoice_id) DO UPDATE SET docs_reminded_at = excluded.docs_reminded_at, docs_reminded_n = job_meta.docs_reminded_n + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at")
+        .bind(job.id, nowIso(), s.email, nowIso()).run();
+      await audit(env, request, s.email, "docs_reminder", `${job.invoice} client#${job.client_id}: ${job.docs_missing.join(", ")}`.slice(0, 500));
+      return json({ ok: true });
+    }
     if ((x = route.match(/^jobs\/(\d+)\/promise$/)) && m === "PUT") {
       const d = cleanDate((await body(request)).date) || null;
-      await env.DB.prepare("CREATE TABLE IF NOT EXISTS job_meta (invoice_id INTEGER PRIMARY KEY, promise_date TEXT, updated_by TEXT, updated_at TEXT)").run();
+      await ensureJobMeta(env);
       await env.DB.prepare("INSERT INTO job_meta (invoice_id, promise_date, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(invoice_id) DO UPDATE SET promise_date = excluded.promise_date, updated_by = excluded.updated_by, updated_at = excluded.updated_at").bind(Number(x[1]), d, s.email, nowIso()).run();
       await audit(env, request, s.email, "job_promise", `invoice#${x[1]} ${d || "cleared"}`);
       return json({ ok: true });

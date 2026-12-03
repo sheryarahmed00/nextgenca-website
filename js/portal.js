@@ -415,10 +415,22 @@
   function startChat() {
     if (chat) return;
     const badge = $("chatBadge"), tabBtn = document.querySelector('[data-tab="tChat"]');
-    chat = window.P.chatBox("/api/portal/chat", "client", { placeholder: "Write a message to NextGen…", empty: "No messages yet. Ask us anything about your work." });
-    $("chatBox").replaceChildren(chat.node);
     const open = () => tabBtn.getAttribute("aria-selected") === "true";
-    const sync = () => { if (open()) { badge.classList.add("hide"); chat.start(); } else chat.stop(); };
+    // one chat per order (plus General); the client picks which one
+    let topic = "general";
+    const makeChat = () => window.P.chatBox("/api/portal/chat?topic=" + encodeURIComponent(topic), "client", { placeholder: "Write a message to NextGen…", empty: topic === "general" ? "No messages yet. Ask us anything about your work." : "No messages about this order yet. Write your question here." });
+    chat = makeChat();
+    $("chatBox").replaceChildren(chat.node);
+    const drawTopics = async () => {
+      try {
+        const r = await api("/api/portal/chat/topics");
+        $("chatTopics").replaceChildren(el("label", { for: "chatTopicSel", style: "font-weight:700" }, "What is your message about?"),
+          el("select", { id: "chatTopicSel", onchange: ev => { topic = ev.target.value; chat.stop(); chat = makeChat(); $("chatBox").replaceChildren(chat.node); if (open()) chat.start(); drawTopics(); } },
+            r.items.map(t => el("option", { value: t.key, selected: t.key === topic }, t.label + (t.key === "general" ? "" : " – " + t.sub) + (t.unread ? " (" + t.unread + " new)" : "")))));
+      } catch (e) { /* keep the general chat */ }
+    };
+    drawTopics();
+    const sync = () => { if (open()) { badge.classList.add("hide"); chat.start(); drawTopics(); } else chat.stop(); };
     document.querySelectorAll("#dash [data-tab]").forEach(b => b.addEventListener("click", () => setTimeout(sync, 0)));
     chatWatch = setInterval(async () => {
       if (open() || document.hidden || !$("chatEarly").classList.contains("hide")) return;

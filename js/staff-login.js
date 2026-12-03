@@ -1,3 +1,5 @@
+// The staff login page can be installed as the NG Admin app (manifest-admin), so register the app's service worker here too.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 (function () {
   const { api, msg, busy } = window.P;
   const f = document.getElementById("staffForm");

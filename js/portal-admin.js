@@ -608,17 +608,30 @@
       ["Service", q => q.service], ["Fee", q => q.kind === "invite" ? el("span", { class: "muted" }, "Invite only") : el("span", {}, gbp(q.fee_pence), q.prepaid ? el("div", { class: "muted" }, "Already paid") : null, q.no_kyc ? el("div", { class: "muted" }, "No ID check") : null, q.with_letter ? el("div", { class: "muted" }, q.letter_signed_at ? "Letter signed with quote" : "Letter sent with quote") : null)],
       ["Status", q => el("span", {}, el("span", { class: "pill " + (q.inv_status === "paid" ? "Paid" : q.status === "invoiced" && q.kind !== "invite" ? "Waiting" : "") }, qLabel(q, q.inv_status)),
         q.invoice_number ? el("div", { class: "muted" }, q.invoice_number + (q.inv_status === "paid" && q.paid_at ? " · paid " + date(q.paid_at) : "")) : null)],
+      ["Reminders", q => ["sent", "viewed"].includes(q.status) ? el("span", { class: "row", style: "gap:6px;flex-wrap:wrap" },
+        q.reminders >= 3 ? el("span", { class: "pill" }, "Limit reached") : remindBtn(q),
+        q.reminders ? el("small", { class: "muted", style: "width:100%" }, q.reminders + " of 3 sent · last " + date(q.reminded_last)) : "") : (q.reminders ? el("small", { class: "muted" }, q.reminders + " sent") : "")],
       ["", q => el("button", { class: "btn line small", type: "button", onclick: () => openQuote(q.id) }, "Open")],
     ], items, quoteTab === "all" && !s ? "No quotes yet." : "No quotes here."));
+  }
+  function remindBtn(q, after) {
+    return el("button", { class: "btn small gold", type: "button", onclick: async ev => {
+      const n = (q.reminders || 0) + 1;
+      if (!confirm("Email " + q.name + " <" + q.email + "> reminder " + n + " of 3 for quote " + q.number + "?\n\nIt includes a link to the quote; the link sent before keeps working.")) return;
+      const b = ev.currentTarget; b.disabled = true;
+      try { const r = await api("/api/admin/quotes/" + q.id + "/remind", { method: "POST", body: {} }); alert("Reminder " + r.sent + " of " + r.max + " sent."); await loadQuotes(); if (after) after(); }
+      catch (e) { alert(e.message); b.disabled = false; }
+    } }, "Send reminder (" + (q.reminders || 0) + "/3)");
   }
   async function openQuote(id) {
     const d = await api("/api/admin/quotes/" + id);
     const q = d.quote;
     let ck = []; try { ck = JSON.parse(q.checklist || "[]"); } catch (e) {}
     const actions = el("p", { class: "row", style: "margin-top:12px" });
-    if (["sent", "viewed"].includes(q.status)) actions.append(el("button", { class: "btn line small", type: "button", onclick: async () => {
-      try { await api("/api/admin/quotes/" + id + "/resend", { method: "POST" }); alert("Quote emailed again."); openQuote(id); } catch (e) { alert(e.message); }
-    } }, "Email again"));
+    if (["sent", "viewed"].includes(q.status)) {
+      const li = quoteItems.find(x => x.id === id) || { id, name: q.name, email: q.email, number: q.number, reminders: 0 };
+      actions.append(li.reminders >= 3 ? el("span", { class: "pill" }, "3 of 3 reminders sent") : remindBtn(li, () => openQuote(id)));
+    }
     if (["sent", "viewed", "accepted"].includes(q.status)) actions.append(el("button", { class: "btn danger small", type: "button", onclick: async () => {
       if (!confirm("Withdraw quote " + q.number + "? The client's link will stop working.")) return;
       await api("/api/admin/quotes/" + id + "/withdraw", { method: "POST" }); openQuote(id); loadQuotes();

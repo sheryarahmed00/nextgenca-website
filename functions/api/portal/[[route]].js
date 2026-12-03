@@ -505,7 +505,9 @@ async function kycSync(env, request, s) {
 // ---------- quotes (link from the quote email; no login needed to view) ----------
 async function findQuote(env, token) {
   await ensureQuoteTables(env); await expireQuotes(env);
-  return env.DB.prepare("SELECT * FROM quotes WHERE token_hash = ?").bind(await hmac(env, "q:" + token)).first();
+  const h = await hmac(env, "q:" + token);
+  return (await env.DB.prepare("SELECT * FROM quotes WHERE token_hash = ?").bind(h).first())
+    || (await env.DB.prepare("SELECT q.* FROM quote_tokens t JOIN quotes q ON q.id = t.quote_id WHERE t.token_hash = ?").bind(h).first());
 }
 function publicQuote(q) {
   return { number: q.number, name: q.name, email: q.email, service: q.service, period: q.period, scope: q.scope,

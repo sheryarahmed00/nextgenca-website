@@ -260,6 +260,7 @@ export async function ensureQuoteTables(env) {
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS quotes (id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL, company TEXT, phone TEXT, service TEXT NOT NULL, period TEXT, scope TEXT, checklist TEXT, fee_pence INTEGER NOT NULL, status TEXT NOT NULL, valid_until TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL, viewed_at TEXT, accepted_at TEXT, accepted_ip TEXT, client_id INTEGER, invoice_number TEXT, closed_at TEXT, reminded_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS quote_events (id INTEGER PRIMARY KEY AUTOINCREMENT, quote_id INTEGER NOT NULL, at TEXT NOT NULL, event TEXT NOT NULL, detail TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS quote_tokens (token_hash TEXT PRIMARY KEY, quote_id INTEGER NOT NULL, created_at TEXT NOT NULL)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_quotes_email ON quotes(email)`),
   ]);
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN prepaid INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }

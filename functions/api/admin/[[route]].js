@@ -58,6 +58,7 @@ export async function onRequest(context) {
     if ((x = route.match(/^quotes\/(\d+)$/)) && m === "DELETE") return await deleteQuote(env, request, s, Number(x[1]));
     if ((x = route.match(/^quotes\/(\d+)\/withdraw$/)) && m === "POST") return await withdrawQuote(env, request, s, Number(x[1]));
     if ((x = route.match(/^quotes\/(\d+)\/resend$/)) && m === "POST") return await resendQuote(env, request, s, Number(x[1]));
+    if ((x = route.match(/^quotes\/(\d+)\/remind$/)) && m === "POST") return await remindQuote(env, request, s, Number(x[1]));
     if (route === "settings" && m === "GET") return json(await getSettings(env));
     if (route === "settings" && m === "PUT") return await saveSettings(env, request, s);
     if ((x = route.match(/^clients\/(\d+)\/approve$/)) && m === "POST") return await approve(env, request, s, Number(x[1]));
@@ -817,7 +818,8 @@ async function listQuotes(env, request) {
   const groups = { open: "('sent','viewed')", accepted: "('accepted')", closed: "('invoiced')", ended: "('expired','withdrawn','replaced','declined')" };
   const where = groups[st] ? `WHERE status IN ${groups[st]}` : "";
   const r = await env.DB.prepare(`SELECT id, number, email, name, company, service, fee_pence, kind, prepaid, no_kyc, with_letter, letter_signed_at, status, valid_until, created_at, viewed_at, accepted_at, invoice_number, closed_at,
-      (SELECT i.status FROM invoices i WHERE i.number = quotes.invoice_number) AS inv_status, (SELECT i.paid_at FROM invoices i WHERE i.number = quotes.invoice_number) AS paid_at
+      (SELECT i.status FROM invoices i WHERE i.number = quotes.invoice_number) AS inv_status, (SELECT i.paid_at FROM invoices i WHERE i.number = quotes.invoice_number) AS paid_at,
+      (SELECT COUNT(*) FROM quote_events e WHERE e.quote_id = quotes.id AND e.event = 'reminder') AS reminders, (SELECT MAX(at) FROM quote_events e WHERE e.quote_id = quotes.id AND e.event = 'reminder') AS reminded_last
     FROM quotes ${where} ORDER BY id DESC LIMIT 300`).all();
   // Funnel: quotes issued -> accepted -> paid. Portal invites (no fee) and quotes replaced by a newer one are not counted.
   const since = { month: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString(), d30: new Date(Date.now() - 30 * 864e5).toISOString(), all: "" };
@@ -916,6 +918,31 @@ async function withdrawQuote(env, request, s, id) {
 }
 
 // Sends the quote email again with a fresh link (the old link stops working).
+// A polite reminder to the client about a quote they have not accepted yet. At most QUOTE_REMINDERS per quote.
+// It carries a new link; the link sent before keeps working too.
+const QUOTE_REMINDERS = 3;
+async function remindQuote(env, request, s, id) {
+  await ensureQuoteTables(env); await expireQuotes(env);
+  const q = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(id).first();
+  if (!q) return bad("Quote not found.", 404);
+  if (!["sent", "viewed"].includes(q.status)) return bad("Only a quote the client has not accepted yet can be reminded.");
+  const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM quote_events WHERE quote_id = ? AND event = 'reminder'").bind(id).first()).n;
+  if (n >= QUOTE_REMINDERS) return bad(`${QUOTE_REMINDERS} reminders have already been sent for this quote. Please call or WhatsApp the client instead.`);
+  const token = randomToken(32);
+  await env.DB.prepare("INSERT INTO quote_tokens (token_hash, quote_id, created_at) VALUES (?, ?, ?)").bind(await hmac(env, "q:" + token), id, nowIso()).run();
+  const site = env.SITE_URL || "https://nextgenca.co.uk";
+  const until = new Date(q.valid_until).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  let lines = []; try { lines = JSON.parse(q.lines || "[]"); } catch (e) {}
+  const what = lines.length ? lines.map(l => "  - " + l.label + ": " + gbp(l.pence)).join("\n") + "\n  Total: " + gbp(q.fee_pence) + " (no VAT)" : "  - " + q.service + (q.period ? " (" + q.period + ")" : "") + ": " + gbp(q.fee_pence) + " (no VAT)";
+  const nth = ["A quick reminder", "A friendly reminder", "A final reminder"][n] || "A reminder";
+  const ok = await sendEmail(env, q.email, `Reminder: your quote ${q.number} from NextGen Chartered Accountant`,
+    `Dear ${q.name},\n\n${nth} about the quote we sent you on ${new Date(q.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}:\n\n${what}\n\nYou can read it${q.with_letter ? " with the engagement letter" : ""} and accept online here:\n${site}/portal?quote=${token}\n\nThe quote is valid until ${until}. If you have any questions, or would like something changed, just reply to this email.\n\nKind regards,\nNextGen Chartered Accountant`);
+  if (!ok) return bad("The email could not be sent. Please try again.");
+  await quoteEvent(env, id, "reminder", s.email + " (" + (n + 1) + " of " + QUOTE_REMINDERS + ")");
+  await audit(env, request, s.email, "quote_reminder", `${q.number} to ${q.email} (${n + 1}/${QUOTE_REMINDERS})`);
+  return json({ ok: true, sent: n + 1, max: QUOTE_REMINDERS });
+}
+
 async function resendQuote(env, request, s, id) {
   const q = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(id).first();
   if (!q) return bad("Quote not found.", 404);

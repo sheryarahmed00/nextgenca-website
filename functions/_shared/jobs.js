@@ -31,6 +31,14 @@ export async function listJobs(env) {
   const drafts = await q(`SELECT id, client_id, title, created_at, approved_at, approved_name, COALESCE(change_requested,0) AS change_requested, client_reply FROM documents WHERE needs_approval = 1 AND client_id IN (${ph}) ORDER BY id`, ...ids);
   const uploads = await q(`SELECT client_id, COUNT(*) AS n, MAX(created_at) AS last FROM documents WHERE uploaded_by = 'client' AND client_id IN (${ph}) GROUP BY client_id`, ...ids);
   const upBy = new Map(uploads.map(u => [u.client_id, u]));
+  const nums = invs.map(i => i.number), nph = nums.map(() => "?").join(",");
+  const quotes = await q(`SELECT number, invoice_number, created_at, viewed_at, accepted_at, deliver_days, due_date FROM quotes WHERE invoice_number IN (${nph})`, ...nums);
+  const qBy = new Map(quotes.map(x => [x.invoice_number, x]));
+  const emails = [...new Set(invs.map(i => String(i.email).toLowerCase()))], eph = emails.map(() => "?").join(",");
+  const enqs = await q(`SELECT email, form_at, created_at, call_at FROM enquiries WHERE lower(email) IN (${eph})`, ...emails);
+  const eBy = new Map(enqs.map(x => [String(x.email).toLowerCase(), x]));
+  try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS job_meta (invoice_id INTEGER PRIMARY KEY, promise_date TEXT, updated_by TEXT, updated_at TEXT)").run(); } catch (e) {}
+  const meta = new Map((await q("SELECT * FROM job_meta")).map(m => [m.invoice_id, m]));
 
   // tie older work lines to their invoice: same client, same service name, closest in time, not taken yet
   const taken = new Set(services.filter(s => s.invoice_id).map(s => s.id));
@@ -68,7 +76,34 @@ export async function listJobs(env) {
       : stage === "Draft with client" ? (draft.change_requested ? "Client asked for changes: " + String(draft.client_reply || "see their message").slice(0, 140) : `Waiting for the client to approve "${draft.title}" (sent ${days(draft.created_at)} days ago)`)
       : stage === "Waiting for documents" ? "Waiting for the client to upload: " + missing.join(", ")
       : work.length ? "Prepare the work and send the draft for approval" : "Add a work line for this job (Work tab) so it can be tracked";
+    // dates: from the first enquiry to done
+    const qt = qBy.get(i.number) || null, en = eBy.get(String(i.email).toLowerCase()) || null;
+    const docsIn = docs.length && !missing.length ? docs.map(c => c.done_at).sort().pop() : null;
+    const tl = [
+      en && en.form_at && ["Enquiry form received", en.form_at],
+      en && en.call_at && ["Call", en.call_at],
+      qt && ["Quote sent (" + qt.number + ")", qt.created_at],
+      qt && qt.viewed_at && ["Quote opened", qt.viewed_at],
+      qt && qt.accepted_at && ["Quote accepted", qt.accepted_at],
+      i.signed_at && ["Engagement letter signed", i.signed_at],
+      ["Paid " + gbp(i.amount_pence), since],
+      docs.length && (docsIn ? ["All documents received", docsIn] : ["Documents: " + got.length + " of " + docs.length + " received", null]),
+      draft && ["Draft sent: " + draft.title, draft.created_at],
+      draft && draft.approved_at && ["Draft approved by client", draft.approved_at],
+      doneAt && ["Done", doneAt],
+    ].filter(Boolean).map(([what, at]) => ({ what, at })).sort((a, b) => (a.at ? 0 : 1) - (b.at ? 0 : 1) || String(a.at).localeCompare(String(b.at)));
+    // what we promised: a date set by hand, else N working days from when we had everything (quote)
+    const m = meta.get(i.id);
+    let promise = m && m.promise_date ? m.promise_date : null, promiseHow = promise ? "set by hand" : null;
+    if (!promise && qt && qt.deliver_days) {
+      const start = docs.length ? docsIn : since;
+      if (start) { promise = addWorkdays(start, qt.deliver_days); promiseHow = qt.deliver_days + " working days from " + (docs.length ? "all documents in" : "payment"); }
+      else promiseHow = qt.deliver_days + " working days once all documents are in";
+    }
+    const promiseLeft = promise ? -days(promise + "T23:59:59Z") : null;
     return {
+      timeline: tl, deliver_days: qt ? qt.deliver_days : null, promise_date: promise, promise_how: promiseHow, promise_left: promiseLeft,
+      took_days: doneAt ? days(since, Date.parse(doneAt)) : null,
       id: i.id, invoice: i.number, client_id: i.client_id, client: i.name, company: i.company, email: i.email, phone: i.phone,
       service: i.e_service || i.description.split(" · ")[0].split(" — ")[0], period: i.e_period || (work[0] && work[0].period) || null,
       description: i.description, scope: i.scope || null, amount_pence: i.amount_pence, amount: gbp(i.amount_pence), paid_at: since, paid_method: i.paid_method,
@@ -108,4 +143,10 @@ async function pipeline(env, jobs) {
     open: { all: open.length, late: open.filter(j => j.days_left != null && j.days_left < 0).length, soon: open.filter(j => j.days_left != null && j.days_left >= 0 && j.days_left <= 14).length },
     done: { all: jobs.length - open.length, month: jobs.filter(j => j.stage === "Done" && String(j.done_at || "").slice(0, 7) === month).length },
   };
+}
+
+function addWorkdays(iso, n) {
+  const d = new Date(String(iso).slice(0, 10) + "T12:00:00Z");
+  while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w !== 0 && w !== 6) n--; }
+  return d.toISOString().slice(0, 10);
 }

@@ -42,7 +42,7 @@
         $("qService").textContent = q.service + (q.period ? " (" + q.period + ")" : "");
         $("qFee").textContent = q.fee + (q.paid ? " (already paid, thank you)" : "");
         $("qValid").textContent = date(q.valid_until);
-        if (q.scope) { $("qScope").textContent = q.scope; $("qScopeBox").classList.remove("hide"); }
+        if (q.scope || q.deliverDays) { $("qScope").textContent = (q.scope || "") + (q.deliverDays ? (q.scope ? "\n\n" : "") + "Delivery: within " + q.deliverDays + " working day" + (q.deliverDays === 1 ? "" : "s") + " of receiving everything we need from you." : ""); $("qScopeBox").classList.remove("hide"); }
         if (q.invite) {
           $("qNumber").textContent = "Invitation " + q.number;
           $("qTitle").textContent = "Set up your client portal";

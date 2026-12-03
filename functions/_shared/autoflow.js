@@ -265,6 +265,7 @@ export async function ensureQuoteTables(env) {
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN prepaid INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }
   // kind: 'quote' (fee, letter, invoice) or 'invite' (ID check and portal only, no fee)
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN kind TEXT NOT NULL DEFAULT 'quote'").run(); } catch (e) { /* column already there */ }
+  try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN deliver_days INTEGER").run(); } catch (e) { /* column already there */ }
   // no_kyc: staff chose to skip the ID check for this quote (e.g. a one-off consultation). id_skipped marks a client who has never been ID checked.
   try { await env.DB.prepare("ALTER TABLE quotes ADD COLUMN no_kyc INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* column already there */ }
   // with_letter: the engagement letter is sent with the quote and signed when the client accepts (chosen per quote)

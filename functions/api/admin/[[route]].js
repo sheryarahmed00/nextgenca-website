@@ -106,6 +106,13 @@ export async function onRequest(context) {
     }
     // jobs: every paid client invoice with its progress
     if (route === "jobs" && m === "GET") return json(await listJobs(env));
+    if ((x = route.match(/^jobs\/(\d+)\/promise$/)) && m === "PUT") {
+      const d = cleanDate((await body(request)).date) || null;
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS job_meta (invoice_id INTEGER PRIMARY KEY, promise_date TEXT, updated_by TEXT, updated_at TEXT)").run();
+      await env.DB.prepare("INSERT INTO job_meta (invoice_id, promise_date, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(invoice_id) DO UPDATE SET promise_date = excluded.promise_date, updated_by = excluded.updated_by, updated_at = excluded.updated_at").bind(Number(x[1]), d, s.email, nowIso()).run();
+      await audit(env, request, s.email, "job_promise", `invoice#${x[1]} ${d || "cleared"}`);
+      return json({ ok: true });
+    }
     if ((x = route.match(/^services\/(\d+)\/status$/)) && m === "PUT") {
       const st = cleanText((await body(request)).status, 40);
       if (!SERVICE_STATUSES.includes(st)) return bad("Choose a status.");
@@ -816,6 +823,7 @@ async function createQuote(env, request, s) {
     .bind(number, await hmac(env, "q:" + token), email, name, cleanText(b.company, 150) || null, cleanText(b.phone, 40) || null, service,
       cleanText(b.period, 80) || null, cleanText(b.scope, 3000) || null, JSON.stringify(checklist), pence,
       new Date(Date.now() + days * 864e5).toISOString(), s.email, now, c ? c.id : null, prepaid, invite ? "invite" : "quote", cleanDate(b.due_date) || null, cleanDate(b.due_date) ? (cleanText(b.due_label, 80) || null) : null, noKyc, withLetter).run();
+  { const dd = Math.round(Number(b.deliver_days)); if (dd > 0 && dd <= 365) await env.DB.prepare("UPDATE quotes SET deliver_days = ? WHERE id = ?").bind(dd, r.meta.last_row_id).run(); }
   const id = r.meta.last_row_id;
   for (const o of old.results) {
     await env.DB.prepare("UPDATE quotes SET status = 'replaced', closed_at = ? WHERE id = ?").bind(now, o.id).run();

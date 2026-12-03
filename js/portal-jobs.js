@@ -46,7 +46,7 @@
     const q = $("jobsSearch").value.trim().toLowerCase();
     let rows = data.items.filter(j => (tab === "active" ? j.stage !== "Done" : j.stage === tab) &&
       (!q || [j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
-    const key = { due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
+    const key = { promise: j => j.promise_date || "9999", due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
     rows = rows.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
     const total = rows.reduce((t, j) => t + j.amount_pence, 0);
     $("jobsSum").textContent = rows.length + " job" + (rows.length === 1 ? "" : "s") + " · £" + (total / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + " paid";
@@ -67,13 +67,25 @@
         catch (e) { alert(e.message); sel.disabled = false; }
       } }, STATUSES.map(s => el("option", { value: s, selected: s === w.status }, s))))) : [el("p", { class: "muted" }, "No work line yet.")];
     const phone = (j.phone || "").replace(/[^\d+]/g, "").replace(/^0/, "+44");
+    const fmt = at => at ? new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+    const timeline = el("ul", { class: "jb-tl" }, (j.timeline || []).map(t => el("li", { class: t.at ? "" : "todo" }, el("span", {}, t.at ? fmt(t.at) : "—"), t.what)));
+    const pIn = el("input", { type: "date", value: j.promise_date || "", style: "width:auto", "aria-label": "Promised delivery date" });
+    const pSave = el("button", { class: "btn small line", type: "button", onclick: async () => {
+      try { await api("/api/admin/jobs/" + j.id + "/promise", { method: "PUT", body: { date: pIn.value } }); await load(); } catch (e) { alert(e.message); }
+    } }, "Save");
+    const pLeft = j.stage === "Done" ? (j.took_days != null ? "finished in " + j.took_days + " days" : "") : j.promise_left == null ? "" : j.promise_left < 0 ? Math.abs(j.promise_left) + " days late" : j.promise_left === 0 ? "due today" : j.promise_left + " days left";
+    const promise = el("div", { class: "jb-promise" + (j.stage !== "Done" && j.promise_left != null && j.promise_left < 0 ? " late" : "") },
+      el("b", {}, "Promised to client: "), j.promise_date ? fmt(j.promise_date) + (pLeft ? " (" + pLeft + ")" : "") : (j.promise_how || "no date set yet"),
+      j.promise_date && j.promise_how ? el("span", { class: "muted" }, " · " + j.promise_how) : "",
+      el("span", { class: "row", style: "gap:6px;margin-left:auto" }, pIn, pSave));
     return el("div", { class: "card jb-card " + (j.stage === "Done" ? "jb-done" : "") },
       el("div", { class: "jb-head" },
         el("div", {}, el("h3", {}, j.client + (j.company ? " · " + j.company : "")),
           el("div", { class: "muted" }, j.invoice + " · " + j.amount + " paid " + date(j.paid_at) + " (" + j.days_since_paid + " days ago)" + (j.paid_method ? " · " + j.paid_method : ""))),
-        el("div", { class: "jb-tags" }, pill(j.stage), dueTxt(j) ? el("span", { class: "jb-due " + dueCls(j) }, dueTxt(j)) : "")),
+        el("div", { class: "jb-tags" }, pill(j.stage), dueTxt(j) ? el("span", { class: "jb-due " + dueCls(j), title: "Statutory deadline" }, "Deadline: " + dueTxt(j)) : "")),
       bar,
       el("div", { class: "jb-next" + (j.stage === "Done" ? " ok" : "") }, el("b", {}, "Next: "), j.next),
+      promise,
       el("div", { class: "jb-grid" },
         el("div", {}, el("small", {}, "ORDERED"), el("p", {}, el("b", {}, j.service), j.period ? " · " + j.period : ""),
           el("small", {}, "WHAT WE DELIVER"), el("p", { class: "jb-scope" }, j.scope || j.description),
@@ -82,6 +94,7 @@
           el("small", { style: "display:block;margin-top:10px" }, "DRAFT FOR APPROVAL"),
           el("p", {}, j.draft ? (j.draft.approved_at ? "✓ Approved " + date(j.draft.approved_at) : j.draft.changes ? "Client asked for changes" : "Sent " + date(j.draft.sent) + ", waiting") + " – " + j.draft.title : el("span", { class: "muted" }, "Not sent yet")),
           el("small", { style: "display:block;margin-top:10px" }, "WORK"), ...work)),
+      el("details", { class: "jb-dates", open: true }, el("summary", {}, "Dates"), timeline),
       el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-top:10px" },
         el("button", { class: "btn small", type: "button", onclick: () => window.ngOpenClient && window.ngOpenClient(j.client_id) }, "Open client"),
         el("a", { class: "btn small line", href: "mailto:" + j.email + "?subject=" + encodeURIComponent(j.service + (j.period ? " " + j.period : "")) }, "Email"),

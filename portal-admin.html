@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261203k">
+<link rel="stylesheet" href="/css/portal.css?v=20261203m">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261130b">
@@ -73,7 +73,7 @@
       <div class="card">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Jobs – paid orders</h2>
           <div class="row" style="gap:8px;flex-wrap:wrap"><input id="jobsSearch" type="search" placeholder="Search client, service, invoice" style="width:240px">
-            <select id="jobsSort" aria-label="Sort" style="width:auto"><option value="due">Deadline first</option><option value="old">Waiting longest</option><option value="new">Newest paid</option></select></div></div>
+            <select id="jobsSort" aria-label="Sort" style="width:auto"><option value="promise">Promised date first</option><option value="due">Deadline first</option><option value="old">Waiting longest</option><option value="new">Newest paid</option></select></div></div>
         <p class="muted">Every order a client has paid for, with what we must deliver, the documents received or missing, the draft, the deadline and the next step. Change a work status here and the client sees it in their portal.</p>
         <div id="jobsTabs" style="margin:10px 0 4px"></div>
         <p class="muted" id="jobsSum"></p>
@@ -126,6 +126,7 @@
               <div><label>Valid for (days)</label><input name="valid_days" type="number" min="1" max="90" value="30"></div>
               <div><label>Deadline for this work (optional)</label><input name="due_date" type="date"></div>
               <div><label>What is due</label><input name="due_label" maxlength="80" placeholder="e.g. Companies House filing deadline"></div>
+              <div><label>We deliver within (working days)</label><input name="deliver_days" type="number" min="1" max="365" placeholder="e.g. 10"><small class="muted">Counted from when we have all documents. Shown on the quote.</small></div>
             </div>
             <label>What is included (shown on the quote and in the engagement letter)</label>
             <textarea name="scope" style="min-height:90px" placeholder="e.g. Preparing and filing your 2025/26 Self Assessment tax return, including one rental property."></textarea>
@@ -266,14 +267,14 @@
   </section>
 </main>
 <script src="/js/portal-common.js?v=20261202w"></script>
-<script src="/js/portal-admin.js?v=20261203a"></script>
+<script src="/js/portal-admin.js?v=20261203b"></script>
 <script src="/js/portal-today.js?v=20261202a"></script>
 <script src="/js/passkey-ui.js?v=1"></script>
 <script src="/js/vendor/qrcode.js?v=1"></script>
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261203a"></script>
-<script src="/js/portal-jobs.js?v=20261203c"></script>
+<script src="/js/portal-jobs.js?v=20261203d"></script>
 <script src="/js/portal-enquiries.js?v=20261202w"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>
 <script src="/js/portal-partners.js?v=20261202d"></script>

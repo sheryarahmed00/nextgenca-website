@@ -1,6 +1,7 @@
 // Messages between a client (in the client portal) and NextGen staff (in the admin portal).
 // Both pages ask for new messages every few seconds while the chat is open, so it reads like a live chat.
 import { nowIso, cleanText, sendEmail } from "./portal.js";
+import { pushToClient, pushToStaff } from "./push.js";
 
 export async function ensureChat(env) {
   await env.DB.batch([
@@ -8,7 +9,16 @@ export async function ensureChat(env) {
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_cmsg_client ON client_messages(client_id, id)`),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS chat_presence (k TEXT PRIMARY KEY, at TEXT NOT NULL)"),
   ]);
-  if (!topicReady) { try { await env.DB.prepare("ALTER TABLE client_messages ADD COLUMN topic TEXT").run(); } catch (e) { /* already there */ } topicReady = true; }
+  if (!topicReady) {
+    try { await env.DB.prepare("ALTER TABLE client_messages ADD COLUMN topic TEXT").run(); } catch (e) { /* already there */ }
+    // email_at: when the "you have a message" email went; reminded_at: the one reminder after 24 hours
+    try {
+      await env.DB.prepare("ALTER TABLE client_messages ADD COLUMN email_at TEXT").run();
+      await env.DB.prepare("UPDATE client_messages SET email_at = at").run(); // older messages were emailed the old way
+    } catch (e) { /* already there */ }
+    try { await env.DB.prepare("ALTER TABLE client_messages ADD COLUMN reminded_at TEXT").run(); } catch (e) { /* already there */ }
+    topicReady = true;
+  }
 }
 let topicReady = false;
 // Who is online: each side's last poll. Client key "client:<id>", staff key "firm" (any staff member).
@@ -65,17 +75,13 @@ export async function chatPost(env, clientId, side, author, text, topic) {
   const c = await env.DB.prepare("SELECT id, name, email, active FROM clients WHERE id = ?").bind(clientId).first();
   if (!c) return { error: "Client not found." };
   const now = nowIso();
-  // an email only for the first message after a quiet 10 minutes, so a conversation does not flood the inbox
-  const recent = await env.DB.prepare("SELECT at FROM client_messages WHERE client_id = ? AND side = ? ORDER BY id DESC LIMIT 1").bind(clientId, side).first();
-  const quiet = !recent || Date.now() - new Date(recent.at).getTime() > 10 * 60 * 1000;
   if (topic && !(await env.DB.prepare("SELECT id FROM invoices WHERE id = ? AND client_id = ?").bind(Number(topic.split(":")[1]), clientId).first())) topic = null;
   const r = await env.DB.prepare("INSERT INTO client_messages (client_id, side, author, body, at, topic) VALUES (?, ?, ?, ?, ?, ?)").bind(clientId, side, author, body, now, topic || null).run();
   const about = await topicLabel(env, clientId, topic || null);
-  const site = env.SITE_URL || "https://nextgenca.co.uk";
-  try {
-    if (quiet && side === "client" && env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `New portal message from ${c.name}`, `${c.name} <${c.email}> wrote in the portal chat about: ${about}\n\n${body}\n\nReply in the portal (Chat tab → ${c.name} → ${about}): ${site}/portal-admin`);
-    if (quiet && side === "firm" && c.active) await sendEmail(env, c.email, "You have a new message from NextGen", `Dear ${c.name},\n\nWe have sent you a message in your client portal. Log in to read it and reply:\n${site}/portal\n\nKind regards,\nNextGen Chartered Accountant`, { noCc: true });
-  } catch (e) { console.log("chat email failed", e && e.message); }
+  const short = body.length > 140 ? body.slice(0, 137).replace(/\s+\S*$/, "") + "…" : body;
+  // phone notification straight away (app); the email only goes later if the message is still unread (runChatEmails)
+  if (side === "client") await pushToStaff(env, { title: c.name + (topic ? " · " + about : ""), body: short, url: "/portal-admin?chat=" + clientId + (topic ? "&topic=" + topic : ""), tag: "chat-" + clientId });
+  else if (c.active) await pushToClient(env, clientId, { title: "New message from NextGen", body: short, url: "/portal?chat=" + (topic || "general"), tag: "chat" });
   return { ok: true, id: r.meta.last_row_id, at: now };
 }
 // For staff: which clients have messages nobody has read yet
@@ -102,4 +108,52 @@ export async function chatThreads(env) {
       (SELECT at FROM chat_presence p WHERE p.k = 'client:' || c.id) AS seen_at
     FROM clients c WHERE COALESCE(c.stage,'') != 'rejected' ORDER BY (last_at IS NULL), last_at DESC, c.name LIMIT 400`).all();
   return r.results.map(x => Object.assign(x, { last_body: x.last_body ? String(x.last_body).slice(0, 90) : null, online: !!x.seen_at && Date.now() - Date.parse(x.seen_at) < ONLINE_MS }));
+}
+
+// Emails for chat messages, run every minute or so from page polls and the mailbox sync:
+// - not emailed while the reader is online (they see it in the portal);
+// - unread after 5 minutes and the reader is offline: one email for all of them;
+// - still unread 24 hours after that email: one reminder.
+const EMAIL_AFTER = 5 * 60 * 1000, REMIND_AFTER = 24 * 3600 * 1000;
+export async function maybeRunChatEmails(env, request) {
+  try {
+    const row = await env.DB.prepare("SELECT v FROM settings WHERE k = 'chat_mail_run'").first();
+    if (row && Date.now() - Date.parse(row.v) < 60000) return;
+    await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('chat_mail_run', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(nowIso()).run();
+    await runChatEmails(env, request);
+  } catch (e) { console.log("chat emails failed", e && e.message); }
+}
+export async function runChatEmails(env, request) {
+  await ensureChat(env);
+  const site = env.SITE_URL || "https://nextgenca.co.uk";
+  const presence = new Map(((await env.DB.prepare("SELECT k, at FROM chat_presence").all()).results || []).map(x => [x.k, Date.parse(x.at)]));
+  const online = k => presence.has(k) && Date.now() - presence.get(k) < ONLINE_MS;
+  const due = new Date(Date.now() - EMAIL_AFTER).toISOString(), old = new Date(Date.now() - REMIND_AFTER).toISOString();
+  const rows = (await env.DB.prepare(`SELECT m.id, m.client_id, m.side, m.body, m.at, m.topic, m.email_at, m.reminded_at, c.name, c.email, c.active FROM client_messages m JOIN clients c ON c.id = m.client_id
+    WHERE m.read_at IS NULL AND ((m.email_at IS NULL AND m.at <= ?) OR (m.email_at IS NOT NULL AND m.reminded_at IS NULL AND m.email_at <= ?)) ORDER BY m.id LIMIT 300`).bind(due, old).all()).results;
+  const groups = new Map();
+  for (const m of rows) { const k = m.client_id + "|" + m.side + "|" + (m.email_at ? "r" : "e"); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+  let sent = 0;
+  for (const list of groups.values()) {
+    const m0 = list[0], remind = !!m0.email_at, ids = list.map(x => x.id);
+    const reader = m0.side === "client" ? "firm" : "client:" + m0.client_id;
+    if (online(reader)) continue; // they are in the portal now
+    const mark = () => env.DB.prepare(`UPDATE client_messages SET ${remind ? "reminded_at" : "email_at"} = ? WHERE id IN (${ids.map(() => "?").join(",")})`).bind(nowIso(), ...ids).run();
+    if (m0.side === "firm" && !m0.active) { await mark(); continue; }
+    try {
+      if (m0.side === "client") {
+        if (env.NOTIFY_EMAIL) {
+          const lines = [];
+          for (const x of list) lines.push("[" + (await topicLabel(env, x.client_id, x.topic || null)) + "] " + x.body);
+          await sendEmail(env, env.NOTIFY_EMAIL, (remind ? "Still unread: " : "Unread portal message from ") + m0.name,
+            `${m0.name} <${m0.email}> wrote in the portal chat${remind ? " more than a day ago and nobody has read it yet" : " and it has not been read yet"}:\n\n${lines.join("\n\n")}\n\nReply in the portal (Chat tab → ${m0.name}): ${site}/portal-admin?chat=${m0.client_id}`, { noPush: true });
+        }
+      } else {
+        await sendEmail(env, m0.email, remind ? "Reminder: you have an unread message from NextGen" : "You have a new message from NextGen",
+          `Dear ${m0.name},\n\n${remind ? "We sent you a message in your client portal yesterday and it is still unread." : "We have sent you " + (list.length > 1 ? list.length + " messages" : "a message") + " in your client portal."} Log in to read ${list.length > 1 ? "them" : "it"} and reply:\n${site}/portal?chat=${m0.topic || "general"}\n\nKind regards,\nNextGen Chartered Accountant`, { noCc: true });
+      }
+      await mark(); sent++;
+    } catch (e) { console.log("chat email failed", e && e.message); }
+  }
+  return sent;
 }

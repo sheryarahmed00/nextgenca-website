@@ -64,5 +64,8 @@
 /manifest.webmanifest
   Content-Type: application/manifest+json
   Cache-Control: public, max-age=3600
+/manifest-admin.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: public, max-age=3600
 /offline.html
   X-Robots-Tag: noindex

@@ -130,6 +130,7 @@ export async function onRequestPost({ request, env }) {
     // when each mailbox last reported in: the "client is waiting" reminder only trusts fresh mailboxes
     await env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind("mailbox_sync_" + mailbox, nowIso()).run();
     await maybeRunReminders(env, request);
+    try { const { maybeRunChatEmails } = await import("../_shared/chat.js"); await maybeRunChatEmails(env, request); } catch (e) { console.log("chat emails failed", e && e.message); }
     await autoRefund(env); await maybeSendStatements(env); // partner portal housekeeping
     await maybeNagWaiting(env, { force: env.DEV_MODE === "1" && b.nag_force === true });
     return json({ ok: true, saved, outbox });

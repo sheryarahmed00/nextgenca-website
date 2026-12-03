@@ -4,6 +4,7 @@
   const { api, el, date } = window.P;
   const $ = id => document.getElementById(id);
   if (!$("chatsList")) return;
+  const tab = document.querySelector('[data-tab="tChats"]');
   let threads = [], cur = null, topic = "general", chat = null, loaded = false;
 
   async function loadThreads() {
@@ -21,8 +22,8 @@
       t.company ? el("small", { class: "muted" }, t.company) : "",
       el("small", { class: "ct-last" }, t.last_body ? (t.last_side === "firm" ? "You: " : "") + t.last_body : "No messages yet"))) : [el("p", { class: "muted", style: "padding:12px" }, "No clients found.")]));
   }
-  async function openClient(t) {
-    cur = t; topic = "general"; drawList();
+  async function openClient(t, tp) {
+    cur = t; topic = tp || "general"; drawList();
     $("chatsPane").classList.add("open");
     await drawThread();
   }
@@ -44,9 +45,13 @@
     chat.start();
     setTimeout(loadThreads, 800);
   }
+  // from a phone notification: open this client's chat (and order)
+  window.ngOpenChat = async (id, tp) => {
+    tab.click(); await loadThreads();
+    const t = threads.find(x => x.id === id); if (t) openClient(t, tp);
+  };
   let t;
   $("chatsSearch").addEventListener("input", () => { clearTimeout(t); t = setTimeout(drawList, 150); });
-  const tab = document.querySelector('[data-tab="tChats"]');
   tab.addEventListener("click", () => loadThreads());
   // stop polling when another tab is opened
   document.querySelectorAll(".tabs [data-tab]").forEach(b => { if (b !== tab) b.addEventListener("click", () => { if (chat) chat.stop(); }); });

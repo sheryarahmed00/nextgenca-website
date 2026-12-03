@@ -14,6 +14,8 @@ export async function ensurePushSchema(env) {
   if (ready) return;
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE,
     p256dh TEXT NOT NULL, auth TEXT NOT NULL, ua TEXT, created_at TEXT NOT NULL, last_ok TEXT, fails INTEGER NOT NULL DEFAULT 0)`).run();
+  // staff devices: client_id 0 and the staff member's email here
+  try { await env.DB.prepare("ALTER TABLE push_subs ADD COLUMN staff TEXT").run(); } catch (e) { /* already there */ }
   ready = true;
 }
 
@@ -86,6 +88,28 @@ export async function pushToClient(env, clientId, msg) {
     for (const s of subs.results) { try { if (await sendToSub(env, s, msg)) n++; } catch (e) { console.log("push error", e && e.message); } }
     return n;
   } catch (e) { console.log("push error", e && e.message); return 0; }
+}
+
+// Sends a notification to every staff device (admin portal app) that turned notifications on. Never throws.
+export async function pushToStaff(env, msg) {
+  try {
+    await ensurePushSchema(env);
+    const subs = await env.DB.prepare("SELECT * FROM push_subs WHERE staff IS NOT NULL AND fails < 5").all();
+    let n = 0;
+    for (const s of subs.results) { try { if (await sendToSub(env, s, msg)) n++; } catch (e) { console.log("push error", e && e.message); } }
+    return n;
+  } catch (e) { console.log("push error", e && e.message); return 0; }
+}
+
+// Every email the portal sends to staff (new upload, payment, quote accepted, …) also goes to staff phones.
+export async function pushForStaffEmail(env, subject, text) {
+  try {
+    const lines = String(text || "").split(/\n+/).map(x => x.trim()).filter(x => x && !/^(dear|hi|hello)\b/i.test(x));
+    const link = (String(text || "").match(/https?:\/\/[^\s]*?(\/portal-admin[^\s]*)/) || [])[1] || "/portal-admin";
+    const first = (lines[0] || "").replace(/https?:\/\/\S+/g, "").trim();
+    const short = first.length > 150 ? first.slice(0, 147).replace(/\s+\S*$/, "") + "…" : first;
+    return await pushToStaff(env, { title: String(subject).slice(0, 80), body: short || "Open the admin portal for details.", url: link });
+  } catch (e) { return 0; }
 }
 
 // Called for every email the portal sends: the same news goes to the client's phone as a notification.

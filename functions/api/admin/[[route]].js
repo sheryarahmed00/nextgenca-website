@@ -15,7 +15,8 @@ import {
 import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
 
-import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic, chatMeta, touchPresence } from "../../_shared/chat.js";
+import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
+import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails } from "../../_shared/chat.js";
 import { ensureLetters, newLetterId, newLetterKey, cleanLetter, nextLetterRef, letterRow } from "../../_shared/letters.js";
 import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } from "../../_shared/referrals.js";
 import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES, partnerChecklist } from "../../_shared/partners.js";
@@ -68,7 +69,27 @@ export async function onRequest(context) {
     if ((x = route.match(/^invoices\/(\d+)\/send$/)) && m === "POST") { const r = await sendInvoiceEmail(env, request, Number(x[1]), s.email, cleanText((await body(request)).note, 1000)); return r.error ? bad(r.error) : json(r); }
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "PUT") return await updateInvoice(env, request, s, Number(x[1]));
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "DELETE") return await deleteRecordedPayment(env, request, s, Number(x[1]));
-    if (route === "chat/unread" && m === "GET") { await touchPresence(env, "firm"); return json({ items: await chatUnread(env) }); }
+    if (route === "chat/unread" && m === "GET") { await touchPresence(env, "firm"); await maybeRunChatEmails(env, request); return json({ items: await chatUnread(env) }); }
+    // phone notifications for staff (admin portal installed as an app)
+    if (route === "push/key" && m === "GET") { await ensurePushSchema(env); return json({ key: (await vapid(env)).pub }); }
+    if (route === "push/subscribe" && m === "POST") {
+      await ensurePushSchema(env);
+      const sub = ((await body(request)) || {}).subscription || {};
+      const ep = String(sub.endpoint || ""), k = sub.keys || {};
+      if (!/^https:\/\//.test(ep) || ep.length > 1000 || !k.p256dh || !k.auth) return bad("This device could not be set up for notifications.");
+      await env.DB.prepare("INSERT INTO push_subs (client_id, endpoint, p256dh, auth, ua, created_at, staff) VALUES (0, ?, ?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET client_id = 0, p256dh = excluded.p256dh, auth = excluded.auth, staff = excluded.staff, fails = 0")
+        .bind(ep, String(k.p256dh).slice(0, 200), String(k.auth).slice(0, 100), (request.headers.get("user-agent") || "").slice(0, 200), nowIso(), s.email).run();
+      return json({ ok: true });
+    }
+    if (route === "push/unsubscribe" && m === "POST") {
+      await ensurePushSchema(env);
+      await env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND staff IS NOT NULL").bind(String(((await body(request)) || {}).endpoint || "")).run();
+      return json({ ok: true });
+    }
+    if (route === "push/test" && m === "POST") {
+      const n = await pushToStaff(env, { title: "Notifications are on", body: "You will get a notification here when a client writes in the portal chat.", url: "/portal-admin?chat=0" });
+      return n ? json({ ok: true, sent: n }) : bad("The test did not arrive. Switch notifications off and on again.");
+    }
     if (route === "chat/threads" && m === "GET") return json({ items: await chatThreads(env) });
     if ((x = route.match(/^clients\/(\d+)\/chat\/topics$/)) && m === "GET") return json({ items: await chatTopics(env, Number(x[1]), "firm") });
     if ((x = route.match(/^clients\/(\d+)\/chat$/))) {

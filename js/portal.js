@@ -416,8 +416,9 @@
     if (chat) return;
     const badge = $("chatBadge"), tabBtn = document.querySelector('[data-tab="tChat"]');
     const open = () => tabBtn.getAttribute("aria-selected") === "true";
-    // one chat per order (plus General); the client picks which one
-    let topic = "general";
+    // one chat per order (plus General); the client picks which one. A notification link /portal?chat=<topic> opens it.
+    const fromLink = new URLSearchParams(location.search).get("chat");
+    let topic = fromLink && /^(general|inv:\d+)$/.test(fromLink) ? fromLink : "general";
     const makeChat = () => window.P.chatBox("/api/portal/chat?topic=" + encodeURIComponent(topic), "client", { placeholder: "Write a message to NextGen…", empty: topic === "general" ? "No messages yet. Ask us anything about your work." : "No messages about this order yet. Write your question here." });
     chat = makeChat();
     $("chatBox").replaceChildren(chat.node);
@@ -430,6 +431,7 @@
       } catch (e) { /* keep the general chat */ }
     };
     drawTopics();
+    if (fromLink) setTimeout(() => { if (tabBtn && !tabBtn.closest(".hide")) tabBtn.click(); history.replaceState(null, "", location.pathname); }, 300);
     const sync = () => { if (open()) { badge.classList.add("hide"); chat.start(); drawTopics(); } else chat.stop(); };
     document.querySelectorAll("#dash [data-tab]").forEach(b => b.addEventListener("click", () => setTimeout(sync, 0)));
     chatWatch = setInterval(async () => {

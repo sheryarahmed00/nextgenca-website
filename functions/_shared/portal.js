@@ -134,7 +134,7 @@ export async function addChecklist(env, clientId, labels, engagementId = null) {
   return add.length;
 }
 
-import { pushForEmail } from "./push.js";
+import { pushForEmail, pushForStaffEmail } from "./push.js";
 
 // ---------- responses ----------
 const BASE_HEADERS = {
@@ -317,6 +317,8 @@ export async function sendEmail(env, to, subject, text, opts = {}) {
   }
   // Clients who turned on notifications also get the news on their phone (never for login or reset codes).
   if (!opts.noCc && !toStaff && !opts.noPush) await pushForEmail(env, to, subject, text);
+  // ... and staff get every staff email on their phones too (never codes: those are sent with noCc)
+  if (!opts.noCc && toStaff && !opts.noPush && String(to).toLowerCase() === staff) await pushForStaffEmail(env, subject, text);
   if (env.DEV_MODE === "1") { console.log(`[DEV EMAIL] to=${to}${cc ? " cc=" + cc.join(",") : ""} subject=${subject}\n${text}`); return true; }
   if (!env.RESEND_API_KEY) throw new Error("RESEND_API_KEY missing");
   const r = await fetch("https://api.resend.com/emails", {

@@ -80,6 +80,7 @@ export async function markInvoicePaid(env, request, invoiceId, method, actor, re
   await sendEmail(env, inv.email, `Payment received: ${inv.number}`,
     `Dear ${inv.name},\n\nThank you, we have received your payment of ${gbp(inv.amount_pence)} for invoice ${inv.number}.${n && n.n ? "\n\nNext step: please upload the documents on your checklist so we can start: " : "\n\nWe will now start the work and keep you updated in your portal: "}${site}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
   try { const { syncReferrals } = await import("./referrals.js"); await syncReferrals(env, request); } catch (e) {}
+  try { const { autoSendPaidInvoice } = await import("./invoice-doc.js"); await autoSendPaidInvoice(env, request, invoiceId); } catch (e) {}
   return { ok: true, inv };
 }
 

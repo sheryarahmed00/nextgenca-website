@@ -1,5 +1,6 @@
 // Client portal API: /api/portal/*
 // Login is by a one-time 6-digit code emailed to an address NextGen has registered. No passwords are stored.
+import { invoiceData, invoicePageResponse } from "../../_shared/invoice-doc.js";
 import { ensureDueSchema } from "../../_shared/reminders.js";
 import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, clientIp, isAdminEmail, rateLimit, audit,
@@ -93,6 +94,8 @@ export async function onRequest(context) {
     if (pp && m === "POST") return await paymentProof(env, request, s, Number(pp[1]));
     const co = route.match(/^invoices\/(\d+)\/checkout$/);
     if (co && m === "POST") return await checkout(env, request, s, Number(co[1]));
+    const iv = route.match(/^invoices\/(\d+)\/view$/);
+    if (iv && m === "GET") { const d = await invoiceData(env, Number(iv[1]), s.client_id); return d ? invoicePageResponse(d, env.SITE_URL || "https://nextgenca.co.uk") : bad("Invoice not found.", 404); }
     const pc = route.match(/^plans\/(\d+)\/checkout$/);
     if (pc && m === "POST") {
       if (!env.STRIPE_SECRET_KEY) return bad("Online payments are not switched on yet. Please contact us.");

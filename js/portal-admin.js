@@ -258,6 +258,14 @@
       ["Invoice", i => el("span", {}, el("b", {}, i.number), el("div", { class: "muted" }, i.description))],
       ["Amount", i => gbp(i.amount_pence)],
       ["Status", i => el("span", {}, pill(i.status === "paid" ? "Paid" : i.status === "cancelled" ? "Cancelled" : "Unpaid"), i.client_says_paid_at && i.status === "unpaid" ? el("div", { class: "muted" }, "Client says paid " + date(i.client_says_paid_at)) : null, i.paid_at ? el("div", { class: "muted" }, date(i.paid_at) + " · " + (i.paid_method || "")) : null)],
+      ["Invoice", i => i.status === "cancelled" ? "" : el("span", { class: "row", style: "gap:6px;flex-wrap:wrap" },
+        el("a", { class: "btn line small", href: "/api/admin/invoices/" + i.id + "/view", target: "_blank", rel: "noopener" }, "View / PDF"),
+        el("button", { class: "btn small" + (i.status === "paid" ? " gold" : " line"), type: "button", onclick: async ev => {
+          if (!confirm("Email " + (i.status === "paid" ? "the paid invoice " : "invoice ") + i.number + " to " + c.email + "?")) return;
+          const b = ev.currentTarget; b.disabled = true;
+          try { await api("/api/admin/invoices/" + i.id + "/send", { method: "POST", body: {} }); b.textContent = "✓ Sent"; } catch (e) { alert(e.message); b.disabled = false; }
+        } }, i.sent_at ? "Send again" : i.status === "paid" ? "Send paid invoice" : "Send invoice"),
+        i.sent_at ? el("small", { class: "muted", style: "width:100%" }, "Emailed " + date(i.sent_at)) : "")],
       ["Agreement", i => { const e = d.engagements.find(x => x.id === i.engagement_id); return e ? (e.status === "signed" ? "Signed by " + e.signed_name + " " + date(e.signed_at) : "Not signed yet") : ""; }],
       ["WhatsApp", i => i.status === "unpaid" && P.waNumber(c.phone) ? el("a", { class: "btn small wa-inv", target: "_blank", rel: "noopener",
           href: P.waLink(c.phone, "Hi " + first + ", your invoice " + i.number + " for " + gbp(i.amount_pence) + " is ready in your NextGen client portal. You can pay by card, Apple Pay, Google Pay, Direct Debit or bank transfer here: https://nextgenca.co.uk/portal\n\nThank you,\nTeam NextGen Chartered Accountant") }, "Send on WhatsApp") : ""],
@@ -270,7 +278,8 @@
         el("button", { class: "btn small", type: "button", onclick: async ev => {
           const method = ev.target.previousElementSibling.value;
           if (!confirm("Mark " + i.number + " as paid by " + method + "? The client will be emailed.")) return;
-          await api("/api/admin/invoices/" + i.id, { method: "PUT", body: { status: "paid", method } }); openClient(id); loadSignups();
+          const send = confirm("Also email the client the PAID invoice " + i.number + " for their records?\n\nOK = yes, send it · Cancel = no");
+          await api("/api/admin/invoices/" + i.id, { method: "PUT", body: { status: "paid", method, send_invoice: send } }); openClient(id); loadSignups();
         } }, "Mark paid"),
         el("button", { class: "btn danger small", type: "button", onclick: async () => {
           if (!confirm("Cancel " + i.number + "?")) return;
@@ -517,10 +526,11 @@
     for (const k of ["account_name", "bank_name", "sort_code", "account_number", "pay_link", "dd_link", "letter_template"]) f.elements[k].value = st[k] || "";
     f.elements.biz_card_fee.value = st.biz_card_fee === undefined || st.biz_card_fee === "" ? "2.5" : st.biz_card_fee;
     if (f.elements.referral_percent) f.elements.referral_percent.value = st.referral_percent || "20";
+    if (f.elements.invoice_auto_send) f.elements.invoice_auto_send.checked = st.invoice_auto_send === "1";
   }
   $("settingsForm").addEventListener("submit", async ev => {
     ev.preventDefault(); const f = ev.target; busy(f, true);
-    try { await api("/api/admin/settings", { method: "PUT", body: Object.fromEntries(new FormData(f)) }); msg(f.querySelector(".m"), "Saved.", true); loadSettings(); }
+    try { const v = Object.fromEntries(new FormData(f)); if (f.elements.invoice_auto_send) v.invoice_auto_send = f.elements.invoice_auto_send.checked ? "1" : "0"; await api("/api/admin/settings", { method: "PUT", body: v }); msg(f.querySelector(".m"), "Saved.", true); loadSettings(); }
     catch (e) { msg(f.querySelector(".m"), e.message); }
     busy(f, false);
   });

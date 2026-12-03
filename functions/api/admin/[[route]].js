@@ -1,4 +1,5 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
+import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice } from "../../_shared/invoice-doc.js";
 import { listJobs } from "../../_shared/jobs.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
 import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
@@ -61,6 +62,8 @@ export async function onRequest(context) {
     if (route === "settings" && m === "PUT") return await saveSettings(env, request, s);
     if ((x = route.match(/^clients\/(\d+)\/approve$/)) && m === "POST") return await approve(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/reject$/)) && m === "POST") return await reject(env, request, s, Number(x[1]));
+    if ((x = route.match(/^invoices\/(\d+)\/view$/)) && m === "GET") { const d = await invoiceData(env, Number(x[1])); return d ? invoicePageResponse(d, env.SITE_URL || "https://nextgenca.co.uk") : bad("Invoice not found.", 404); }
+    if ((x = route.match(/^invoices\/(\d+)\/send$/)) && m === "POST") { const r = await sendInvoiceEmail(env, request, Number(x[1]), s.email, cleanText((await body(request)).note, 1000)); return r.error ? bad(r.error) : json(r); }
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "PUT") return await updateInvoice(env, request, s, Number(x[1]));
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "DELETE") return await deleteRecordedPayment(env, request, s, Number(x[1]));
     if (route === "chat/unread" && m === "GET") return json({ items: await chatUnread(env) });
@@ -106,6 +109,24 @@ export async function onRequest(context) {
     }
     // jobs: every paid client invoice with its progress
     if (route === "jobs" && m === "GET") return json(await listJobs(env));
+    // finish a whole job in one go (all its work lines Completed), or open it again
+    if ((x = route.match(/^jobs\/(\d+)\/(complete|reopen)$/)) && m === "POST") {
+      const inv = await env.DB.prepare("SELECT i.*, e.service AS e_service, e.period AS e_period FROM invoices i LEFT JOIN engagements e ON e.id = i.engagement_id WHERE i.id = ?").bind(Number(x[1])).first();
+      if (!inv) return bad("Job not found.", 404);
+      await listJobs(env); // makes sure older work lines are tied to this job
+      const today = nowIso().slice(0, 10), now = nowIso();
+      if (x[2] === "complete") {
+        const r = await env.DB.prepare("UPDATE services SET status = 'Completed', completed_date = COALESCE(completed_date, ?), updated_at = ? WHERE invoice_id = ? AND status NOT IN ('Completed','Submitted')").bind(today, now, inv.id).run();
+        const any = await env.DB.prepare("SELECT COUNT(*) AS n FROM services WHERE invoice_id = ?").bind(inv.id).first();
+        if (!any.n) await env.DB.prepare("INSERT INTO services (client_id, service, period, status, start_date, completed_date, fee, invoice_id, created_at, updated_at) VALUES (?, ?, ?, 'Completed', ?, ?, ?, ?, ?, ?)")
+          .bind(inv.client_id, inv.e_service || inv.description.split(" · ")[0].split(" — ")[0], inv.e_period || null, today, today, gbp(inv.amount_pence), inv.id, now, now).run();
+        await audit(env, request, s.email, "job_completed", `${inv.number} client#${inv.client_id} (${r.meta.changes || 0} work line(s) closed)`);
+      } else {
+        await env.DB.prepare("UPDATE services SET status = 'In progress', completed_date = NULL, updated_at = ? WHERE invoice_id = ?").bind(now, inv.id).run();
+        await audit(env, request, s.email, "job_reopened", `${inv.number} client#${inv.client_id}`);
+      }
+      return json({ ok: true });
+    }
     if ((x = route.match(/^jobs\/(\d+)\/promise$/)) && m === "PUT") {
       const d = cleanDate((await body(request)).date) || null;
       await env.DB.prepare("CREATE TABLE IF NOT EXISTS job_meta (invoice_id INTEGER PRIMARY KEY, promise_date TEXT, updated_by TEXT, updated_at TEXT)").run();
@@ -659,7 +680,7 @@ async function updateOrder(env, request, s, id) {
 
 async function saveSettings(env, request, s) {
   const b = await body(request);
-  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, chase_on: 1, chase_days: 20 };
+  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, chase_on: 1, chase_days: 20, invoice_auto_send: 1 };
   const stmts = [];
   for (const [k, max] of Object.entries(keys)) {
     if (b[k] === undefined) continue;
@@ -670,7 +691,7 @@ async function saveSettings(env, request, s) {
     if (k === "account_number" && v && !/^\d{8}$/.test(v)) return bad("Account number should be 8 digits.");
     if (k === "biz_card_fee") { v = v.replace(/[%\s]/g, ""); if (v === "") v = "2.5"; if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 5) return bad("Business card fee should be a percentage from 0 to 5, e.g. 2.5 (0 switches it off)."); }
     if (k === "letter_template" && !v.trim()) v = DEFAULT_LETTER;
-    if (k === "chase_on") v = v === "1" ? "1" : "0";
+    if (k === "chase_on" || k === "invoice_auto_send") v = v === "1" ? "1" : "0";
     if (k === "chase_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 90); if (!d.length) return bad("Chase days should be numbers like 3, 7, 14."); v = [...new Set(d)].sort((a, b) => a - b).join(","); }
     if (k === "referral_percent") { v = v.replace(/[%\s]/g, "") || "20"; if (!/^\d{1,2}$/.test(v) || Number(v) > 50) return bad("Referral cashback should be a whole percentage from 0 to 50, e.g. 20."); }
     stmts.push(env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, v));
@@ -735,6 +756,7 @@ async function updateInvoice(env, request, s, id) {
     await sendEmail(env, inv.email, `Payment received: ${inv.number}`,
       `Dear ${inv.name},\n\nThank you, we have received your payment of ${gbp(inv.amount_pence)} for invoice ${inv.number}.${n && n.n ? "\n\nNext step: please upload the documents on your checklist so we can start: " : "\n\nWe will now start the work and keep you updated in your portal: "}${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
     await syncReferrals(env, request);
+    if (b.send_invoice) await sendInvoiceEmail(env, request, id, s.email); else await autoSendPaidInvoice(env, request, id);
   }
   return json({ ok: true });
 }

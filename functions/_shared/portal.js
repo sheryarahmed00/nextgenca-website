@@ -256,7 +256,7 @@ export async function sendEmail(env, to, subject, text, opts = {}) {
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: env.MAIL_FROM || "NextGen Client Portal <portal@nextgenca.co.uk>", to: [to], cc, subject, text }),
+    body: JSON.stringify(Object.assign({ from: env.MAIL_FROM || "NextGen Client Portal <portal@nextgenca.co.uk>", to: [to], cc, subject, text }, opts.html ? { html: opts.html } : {})),
   });
   if (!r.ok) console.log("email failed", r.status, await r.text());
   return r.ok;

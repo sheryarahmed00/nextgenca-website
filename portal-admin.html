@@ -178,6 +178,8 @@
           <label>Direct Debit link (optional, e.g. GoCardless or Stripe)</label><input name="dd_link" placeholder="https://...">
           <label>Card payment fee the client pays (%), plus 20p per payment</label><input name="biz_card_fee" inputmode="decimal" placeholder="2.5" style="max-width:140px">
           <p class="muted" style="margin-top:4px">Added on top of every card, Apple Pay and Google Pay payment (Direct Debit: 1% + 20p, at most £4). Bank transfer never has a fee. Enter 0 to switch all fees off.</p>
+          <label class="row" style="gap:8px;font-weight:700;margin-top:14px"><input type="checkbox" name="invoice_auto_send" value="1" style="width:auto"> Email the paid invoice to the client automatically after every payment</label>
+          <p class="muted" style="margin-top:4px">Card, Direct Debit and monthly payments, and invoices you mark paid. When this is off you can still send it from the client's Billing tab or the Jobs tab.</p>
           <label>Refer-a-friend cashback (% of the friend's first invoice)</label><input name="referral_percent" inputmode="numeric" placeholder="20" style="max-width:140px">
           <p class="muted" style="margin-top:4px">Paid to the client who recommended them, after the friend pays. 0 switches cashback off for new referrals.</p>
           <h3 style="margin-top:22px">Engagement letter template</h3>
@@ -267,14 +269,14 @@
   </section>
 </main>
 <script src="/js/portal-common.js?v=20261202w"></script>
-<script src="/js/portal-admin.js?v=20261203b"></script>
+<script src="/js/portal-admin.js?v=20261203c"></script>
 <script src="/js/portal-today.js?v=20261202a"></script>
 <script src="/js/passkey-ui.js?v=1"></script>
 <script src="/js/vendor/qrcode.js?v=1"></script>
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261203a"></script>
-<script src="/js/portal-jobs.js?v=20261203d"></script>
+<script src="/js/portal-jobs.js?v=20261203e"></script>
 <script src="/js/portal-enquiries.js?v=20261202w"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>
 <script src="/js/portal-partners.js?v=20261202d"></script>

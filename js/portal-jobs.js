@@ -96,7 +96,21 @@
           el("small", { style: "display:block;margin-top:10px" }, "WORK"), ...work)),
       el("details", { class: "jb-dates", open: true }, el("summary", {}, "Dates"), timeline),
       el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-top:10px" },
+        j.stage !== "Done" ? el("button", { class: "btn small gold", type: "button", onclick: async ev => {
+          if (!confirm("Mark the whole job " + j.invoice + " (" + j.service + ") as complete?\n\nAll its work lines become Completed and the client sees it as done in their portal.")) return;
+          const b = ev.currentTarget; b.disabled = true;
+          try { await api("/api/admin/jobs/" + j.id + "/complete", { method: "POST", body: {} }); await load(); } catch (e) { alert(e.message); b.disabled = false; }
+        } }, "✓ Mark job complete") : el("button", { class: "btn small line", type: "button", onclick: async () => {
+          if (!confirm("Open job " + j.invoice + " again (work back to In progress)?")) return;
+          try { await api("/api/admin/jobs/" + j.id + "/reopen", { method: "POST", body: {} }); await load(); } catch (e) { alert(e.message); }
+        } }, "Reopen"),
         el("button", { class: "btn small", type: "button", onclick: () => window.ngOpenClient && window.ngOpenClient(j.client_id) }, "Open client"),
+        el("a", { class: "btn small line", href: "/api/admin/invoices/" + j.id + "/view", target: "_blank", rel: "noopener" }, "Invoice / PDF"),
+        el("button", { class: "btn small line", type: "button", onclick: async ev => {
+          if (!confirm("Email the paid invoice " + j.invoice + " to " + j.email + "?")) return;
+          const b = ev.currentTarget; b.disabled = true;
+          try { await api("/api/admin/invoices/" + j.id + "/send", { method: "POST", body: {} }); b.textContent = "✓ Invoice sent"; } catch (e) { alert(e.message); b.disabled = false; }
+        } }, "Send paid invoice"),
         el("a", { class: "btn small line", href: "mailto:" + j.email + "?subject=" + encodeURIComponent(j.service + (j.period ? " " + j.period : "")) }, "Email"),
         phone ? el("a", { class: "btn small line", href: "https://wa.me/" + phone.replace(/\D/g, ""), target: "_blank", rel: "noopener" }, "WhatsApp") : ""));
   }

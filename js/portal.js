@@ -538,6 +538,7 @@
       table([
         ["Invoice", i => el("b", {}, i.number)], ["For", i => i.description], ["Amount", i => gbp(i.amount_pence)],
         ["Status", i => pill(i.status === "paid" ? "Paid" : i.status === "cancelled" ? "Cancelled" : "Unpaid")], ["Date", i => date(i.created_at)],
+        ["", i => i.status === "cancelled" ? "" : el("a", { class: "btn line small", href: "/api/portal/invoices/" + i.id + "/view", target: "_blank", rel: "noopener" }, "View / download")],
       ], data.invoices, "No invoices yet."),
       el("h3", { style: "margin-top:24px" }, "Signed agreements"),
       table([

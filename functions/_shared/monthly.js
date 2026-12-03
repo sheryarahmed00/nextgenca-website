@@ -105,6 +105,7 @@ export async function monthlyWebhook(env, request, event) {
       await env.DB.prepare("INSERT INTO services (client_id, service, period, notes, status, start_date, fee, created_at, updated_at) VALUES (?, ?, ?, ?, 'Not started', ?, ?, ?, ?)")
         .bind(sub.client_id, sub.service, month, "Monthly plan", now.slice(0, 10), gbp(sub.amount_pence), now, now).run();
       await env.DB.prepare("UPDATE subscriptions SET status = CASE WHEN status IN ('pending','past_due') THEN 'active' ELSE status END, last_paid_at = ?, months_paid = months_paid + 1, stripe_sub_id = COALESCE(stripe_sub_id, ?) WHERE id = ?").bind(paidAt, subId, sub.id).run();
+      try { const { autoSendPaidInvoice } = await import("./invoice-doc.js"); await autoSendPaidInvoice(env, request, ins.meta.last_row_id); } catch (e) {}
       await audit(env, request, "stripe", "monthly_paid", `sub#${sub.id} client#${sub.client_id} ${number} ${gbp(sub.amount_pence)} ${month}`);
       if (c) await sendEmail(env, c.email, `Payment received: ${sub.service}, ${month}`, `Dear ${c.name},\n\nThank you, we have received your monthly payment of ${gbp(o.amount_paid)} for ${sub.service} (${month}). Your receipt is invoice ${number} in your portal:\n${site}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
       return true;

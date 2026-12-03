@@ -8,8 +8,28 @@
   const STATUS = { invited: "Invited", registering: "Registering", review: "Ready to review", active: "Active", suspended: "Paused" };
   const spill = s => el("span", { class: "pill ps-" + s }, STATUS[s] || s);
   let loaded = false, meta = { caseStatuses: [] }, openId = null;
+  // styles for the case window
+  document.head.append(el("style", {}, `
+    dialog.cx{border:0;border-radius:14px;padding:0;width:min(720px,94vw);max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgba(11,27,52,.35)}
+    dialog.cx::backdrop{background:rgba(11,27,52,.45)}
+    .cx-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:20px 24px;background:var(--mist);border-bottom:1px solid var(--rule);position:sticky;top:0;z-index:1}
+    .cx-head h2{margin:2px 0}.cx-ref{font-size:.8rem;font-weight:700;color:var(--gold);letter-spacing:.04em;text-transform:uppercase}
+    .cx-right{display:flex;gap:10px;align-items:center}.cx-x{border:0;background:none;font-size:1.2rem;cursor:pointer;color:var(--muted)}
+    .cx-sec{padding:18px 24px;border-bottom:1px solid var(--rule)}.cx-sec h3{margin:0 0 4px;font-size:1.1rem}.cx-sub{margin:0 0 12px;font-size:.88rem}
+    .cx-sec label{display:grid;gap:4px;font-weight:600;font-size:.88rem;margin-bottom:10px}
+    .cx-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.cx-grid{grid-template-columns:1fr}}
+    .cx-prog{display:flex;align-items:center;gap:12px;margin-bottom:10px}.cx-bar{flex:1;height:8px;background:var(--rule);border-radius:99px;overflow:hidden}.cx-bar i{display:block;height:100%;background:var(--ok)}
+    .cx-list{list-style:none;margin:0 0 12px;padding:0;border:1px solid var(--rule);border-radius:10px}
+    .cx-list li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--rule)}.cx-list li:last-child{border-bottom:0}
+    .cx-list li.done .cx-item span{color:var(--muted);text-decoration:line-through}
+    .cx-sec label.cx-item{display:flex;align-items:center;gap:10px;flex:1;margin:0;font-weight:500;font-size:.95rem;cursor:pointer}.cx-item input{width:18px;height:18px}
+    .cx-when{font-size:.8rem;white-space:nowrap}.cx-list li:not(.done) .cx-when{color:var(--warn);font-weight:600}
+    .cx-del{border:0;background:none;color:var(--err);cursor:pointer;font-size:.95rem;padding:2px 6px}
+    .cx-add{display:flex;gap:8px;margin-bottom:12px}.cx-add input{flex:1}.cx-actions{display:flex;flex-wrap:wrap;gap:8px}
+  `));
 
   async function load() {
+    document.querySelectorAll("dialog.cx").forEach(d => { if (d.open) d.close(); d.remove(); });
     try {
       const r = await api("/api/admin/partners");
       meta = r;
@@ -37,9 +57,9 @@
 
   function caseTable(list, showPartner) {
     return table([
-      ["No.", c => el("b", { style: "cursor:pointer;text-decoration:underline", title: "Open case", onclick: ev => { const d = ev.target.closest("tr").querySelector("details[data-case]"); if (d) { d.open = !d.open; } } }, c.ref)],
+      ["No.", c => el("b", { style: "cursor:pointer;text-decoration:underline", title: "Open case", onclick: ev => { const d = ev.target.closest("tr").querySelector("button[data-case]"); if (d) d.click(); } }, c.ref)],
       ...(showPartner ? [["Partner", c => c.partner_name]] : []),
-      ["Applicant / client", c => el("span", { style: "cursor:pointer", title: "Open case", onclick: ev => { if (ev.target.closest("a,button")) return; const d = ev.target.closest("tr").querySelector("details[data-case]"); if (d) d.open = !d.open; } }, el("b", { style: "text-decoration:underline" }, c.applicant_name), c.is_task ? el("div", { class: "p-note" }, "the firm's own client") : [el("br"), el("small", { class: "muted" }, c.applicant_email + (c.applicant_phone ? " · " + c.applicant_phone : ""))])],
+      ["Applicant / client", c => el("span", { style: "cursor:pointer", title: "Open case", onclick: ev => { if (ev.target.closest("a,button")) return; const d = ev.target.closest("tr").querySelector("button[data-case]"); if (d) d.click(); } }, el("b", { style: "text-decoration:underline" }, c.applicant_name), c.is_task ? el("div", { class: "p-note" }, "the firm's own client") : [el("br"), el("small", { class: "muted" }, c.applicant_email + (c.applicant_phone ? " · " + c.applicant_phone : ""))])],
       ["Service", c => el("span", {}, c.service_label, c.period ? el("div", { class: "p-note" }, c.period) : "", c.due_date ? el("div", { class: "p-note", style: "font-weight:700" }, "Needed by " + date(c.due_date)) : "", c.note ? el("div", { class: "p-note" }, "Note: " + c.note) : "")],
       ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "", c.result ? el("div", { class: "p-note" }, "Result: " + c.result) : "")],
       ["Fee", c => gbp(c.fee_pence + c.gov_pence) + (c.refunded ? " (returned)" : c.charged ? "" : c.started ? " (not billed yet)" : " (waiting)")],
@@ -71,16 +91,24 @@
       catch (e) { msg(m, e.message); dbtn.disabled = false; }
     } }, "Send document to partner");
     const docs = (c.docs || []).map(d => el("div", { class: "p-note" }, d.from_partner ? "From partner: " : "From us: ", el("a", { href: "/api/admin/partners/cases/docs/" + d.id }, "⬇ " + d.title)));
-    const ck = el("div", { style: "display:grid;gap:6px" }, el("small", { class: "muted" }, "Loading checklist…"));
-    const det = el("details", { "data-case": c.id }, el("summary", { style: "cursor:pointer;font-weight:600" }, "Open case"), el("div", { style: "display:grid;gap:6px;min-width:260px;margin-top:6px" },
-      el("b", {}, "What we need from the applicant"), ck,
-      el("hr", { style: "border:0;border-top:1px solid var(--rule);width:100%" }), st, note, res, fee, el("div", { class: "p-row" }, save, refund),
-      el("hr", { style: "border:0;border-top:1px solid var(--rule);width:100%" }), docs, dtitle, dfile, dbtn, m));
-    det.addEventListener("toggle", () => { if (det.open) loadChecklist(c, ck); });
-    return det;
+    const ck = el("div", {}, el("p", { class: "muted" }, "Loading…"));
+    const sec = (title, sub, ...kids) => el("section", { class: "cx-sec" }, el("h3", {}, title), sub ? el("p", { class: "muted cx-sub" }, sub) : "", ...kids);
+    const dlg = el("dialog", { class: "cx" },
+      el("div", { class: "cx-head" },
+        el("div", {}, el("div", { class: "cx-ref" }, c.ref + " · " + c.service_label), el("h2", {}, c.applicant_name), el("div", { class: "muted" }, [c.applicant_email, c.applicant_phone, c.partner_name ? "via " + c.partner_name : ""].filter(Boolean).join(" · "))),
+        el("div", { class: "cx-right" }, pill(c.status), el("button", { class: "cx-x", type: "button", "aria-label": "Close", onclick: () => dlg.close() }, "✕"))),
+      sec("1. What we need from the applicant", "Tick items as they arrive. \u201cSend reminder\u201d emails only the missing items (the partner firm is copied).", ck),
+      sec("2. Case status", "The partner sees the status, note and result.",
+        el("div", { class: "cx-grid" }, el("label", {}, "Status", st), fee ? el("label", {}, "Fee (£)", fee) : ""),
+        el("label", {}, "Note for the partner", note), el("label", {}, "Result", res), el("div", { class: "p-row" }, save, refund)),
+      sec("3. Documents", null, docs.length ? docs : el("p", { class: "muted" }, "No documents yet."),
+        el("div", { class: "cx-grid" }, el("label", {}, "Document name", dtitle), el("label", {}, "File", dfile)), el("div", {}, dbtn)),
+      m);
+    dlg.addEventListener("click", ev => { if (ev.target === dlg) dlg.close(); });
+    const openIt = () => { if (!dlg.isConnected) document.body.append(dlg); dlg.showModal(); loadChecklist(c, ck); };
+    return el("button", { class: "btn small", type: "button", "data-case": c.id, onclick: openIt }, "Open case");
   }
 
-  // The applicant's checklist inside the case: tick off, remove, add by hand, fill the standard list, send a reminder (the partner is copied).
   async function loadChecklist(c, box) {
     const m = el("div", { class: "m", role: "status" });
     let r;
@@ -88,20 +116,21 @@
     if (!r.client_id) { box.replaceChildren(el("small", { class: "muted" }, "The checklist appears once the applicant has opened their portal (after the ID check link).")); return; }
     const cid = r.client_id, again = () => loadChecklist(c, box);
     const run = async (fn, okText) => { try { await fn(); if (okText) window.alert(okText); again(); } catch (e) { msg(m, e.message); } };
-    const add = el("textarea", { placeholder: "Add items by hand, one per line", style: "min-height:60px" });
-    const openN = r.items.filter(i => !i.done_at).length;
+    const add = el("input", { placeholder: "Type an item, e.g. Copy of passport", maxlength: 150 });
+    const total = r.items.length, got = r.items.filter(i => i.done_at).length, openN = total - got;
+    const addIt = () => { if (add.value.trim()) run(() => api("/api/admin/clients/" + cid + "/checklist", { method: "POST", body: { labels: [add.value] } })); };
+    add.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); addIt(); } });
     box.replaceChildren(
-      r.items.length ? el("div", {}, r.items.map(i => el("div", { class: "p-row", style: "justify-content:space-between;gap:6px;border-bottom:1px solid var(--rule);padding:4px 0" },
-        el("span", { style: i.done_at ? "color:var(--muted);text-decoration:line-through" : "" }, (i.done_at ? "✓ " : "○ ") + i.label),
-        el("span", { class: "p-row", style: "gap:4px;flex-wrap:nowrap" },
-          el("button", { class: "btn small", type: "button", onclick: () => run(() => api("/api/admin/checklist/" + i.id, { method: "PUT", body: { done: !i.done_at } })) }, i.done_at ? "Reopen" : "Received"),
-          el("button", { class: "btn small danger", type: "button", title: "Remove", onclick: () => { if (confirm("Remove \u201c" + i.label + "\u201d?")) run(() => api("/api/admin/checklist/" + i.id, { method: "DELETE" })); } }, "✕")))))
-        : el("small", { class: "muted" }, "Nothing on the checklist yet."),
-      add,
-      el("div", { class: "p-row", style: "gap:6px" },
-        el("button", { class: "btn small", type: "button", onclick: () => { if (add.value.trim()) run(() => api("/api/admin/clients/" + cid + "/checklist", { method: "POST", body: { labels: add.value.split("\n") } })); } }, "Add"),
+      total ? el("div", { class: "cx-prog" }, el("b", {}, got + " of " + total + " received"), el("span", { class: "cx-bar" }, el("i", { style: "width:" + Math.round(got / total * 100) + "%" }))) : "",
+      total ? el("ul", { class: "cx-list" }, r.items.map(i => el("li", { class: i.done_at ? "done" : "" },
+        el("label", { class: "cx-item" }, el("input", { type: "checkbox", checked: !!i.done_at, onchange: () => run(() => api("/api/admin/checklist/" + i.id, { method: "PUT", body: { done: !i.done_at } })) }), el("span", {}, i.label)),
+        el("span", { class: "muted cx-when" }, i.done_at ? "Received " + date(i.done_at) : "Missing"),
+        el("button", { class: "cx-del", type: "button", title: "Remove item", "aria-label": "Remove " + i.label, onclick: () => { if (confirm("Remove \u201c" + i.label + "\u201d?")) run(() => api("/api/admin/checklist/" + i.id, { method: "DELETE" })); } }, "✕"))))
+        : el("p", { class: "muted" }, "Nothing on the checklist yet. Press \u201cFill standard list\u201d or add items below."),
+      el("div", { class: "cx-add" }, add, el("button", { class: "btn small", type: "button", onclick: addIt }, "+ Add item")),
+      el("div", { class: "p-row cx-actions" },
         el("button", { class: "btn small", type: "button", onclick: () => run(() => api("/api/admin/clients/" + cid + "/checklist/auto", { method: "POST", body: {} })) }, "Fill standard list"),
-        openN ? el("button", { class: "btn small gold", type: "button", onclick: () => { if (confirm("Email " + c.applicant_name + " a reminder for " + openN + " open item(s)? The partner firm is copied.")) run(() => api("/api/admin/clients/" + cid + "/checklist/remind", { method: "POST", body: {} }), "Reminder sent."); } }, "Send reminder") : ""),
+        openN ? el("button", { class: "btn small gold", type: "button", onclick: () => { if (confirm("Email " + c.applicant_name + " a reminder for the " + openN + " missing item(s)? The partner firm is copied.")) run(() => api("/api/admin/clients/" + cid + "/checklist/remind", { method: "POST", body: {} }), "Reminder sent."); } }, "Send reminder (" + openN + " missing)") : el("span", { class: "msg ok", style: "margin:0" }, "Everything received")),
       m);
   }
 

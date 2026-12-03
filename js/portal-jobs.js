@@ -6,6 +6,7 @@
   if (!$("jobsBox")) return;
   const STATUSES = ["Not started", "Waiting for client", "Under review", "In progress", "Submitted", "Completed"];
   const STEPS = ["Paid", "Documents", "Working", "Draft sent", "Approved", "Done"];
+  const openIds = new Set();
   let data = { items: [], stages: [], counts: {} }, tab = "active", sort = "due", loaded = false, span = "month";
   const money = p => "£" + Math.round(p / 100).toLocaleString("en-GB");
   const goTab = id => { const b = document.querySelector('[data-tab="' + id + '"]'); if (b) b.click(); };
@@ -78,10 +79,24 @@
       el("b", {}, "Promised to client: "), j.promise_date ? fmt(j.promise_date) + (pLeft ? " (" + pLeft + ")" : "") : (j.promise_how || "no date set yet"),
       j.promise_date && j.promise_how ? el("span", { class: "muted" }, " · " + j.promise_how) : "",
       el("span", { class: "row", style: "gap:6px;margin-left:auto" }, pIn, pSave));
-    return el("div", { class: "card jb-card " + (j.stage === "Done" ? "jb-done" : "") },
-      el("div", { class: "jb-head" },
-        el("div", {}, el("h3", {}, j.client + (j.company ? " · " + j.company : "")),
-          el("div", { class: "muted" }, j.invoice + " · " + j.amount + " paid " + date(j.paid_at) + " (" + j.days_since_paid + " days ago)" + (j.paid_method ? " · " + j.paid_method : ""))),
+    // compact line (always shown); the full details open on click
+    const isOpen = openIds.has(j.id);
+    const mini = el("span", { class: "jb-mini", "aria-hidden": "true" }, STEPS.map((x, i) => el("i", { class: i < step ? "done" : i === step ? "now" : "" })));
+    const nextShort = j.next.length > 110 ? j.next.slice(0, 107) + "…" : j.next;
+    const summary = el("button", { type: "button", class: "jb-sum", "aria-expanded": isOpen ? "true" : "false", onclick: () => { if (openIds.has(j.id)) openIds.delete(j.id); else openIds.add(j.id); show(); } },
+      el("span", { class: "jb-sum-main" },
+        el("b", {}, j.client + (j.company ? " · " + j.company : "")),
+        el("span", { class: "muted" }, j.service + (j.period ? " · " + j.period : "") + " · " + j.amount + " · paid " + date(j.paid_at))),
+      el("span", { class: "jb-sum-prog" }, mini, el("small", {}, j.stage)),
+      el("span", { class: "jb-sum-tags" },
+        j.promise_date && j.stage !== "Done" ? el("span", { class: "jb-due " + (j.promise_left < 0 ? "jb-late" : j.promise_left <= 3 ? "jb-soon" : "jb-ok"), title: "Promised to client" }, j.promise_left < 0 ? "Promise late" : "Promised " + date(j.promise_date)) : "",
+        dueTxt(j) && j.stage !== "Done" ? el("span", { class: "jb-due " + dueCls(j), title: "Statutory deadline" }, dueTxt(j)) : ""),
+      el("span", { class: "jb-chev" }, isOpen ? "▴" : "▾"),
+      el("span", { class: "jb-sum-next" }, el("b", {}, "Next: "), nextShort));
+    if (!isOpen) return el("div", { class: "card jb-card jb-closed " + (j.stage === "Done" ? "jb-done" : "") }, summary);
+    return el("div", { class: "card jb-card " + (j.stage === "Done" ? "jb-done" : "") }, summary,
+      el("div", { class: "jb-head", style: "margin-top:12px" },
+        el("div", { class: "muted" }, j.invoice + " · " + j.amount + " paid " + date(j.paid_at) + " (" + j.days_since_paid + " days ago)" + (j.paid_method ? " · " + j.paid_method : "")),
         el("div", { class: "jb-tags" }, pill(j.stage), dueTxt(j) ? el("span", { class: "jb-due " + dueCls(j), title: "Statutory deadline" }, "Deadline: " + dueTxt(j)) : "")),
       bar,
       el("div", { class: "jb-next" + (j.stage === "Done" ? " ok" : "") }, el("b", {}, "Next: "), j.next),

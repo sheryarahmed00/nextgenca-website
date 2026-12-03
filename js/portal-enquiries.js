@@ -33,12 +33,12 @@
       ? { at: e.sheryar_last_at, from: e.sheryar_last_from, who: "Sheryar" }
       : { at: e.fiza_last_at, from: e.fiza_last_from, who: "Fiza" };
   }
-  const callUpcoming = e => e.call_at && t(e.call_at) > now();
+  const callUpcoming = e => e.call_at && t(e.call_at) > now() && callResult(e) !== "cancelled";
   // Reference number for every enquiry (never changes), e.g. E-0012
   const ref = e => "E-" + String(e.id).padStart(4, "0");
   // The booked call: upcoming / due (time has passed, nobody said what happened) / done / missed
   const callResult = e => (e.call_at && e.call_result_for === e.call_at ? e.call_result : null);
-  const callState = e => !e.call_at ? "none" : callUpcoming(e) ? "upcoming" : callResult(e) || "due";
+  const callState = e => !e.call_at ? "none" : callResult(e) === "cancelled" ? "cancelled" : callUpcoming(e) ? "upcoming" : callResult(e) || "due";
   const callOpen = e => callState(e) === "due" && ["New", "Call booked"].includes(e.status) && now() - t(e.call_at) < 21 * 864e5;
   const until = at => {
     const m = Math.max(0, Math.round((t(at) - now()) / 60000));
@@ -87,6 +87,7 @@
     if (waiting(e)) { const h = waitHours(e); return [h > 3 ? "late" : "warn", (m ? "Client is waiting for our reply" : "New enquiry – not answered yet") + " (" + ago(ourTurn(e)) + ")" + (h > 3 ? " – overdue" : "")]; }
     if (callOpen(e)) return ["warn", "Call time passed (" + ago(e.call_at) + ") – mark it Done or Missed"];
     if (callState(e) === "missed" && early(e)) return ["late", "Call missed on " + day(e.call_at) + " – rebook"];
+    if (callState(e) === "cancelled" && early(e)) return ["warn", "Call on " + day(e.call_at) + " cancelled – rebook if needed"];
     if (noReply(e)) return ["warn", "No reply from client for over 15 days" + (m ? " (since " + day(m.at) + ")" : "") + " – follow up?"];
     if (monthly(e)) return ["ok", "Monthly client – ongoing work" + (m ? " · last email " + ago(m.at) : "")];
     if (e.status === "Paid") return ["ok", "Paid – start the work"];
@@ -103,7 +104,7 @@
     const m = lastMail(e);
     return el("div", { class: "enq-steps" },
       el("span", { class: e.form_at ? "done" : "" }, e.form_at ? "Form " + day(e.form_at) : "No form"),
-      el("span", { class: !e.call_at ? "" : callState(e) === "missed" ? "missed" : "done" }, !e.call_at ? "No call" : "Call " + day(e.call_at) + ({ done: " ✓ done", missed: " ✗ missed", due: " ?" }[callState(e)] || "")),
+      el("span", { class: !e.call_at ? "" : ["missed", "cancelled"].includes(callState(e)) ? "missed" : "done" }, !e.call_at ? "No call" : "Call " + day(e.call_at) + ({ done: " ✓ done", missed: " ✗ missed", cancelled: " ✗ cancelled", due: " ?" }[callState(e)] || "")),
       el("span", { class: m ? "done" : "" }, m ? emails((e.sheryar_count || 0) + (e.fiza_count || 0)) : "No emails"));
   }
 
@@ -111,7 +112,7 @@
   function statusPill(e) {
     if (e.status !== "Call booked") return pill(e.status);
     const c = callState(e);
-    const txt = { upcoming: "Call in " + until(e.call_at), due: "Call – confirm", done: "Call done", missed: "Call missed", none: "Call booked" }[c];
+    const txt = { upcoming: "Call in " + until(e.call_at), due: "Call – confirm", done: "Call done", missed: "Call missed", cancelled: "Call cancelled", none: "Call booked" }[c];
     return el("span", { class: "pill call-" + c }, txt);
   }
 
@@ -295,8 +296,10 @@
         e.call_at
           ? [el("p", {}, el("b", {}, dayTime(e.call_at)), e.call_with ? " with " + e.call_with : ""),
              e.call_booked_at ? el("p", { class: "muted" }, "Booked on " + dayTime(e.call_booked_at)) : "",
-             el("p", { class: "muted" }, { upcoming: "Coming up in " + until(e.call_at), due: "The time has passed – did it happen?", done: "Marked as done ✓", missed: "Marked as missed ✗" }[callState(e)]),
-             callUpcoming(e) ? "" : el("p", {},
+             el("p", { class: "muted" }, { upcoming: "Coming up in " + until(e.call_at), due: "The time has passed – did it happen?", done: "Marked as done ✓", missed: "Marked as missed ✗", cancelled: "Cancelled ✗ – delete it in " + (e.call_with ? e.call_with + "'s" : "the") + " Google Calendar too, so the client gets the cancellation email and the slot opens again." }[callState(e)]),
+             // cancel an upcoming call: press and hold, so it is not done by accident
+             callUpcoming(e) ? el("p", {}, P.holdButton("Hold to cancel call", () => setCall("cancelled"), { working: "Cancelling…" })) :
+             callState(e) === "cancelled" ? el("p", {}, el("button", { class: "btn small ghost", type: "button", onclick: () => setCall(null) }, "Undo cancel")) : el("p", {},
                el("button", { class: "btn small", type: "button", onclick: () => setCall("done") }, "Call done"), " ",
                el("button", { class: "btn small ghost", type: "button", onclick: () => setCall("missed") }, "Missed"), " ",
                callResult(e) ? el("button", { class: "btn small ghost", type: "button", onclick: () => setCall(null) }, "Clear") : "")]

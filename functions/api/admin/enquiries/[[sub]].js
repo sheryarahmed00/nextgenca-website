@@ -103,7 +103,7 @@ export async function onRequest({ request, env, params }) {
       // did the booked call happen? "done" or "missed" (kept for that call time only: a new booking starts fresh)
       if (b.call_result !== undefined) {
         if (!e.call_at) return bad("No call is booked for this client.");
-        const r = b.call_result === "done" || b.call_result === "missed" ? b.call_result : null;
+        const r = ["done", "missed", "cancelled"].includes(b.call_result) ? b.call_result : null;
         await env.DB.prepare("UPDATE enquiries SET call_result = ?, call_result_for = ?, updated_at = ? WHERE id = ?").bind(r, r ? e.call_at : null, nowIso(), id).run();
         await audit(env, request, s.email, "enquiry_call_" + (r || "cleared"), `${e.email}: call ${e.call_at}`);
         return json({ ok: true, call_result: r, call_result_for: r ? e.call_at : null });

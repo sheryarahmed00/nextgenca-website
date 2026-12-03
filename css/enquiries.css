@@ -113,3 +113,4 @@
   .enq-sum{grid-template-columns:1fr 1fr}
   .enq-grid{grid-template-columns:1fr}
 }
+.pill.call-cancelled{background:#fdecea;color:#b42318}

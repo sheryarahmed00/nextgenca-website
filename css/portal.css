@@ -292,7 +292,7 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 .ct-topic .ct-badge{position:absolute;top:-6px;right:-6px}
 #tChats .chat-list{min-height:340px;max-height:52vh}
 @media (max-width:760px){
-  .ct-wrap{grid-template-columns:1fr;min-height:0}
+  .ct-wrap{grid-template-columns:minmax(0,1fr);min-height:0}
   .ct-side{border-right:0}
   .ct-pane{display:none;padding:12px}
   .ct-pane.open{display:block}
@@ -312,3 +312,10 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 
 .push-staff{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:.8rem;background:#fff8e8;border:1px solid #f0dfb5;border-radius:10px;padding:8px 10px;margin:0 0 10px}
 .push-staff:empty{display:none}.push-staff .ps-text{flex:1 1 100%;color:#5b4a1d}.push-staff .row{display:flex;gap:6px}.push-staff .ps-msg:empty{display:none}
+
+/* chat list never wider than the screen: long names, companies and last messages are cut with "…" */
+.ct-side,.ct-list,.ct-item,.ct-top,.ct-pane,#chatsThread{min-width:0;max-width:100%}
+.ct-item > small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.push-staff .ps-msg{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+.ct-topics{max-width:100%}
+.ct-wrap{-webkit-text-size-adjust:100%;text-size-adjust:100%}

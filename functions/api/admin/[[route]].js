@@ -88,6 +88,26 @@ export async function onRequest(context) {
       if (m === "PUT") return await updateClient(env, request, s, Number(x[1]));
       if (m === "DELETE") return await deleteClient(env, request, s, Number(x[1]));
     }
+    // document / information checklist: add items by hand (the chaser reminds the client about every open item)
+    if ((x = route.match(/^clients\/(\d+)\/checklist$/)) && m === "POST") {
+      const id = Number(x[1]), b = await body(request);
+      const items = (Array.isArray(b.labels) ? b.labels : String(b.labels || "").split("\n")).map(v => cleanText(v, 150)).filter(Boolean).slice(0, 30);
+      if (!items.length) return bad("Write at least one item.");
+      if (!(await env.DB.prepare("SELECT id FROM clients WHERE id = ?").bind(id).first())) return bad("Client not found.", 404);
+      const now = nowIso();
+      await env.DB.batch(items.map(label => env.DB.prepare("INSERT INTO checklist (client_id, engagement_id, label, created_at) VALUES (?, NULL, ?, ?)").bind(id, label, now)));
+      await audit(env, request, s.email, "checklist_added", `client#${id} ${items.join("; ")}`.slice(0, 500));
+      return json({ ok: true, added: items.length });
+    }
+    if ((x = route.match(/^checklist\/(\d+)$/)) && (m === "PUT" || m === "DELETE")) {
+      const it = await env.DB.prepare("SELECT * FROM checklist WHERE id = ?").bind(Number(x[1])).first();
+      if (!it) return bad("Item not found.", 404);
+      if (m === "DELETE") { await env.DB.prepare("DELETE FROM checklist WHERE id = ?").bind(it.id).run(); await audit(env, request, s.email, "checklist_removed", `client#${it.client_id} ${it.label}`); return json({ ok: true }); }
+      const done = !!(await body(request)).done;
+      await env.DB.prepare("UPDATE checklist SET done_at = ? WHERE id = ?").bind(done ? nowIso() : null, it.id).run();
+      await audit(env, request, s.email, done ? "checklist_done" : "checklist_reopened", `client#${it.client_id} ${it.label}`);
+      return json({ ok: true });
+    }
     if ((x = route.match(/^clients\/(\d+)\/payments$/)) && m === "POST") return await recordPayment(env, request, s, Number(x[1]));
     // automatic chasers
     if (route === "chase" && m === "GET") return json(await planChase(env));

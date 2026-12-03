@@ -243,12 +243,28 @@ export async function destroySession(env, request) {
 }
 
 // ---------- email ----------
+// Emails of the partner firm(s) with an open case for this applicant (empty if none, or if partner tables do not exist yet).
+export async function partnerCcFor(env, to) {
+  try {
+    const r = await env.DB.prepare(`SELECT DISTINCT LOWER(e) AS email FROM (
+        SELECT pu.email AS e FROM partner_cases pc JOIN partner_users pu ON pu.partner_id = pc.partner_id
+          WHERE LOWER(pc.applicant_email) = LOWER(?) AND pc.status NOT IN ('Completed', 'Cancelled')
+        UNION SELECT p.email AS e FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id
+          WHERE LOWER(pc.applicant_email) = LOWER(?) AND pc.status NOT IN ('Completed', 'Cancelled'))`).bind(String(to), String(to)).all();
+    return r.results.map(x => x.email).filter(Boolean);
+  } catch (e) { return []; }
+}
 // Client emails are copied to NOTIFY_EMAIL (Sheryar) so staff see what clients receive.
 // Emails that carry a login or reset code are never copied (opts.noCc), so nobody else can use the code.
 export async function sendEmail(env, to, subject, text, opts = {}) {
   const staff = String(env.NOTIFY_EMAIL || "").trim().toLowerCase();
   const toStaff = isAdminEmail(env, String(to).toLowerCase()) || String(to).toLowerCase() === staff;
-  const cc = !opts.noCc && staff && !toStaff ? [staff] : undefined;
+  let cc = !opts.noCc && staff && !toStaff ? [staff] : undefined;
+  // Clients sent to us by a partner firm: the firm's owner/logins are copied on every email while the case is open.
+  if (!opts.noCc && !toStaff) {
+    const firm = await partnerCcFor(env, to);
+    if (firm.length) cc = [...new Set([...(cc || []), ...firm])].filter(e => e !== String(to).toLowerCase());
+  }
   // Clients who turned on notifications also get the news on their phone (never for login or reset codes).
   if (!opts.noCc && !toStaff && !opts.noPush) await pushForEmail(env, to, subject, text);
   if (env.DEV_MODE === "1") { console.log(`[DEV EMAIL] to=${to}${cc ? " cc=" + cc.join(",") : ""} subject=${subject}\n${text}`); return true; }

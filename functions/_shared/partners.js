@@ -27,7 +27,8 @@ export const chargeAt = p => billingOf(p) === "fixed" ? "never" : (planOf(p) ===
 
 // What a partner can order. fee = NextGen's fee per job, gov = government fee passed on at cost.
 export const PARTNER_SERVICES = {
-  sole_trader: { plan: "whitelabel", label: "Sole Trader (Self Assessment) registration", fee: 3500, gov: 0, portalService: "HMRC registrations" },
+  sole_trader: { plan: "whitelabel", label: "Sole Trader (Self Assessment) registration", fee: 3500, gov: 0, portalService: "HMRC registrations",
+    checklist: ["National Insurance number", "Phone number", "Date you started trading and what your business does", "Trading name and business address (if different from home)", "Existing Self Assessment UTR (if you have one)"] },
   ltd: { plan: "whitelabel", label: "Limited Company formation", fee: 5000, gov: 10000, portalService: "Company formation" },
   ct: { plan: "whitelabel", label: "Corporation Tax registration", fee: 3500, gov: 0, portalService: "HMRC registrations" },
   vat: { plan: "whitelabel", label: "VAT registration", fee: 9000, gov: 0, portalService: "VAT registration" },
@@ -253,7 +254,7 @@ async function inviteApplicant(env, p, c, actor) {
   const client = await env.DB.prepare("SELECT id FROM clients WHERE email = ?").bind(c.applicant_email).first();
   const scope = `${svc.label}, arranged through ${p.name}. NextGen Chartered Accountant is the UK regulated firm that checks your ID and submits the registration.`;
   const r = await env.DB.prepare(`INSERT INTO quotes (number, token_hash, email, name, company, phone, service, period, scope, checklist, fee_pence, status, valid_until, created_by, created_at, client_id, prepaid, kind, due_date, due_label) VALUES (?,?,?,?,?,?,?,?,?,?,0,'sent',?,?,?,?,0,'invite',NULL,NULL)`)
-    .bind(number, await hmac(env, "q:" + token), c.applicant_email, c.applicant_name, null, c.applicant_phone || null, svc.portalService, caseRef(c.id), scope, "[]",
+    .bind(number, await hmac(env, "q:" + token), c.applicant_email, c.applicant_name, null, c.applicant_phone || null, svc.portalService, caseRef(c.id), scope, JSON.stringify(svc.checklist || []),
       new Date(Date.now() + 30 * 864e5).toISOString(), actor, now, client ? client.id : null).run();
   const qid = r.meta.last_row_id;
   for (const o of old.results) { await env.DB.prepare("UPDATE quotes SET status = 'replaced', closed_at = ? WHERE id = ?").bind(now, o.id).run(); await quoteEvent(env, o.id, "replaced", `by ${number}`); }

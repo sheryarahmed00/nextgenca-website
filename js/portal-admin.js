@@ -287,8 +287,21 @@
           await api("/api/admin/invoices/" + i.id, { method: "PUT", body: { status: "cancelled" } }); openClient(id); loadSignups();
         } }, "Cancel"))],
     ], d.invoices, "No invoices yet.");
-    const checklist = d.checklist.length ? el("div", {}, el("h3", { style: "margin-top:18px" }, "Document checklist"),
-      d.checklist.map(it => el("div", { class: "todo" + (it.done_at ? " done" : "") }, el("b", {}, (it.done_at ? "✓ " : "○ ") + it.label), it.done_at ? el("small", { class: "muted" }, date(it.done_at)) : el("small", { class: "muted" }, "Waiting")))) : null;
+    // Checklist: what the client still owes us. Every open item is included in the automatic reminders (chasers).
+    const ckAdd = el("textarea", { placeholder: "One item per line, e.g. National Insurance number", style: "min-height:70px" });
+    const ckAct = (it, label, fn) => el("button", { class: "btn small" + (label === "Remove" ? " danger" : ""), type: "button", style: "margin-left:8px", onclick: async () => {
+      try { await fn(); openClient(id); } catch (e) { alert(e.message); } } }, label);
+    const checklist = el("div", {}, el("h3", { style: "margin-top:18px" }, "Document checklist"),
+      el("p", { class: "muted" }, "The client is reminded about every open item automatically (see Settings → chasers). For partner clients, the partner firm is copied on every email."),
+      d.checklist.length ? d.checklist.map(it => el("div", { class: "todo" + (it.done_at ? " done" : "") }, el("b", {}, (it.done_at ? "✓ " : "○ ") + it.label),
+        it.done_at ? el("small", { class: "muted" }, date(it.done_at)) : el("small", { class: "muted" }, "Waiting"),
+        ckAct(it, it.done_at ? "Reopen" : "Mark received", () => api("/api/admin/checklist/" + it.id, { method: "PUT", body: { done: !it.done_at } })),
+        ckAct(it, "Remove", () => { if (!confirm("Remove \u201c" + it.label + "\u201d from the checklist?")) return; return api("/api/admin/checklist/" + it.id, { method: "DELETE" }); })))
+        : el("p", { class: "muted" }, "Nothing on the checklist."),
+      ckAdd,
+      el("button", { class: "btn small", type: "button", style: "margin-top:6px", onclick: async () => {
+        if (!ckAdd.value.trim()) return;
+        try { await api("/api/admin/clients/" + id + "/checklist", { method: "POST", body: { labels: ckAdd.value.split("\n") } }); openClient(id); } catch (e) { alert(e.message); } } }, "Add to checklist"));
 
     const pendingApproval = d.documents.filter(x => x.needs_approval && !x.approved_at).length;
     const unpaid = d.invoices.filter(i => i.status === "unpaid").length;

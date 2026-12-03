@@ -258,6 +258,7 @@
       ["Invoice", i => el("span", {}, el("b", {}, i.number), el("div", { class: "muted" }, i.description))],
       ["Amount", i => gbp(i.amount_pence)],
       ["Status", i => el("span", {}, pill(i.status === "paid" ? "Paid" : i.status === "cancelled" ? "Cancelled" : "Unpaid"), i.client_says_paid_at && i.status === "unpaid" ? el("div", { class: "muted" }, "Client says paid " + date(i.client_says_paid_at)) : null, i.paid_at ? el("div", { class: "muted" }, date(i.paid_at) + " · " + (i.paid_method || "")) : null)],
+      ["Remind", i => i.status === "unpaid" ? payRemind({ id: i.id, number: i.number, name: c.name, email: c.email, n: i.pay_reminders || 0, last: i.pay_reminded_at, says: i.client_says_paid_at }, () => openClient(c.id, "billing")) : ""],
       ["Invoice", i => i.status === "cancelled" ? "" : el("span", { class: "row", style: "gap:6px;flex-wrap:wrap" },
         el("a", { class: "btn line small", href: "/api/admin/invoices/" + i.id + "/view", target: "_blank", rel: "noopener" }, "View / PDF"),
         el("button", { class: "btn small" + (i.status === "paid" ? " gold" : " line"), type: "button", onclick: async ev => {
@@ -608,7 +609,8 @@
       ["Service", q => q.service], ["Fee", q => q.kind === "invite" ? el("span", { class: "muted" }, "Invite only") : el("span", {}, gbp(q.fee_pence), q.prepaid ? el("div", { class: "muted" }, "Already paid") : null, q.no_kyc ? el("div", { class: "muted" }, "No ID check") : null, q.with_letter ? el("div", { class: "muted" }, q.letter_signed_at ? "Letter signed with quote" : "Letter sent with quote") : null)],
       ["Status", q => el("span", {}, el("span", { class: "pill " + (q.inv_status === "paid" ? "Paid" : q.status === "invoiced" && q.kind !== "invite" ? "Waiting" : "") }, qLabel(q, q.inv_status)),
         q.invoice_number ? el("div", { class: "muted" }, q.invoice_number + (q.inv_status === "paid" && q.paid_at ? " · paid " + date(q.paid_at) : "")) : null)],
-      ["Reminders", q => ["sent", "viewed"].includes(q.status) ? el("span", { class: "row", style: "gap:6px;flex-wrap:wrap" },
+      ["Reminders", q => q.status === "invoiced" && q.kind !== "invite" && q.inv_status === "unpaid" && q.inv_id ? payRemind({ id: q.inv_id, number: q.invoice_number, name: q.name, email: q.email, n: q.pay_reminders || 0, last: q.pay_reminded_at, says: q.says_paid }, loadQuotes)
+        : ["sent", "viewed"].includes(q.status) ? el("span", { class: "row", style: "gap:6px;flex-wrap:wrap" },
         q.reminders >= 3 ? el("span", { class: "pill" }, "Limit reached") : remindBtn(q),
         q.reminders ? el("small", { class: "muted", style: "width:100%" }, q.reminders + " of 3 sent · last " + date(q.reminded_last)) : "") : (q.reminders ? el("small", { class: "muted" }, q.reminders + " sent") : "")],
       ["", q => ["sent", "viewed", "accepted"].includes(q.status) ? window.P.holdButton("Hold to cancel", async () => {
@@ -617,6 +619,19 @@
       ["", q => el("button", { class: "btn line small", type: "button", onclick: () => openQuote(q.id) }, "Open")],
     ], items, quoteTab === "all" && !s ? "No quotes yet." : "No quotes here."));
   }
+  // payment reminder for an unpaid invoice (max 3)
+  function payRemind(i, after) {
+    if (i.says) return el("small", { class: "muted" }, "Client says paid – check the bank");
+    return el("span", { class: "row", style: "gap:6px;flex-wrap:wrap" },
+      i.n >= 3 ? el("span", { class: "pill" }, "Limit reached") : el("button", { class: "btn small gold", type: "button", onclick: async ev => {
+        if (!confirm("Email " + i.name + " <" + i.email + "> payment reminder " + (i.n + 1) + " of 3 for invoice " + i.number + "?")) return;
+        const b = ev.currentTarget; b.disabled = true;
+        try { const r = await api("/api/admin/invoices/" + i.id + "/remind", { method: "POST", body: {} }); alert("Payment reminder " + r.sent + " of " + r.max + " sent."); if (after) await after(); }
+        catch (e) { alert(e.message); b.disabled = false; }
+      } }, "Payment reminder (" + i.n + "/3)"),
+      i.n ? el("small", { class: "muted", style: "width:100%" }, i.n + " of 3 sent · last " + date(i.last)) : "");
+  }
+  window.ngPayRemind = payRemind;
   function remindBtn(q, after) {
     return el("button", { class: "btn small gold", type: "button", onclick: async ev => {
       const n = (q.reminders || 0) + 1;

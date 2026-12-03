@@ -1,5 +1,5 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
-import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice } from "../../_shared/invoice-doc.js";
+import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice, remindPayment } from "../../_shared/invoice-doc.js";
 import { listJobs, ensureJobMeta } from "../../_shared/jobs.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
 import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
@@ -64,6 +64,7 @@ export async function onRequest(context) {
     if ((x = route.match(/^clients\/(\d+)\/approve$/)) && m === "POST") return await approve(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/reject$/)) && m === "POST") return await reject(env, request, s, Number(x[1]));
     if ((x = route.match(/^invoices\/(\d+)\/view$/)) && m === "GET") { const d = await invoiceData(env, Number(x[1])); return d ? invoicePageResponse(d, env.SITE_URL || "https://nextgenca.co.uk") : bad("Invoice not found.", 404); }
+    if ((x = route.match(/^invoices\/(\d+)\/remind$/)) && m === "POST") { const r = await remindPayment(env, request, Number(x[1]), s.email); return r.error ? bad(r.error, r.status || 400) : json(r); }
     if ((x = route.match(/^invoices\/(\d+)\/send$/)) && m === "POST") { const r = await sendInvoiceEmail(env, request, Number(x[1]), s.email, cleanText((await body(request)).note, 1000)); return r.error ? bad(r.error) : json(r); }
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "PUT") return await updateInvoice(env, request, s, Number(x[1]));
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "DELETE") return await deleteRecordedPayment(env, request, s, Number(x[1]));
@@ -814,11 +815,14 @@ async function listQuotes(env, request) {
     await quoteEvent(env, q.id, "reminder_to_staff");
     if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Quote not accepted yet: ${q.number}`, `${q.name} <${q.email}> has not accepted quote ${q.number} (${q.service}, ${gbp(q.fee_pence)}) sent on ${q.created_at.slice(0, 10)}. You may want to follow up.`);
   }
+  for (const col of ["pay_reminders INTEGER NOT NULL DEFAULT 0", "pay_reminded_at TEXT"]) { try { await env.DB.prepare("ALTER TABLE invoices ADD COLUMN " + col).run(); } catch (e) { /* already there */ } }
   const st = new URL(request.url).searchParams.get("status") || "";
   const groups = { open: "('sent','viewed')", accepted: "('accepted')", closed: "('invoiced')", ended: "('expired','withdrawn','replaced','declined')" };
   const where = groups[st] ? `WHERE status IN ${groups[st]}` : "";
   const r = await env.DB.prepare(`SELECT id, number, email, name, company, service, fee_pence, kind, prepaid, no_kyc, with_letter, letter_signed_at, status, valid_until, created_at, viewed_at, accepted_at, invoice_number, closed_at,
       (SELECT i.status FROM invoices i WHERE i.number = quotes.invoice_number) AS inv_status, (SELECT i.paid_at FROM invoices i WHERE i.number = quotes.invoice_number) AS paid_at,
+      (SELECT i.id FROM invoices i WHERE i.number = quotes.invoice_number) AS inv_id, (SELECT i.pay_reminders FROM invoices i WHERE i.number = quotes.invoice_number) AS pay_reminders,
+      (SELECT i.pay_reminded_at FROM invoices i WHERE i.number = quotes.invoice_number) AS pay_reminded_at, (SELECT i.client_says_paid_at FROM invoices i WHERE i.number = quotes.invoice_number) AS says_paid,
       (SELECT COUNT(*) FROM quote_events e WHERE e.quote_id = quotes.id AND e.event = 'reminder') AS reminders, (SELECT MAX(at) FROM quote_events e WHERE e.quote_id = quotes.id AND e.event = 'reminder') AS reminded_last
     FROM quotes ${where} ORDER BY id DESC LIMIT 300`).all();
   // Funnel: quotes issued -> accepted -> paid. Portal invites (no fee) and quotes replaced by a newer one are not counted.

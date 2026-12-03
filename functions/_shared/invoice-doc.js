@@ -143,14 +143,16 @@ export function invoicePageResponse(d, site) {
 }
 
 // Email the invoice (paid or unpaid) to the client.
-export async function sendInvoiceEmail(env, request, id, actor, note) {
+export async function sendInvoiceEmail(env, request, id, actor, note, reminder = 0) {
   const d = await invoiceData(env, id);
   if (!d) return { error: "Invoice not found." };
   if (d.status === "cancelled") return { error: "This invoice is cancelled." };
   const site = env.SITE_URL || "https://nextgenca.co.uk";
   const paid = d.status === "paid";
-  const subject = paid ? `Your paid invoice ${d.number} – NextGen Chartered Accountant` : `Invoice ${d.number} – ${gbp(d.due)} – NextGen Chartered Accountant`;
-  const intro = paid ? `Thank you for your payment. Please find your paid invoice below for your records.` : `Please find your invoice below. You can pay it in your client portal.`;
+  const subject = paid ? `Your paid invoice ${d.number} – NextGen Chartered Accountant` : reminder ? `Reminder: invoice ${d.number} – ${gbp(d.due)} still to pay` : `Invoice ${d.number} – ${gbp(d.due)} – NextGen Chartered Accountant`;
+  const intro = paid ? `Thank you for your payment. Please find your paid invoice below for your records.`
+    : reminder ? `${["A friendly reminder", "A second reminder", "A final reminder"][reminder - 1] || "A reminder"} that the invoice below is still unpaid. We start your work as soon as it is paid. You can pay in a minute in your client portal by card, Apple Pay, Google Pay or Direct Debit, or by bank transfer. If you have already paid, please ignore this email or reply and let us know.`
+    : `Please find your invoice below. You can pay it in your client portal.`;
   const text = `Dear ${d.to.name},\n\n${intro}\n${note ? "\n" + note + "\n" : ""}\nInvoice ${d.number}\n${d.lines.map(l => "- " + l.title + ": " + gbp(l.pence)).join("\n")}\nTotal: ${gbp(d.total)}${paid ? "\nPaid on " + day(d.paid_at) + (d.method ? " (" + d.method + ")" : "") + "\nBalance due: £0.00" : "\nBalance due: " + gbp(d.due)}\n\nView or download it any time in your portal: ${site}/portal\n\nKind regards,\nNextGen Chartered Accountant\n\n${FIRM.vat}\n${FIRM.legal}`;
   const html = `<div style="background:#f2f4f7;padding:24px 10px;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif">
 <div style="max-width:720px;margin:0 auto 16px;color:#101828;font-size:15px;line-height:1.6">Dear ${esc(d.to.name)},<br><br>${intro}${note ? "<br><br>" + esc(note).replace(/\n/g, "<br>") : ""}</div>
@@ -172,4 +174,21 @@ export async function autoSendPaidInvoice(env, request, id) {
     if (st.invoice_auto_send !== "1") return;
     await sendInvoiceEmail(env, request, id, "auto");
   } catch (e) { console.log("auto invoice", e && e.message); }
+}
+
+// Payment reminders for an unpaid invoice: at most PAY_REMINDERS, counted on the invoice.
+export const PAY_REMINDERS = 3;
+export async function remindPayment(env, request, id, actor) {
+  for (const col of ["pay_reminders INTEGER NOT NULL DEFAULT 0", "pay_reminded_at TEXT"]) { try { await env.DB.prepare("ALTER TABLE invoices ADD COLUMN " + col).run(); } catch (e) { /* already there */ } }
+  const inv = await env.DB.prepare("SELECT * FROM invoices WHERE id = ?").bind(id).first();
+  if (!inv) return { error: "Invoice not found.", status: 404 };
+  if (inv.status !== "unpaid") return { error: "This invoice is not waiting for payment." };
+  if (inv.client_says_paid_at) return { error: "The client says they have paid. Check your bank before reminding them." };
+  const n = inv.pay_reminders || 0;
+  if (n >= PAY_REMINDERS) return { error: `${PAY_REMINDERS} payment reminders have already been sent. Please call or WhatsApp the client instead.` };
+  const r = await sendInvoiceEmail(env, request, id, actor, "", n + 1);
+  if (r.error) return r;
+  await env.DB.prepare("UPDATE invoices SET pay_reminders = ?, pay_reminded_at = ? WHERE id = ?").bind(n + 1, nowIso(), id).run();
+  await audit(env, request, actor, "payment_reminder", `${inv.number} (${n + 1}/${PAY_REMINDERS})`);
+  return { ok: true, sent: n + 1, max: PAY_REMINDERS };
 }

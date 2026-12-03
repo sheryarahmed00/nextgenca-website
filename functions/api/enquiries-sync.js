@@ -127,6 +127,8 @@ export async function onRequestPost({ request, env }) {
       }
       for (let j = 0; j < gone.length; j += 40) await env.DB.batch(gone.slice(j, j + 40));
     }
+    // when each mailbox last reported in: the "client is waiting" reminder only trusts fresh mailboxes
+    await env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind("mailbox_sync_" + mailbox, nowIso()).run();
     await maybeRunReminders(env, request);
     await autoRefund(env); await maybeSendStatements(env); // partner portal housekeeping
     await maybeNagWaiting(env, { force: env.DEV_MODE === "1" && b.nag_force === true });

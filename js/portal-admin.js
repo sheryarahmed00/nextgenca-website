@@ -559,9 +559,13 @@
       ev.preventDefault(); const f = ev.target; const box = f.querySelector(".m"); busy(f, true); msg(box, "");
       const fd = Object.fromEntries(new FormData(f));
       fd.checklist = String(fd.checklist || "").split("\n"); fd.paid = fd.paid === "1"; fd.no_kyc = fd.no_kyc === "1"; fd.with_letter = fd.with_letter === "1";
+      fd.no_email = fd.no_email === "1";
+      fd.lines = String(fd.lines_text || "").split("\n").map(x => x.split("|")).filter(x => x.length >= 2 && x[0].trim()).map(x => ({ label: x[0].trim(), amount: x[x.length - 1].trim() })); delete fd.lines_text;
+      if (fd.lines.length && !fd.fee) fd.fee = "";
       try {
         const r = await api("/api/admin/quotes", { method: "POST", body: fd });
-        const wasInvite = fd.kind === "invite"; f.reset(); fillCk(); setKind(); msg(box, (wasInvite ? "Portal invite " : "Quote ") + r.number + " created and emailed to the client.", true);
+        const wasInvite = fd.kind === "invite"; f.reset(); fillCk(); setKind();
+        msg(box, (wasInvite ? "Portal invite " : "Quote ") + r.number + (r.emailed ? " created and emailed to the client." : " created – not emailed. Share this link with the client: " + r.link), true);
         loadQuotes(); openQuote(r.id);
       } catch (e) { msg(box, e.message); }
       busy(f, false);

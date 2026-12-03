@@ -24,7 +24,12 @@ export async function invoiceData(env, id, clientId = null) {
   // from the quote's scope keep what was bought; leave out process notes ("After acceptance we will…", totals, VAT notes)
   const detail = String(inv.service ? inv.scope || "" : "").split(/\n+/).map(x => x.trim()).filter(x => x && x.length <= 160
     && !/^(after|once|then|scope is|total|registration work|work (begins|starts)|we will|please|payment|note)/i.test(x) && !/no vat (is )?charged/i.test(x)).join("\n");
-  const lines = [{ title, detail, pence: inv.amount_pence }];
+  let lines = [{ title, detail, pence: inv.amount_pence }];
+  try {
+    const qq = await env.DB.prepare("SELECT lines FROM quotes WHERE invoice_number = ?").bind(inv.number).first();
+    const ql = qq && qq.lines ? JSON.parse(qq.lines) : [];
+    if (ql.length && ql.reduce((t, l) => t + l.pence, 0) === inv.amount_pence) lines = ql.map(l => ({ title: l.label, detail: "", pence: l.pence }));
+  } catch (e) { /* older database */ }
   if (fee && inv.status === "paid") lines.push({ title: /direct debit/i.test(inv.paid_method) ? "Direct Debit processing fee" : "Card processing fee", detail: "Paid by the client on top of the fee", pence: fee });
   const total = lines.reduce((t, l) => t + l.pence, 0);
   return {

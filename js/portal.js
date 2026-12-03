@@ -41,6 +41,8 @@
         $("qHello").textContent = "Dear " + q.name + ", thank you for choosing NextGen Chartered Accountant.";
         $("qService").textContent = q.service + (q.period ? " (" + q.period + ")" : "");
         $("qFee").textContent = q.fee + (q.paid ? " (already paid, thank you)" : "");
+        document.querySelectorAll(".qline").forEach(x => x.remove());
+        if ((q.lines || []).length) { q.lines.forEach(l => $("qFeeRow").before(el("div", { class: "qline" }, el("span", {}, l.label), el("b", {}, l.amount)))); $("qFeeRow").firstElementChild.textContent = "Total (no VAT)"; }
         $("qValid").textContent = date(q.valid_until);
         if (q.scope || q.deliverDays) { $("qScope").textContent = (q.scope || "") + (q.deliverDays ? (q.scope ? "\n\n" : "") + "Delivery: within " + q.deliverDays + " working day" + (q.deliverDays === 1 ? "" : "s") + " of receiving everything we need from you." : ""); $("qScopeBox").classList.remove("hide"); }
         if (q.invite) {

@@ -825,7 +825,14 @@ async function createQuote(env, request, s) {
   const name = cleanText(b.name, 120);
   const service = cleanText(b.service, 120);
   const invite = b.kind === "invite";
-  const pence = invite ? 0 : parsePence(b.fee);
+  // optional line items: [{ label, amount }] – the fee is their total, and they are listed in the scope, letter and invoice
+  const lines = invite ? [] : (Array.isArray(b.lines) ? b.lines : []).map(l => ({ label: cleanText(l && l.label, 160), pence: parsePence(l && l.amount) })).filter(l => l.label && l.pence > 0).slice(0, 12);
+  let pence = invite ? 0 : parsePence(b.fee);
+  if (lines.length) {
+    const sum = lines.reduce((t, l) => t + l.pence, 0);
+    if (pence && pence !== sum) return bad(`The line items add up to ${gbp(sum)}, not ${gbp(pence)}. Please check.`);
+    pence = sum;
+  }
   if (!name) return bad("Enter the client's name.");
   if (!email) return bad("Enter a valid email.");
   if (!service) return bad("Choose the service.");
@@ -843,20 +850,23 @@ async function createQuote(env, request, s) {
   const c = await env.DB.prepare("SELECT id FROM clients WHERE email = ?").bind(email).first();
   const r = await env.DB.prepare(`INSERT INTO quotes (number, token_hash, email, name, company, phone, service, period, scope, checklist, fee_pence, status, valid_until, created_by, created_at, client_id, prepaid, kind, due_date, due_label, no_kyc, with_letter) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'sent', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(number, await hmac(env, "q:" + token), email, name, cleanText(b.company, 150) || null, cleanText(b.phone, 40) || null, service,
-      cleanText(b.period, 80) || null, cleanText(b.scope, 3000) || null, JSON.stringify(checklist), pence,
+      cleanText(b.period, 80) || null, (lines.length ? lines.map(l => l.label + " — " + gbp(l.pence)).join("\n") + "\nTotal payable: " + gbp(pence) + " (no VAT)" + (cleanText(b.scope, 3000) ? "\n\n" + cleanText(b.scope, 3000) : "") : cleanText(b.scope, 3000)) || null, JSON.stringify(checklist), pence,
       new Date(Date.now() + days * 864e5).toISOString(), s.email, now, c ? c.id : null, prepaid, invite ? "invite" : "quote", cleanDate(b.due_date) || null, cleanDate(b.due_date) ? (cleanText(b.due_label, 80) || null) : null, noKyc, withLetter).run();
   { const dd = Math.round(Number(b.deliver_days)); if (dd > 0 && dd <= 365) await env.DB.prepare("UPDATE quotes SET deliver_days = ? WHERE id = ?").bind(dd, r.meta.last_row_id).run(); }
   const id = r.meta.last_row_id;
+  if (lines.length) await env.DB.prepare("UPDATE quotes SET lines = ? WHERE id = ?").bind(JSON.stringify(lines), id).run();
   for (const o of old.results) {
     await env.DB.prepare("UPDATE quotes SET status = 'replaced', closed_at = ? WHERE id = ?").bind(now, o.id).run();
     await quoteEvent(env, o.id, "replaced", `by ${number}`);
   }
   await quoteEvent(env, id, "created", `${service} ${invite ? "invite (no fee)" : gbp(pence) + (prepaid ? " (already paid)" : "")}${noKyc ? " · no ID check" : ""}${withLetter ? " · with engagement letter" : ""} by ${s.email}`);
   const q = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(id).first();
-  await sendQuoteEmail(env, q, token);
-  await quoteEvent(env, id, "emailed", email);
+  const link = (env.SITE_URL || "https://nextgenca.co.uk") + "/portal?quote=" + token;
+  const noEmail = b.no_email === true || b.no_email === "on" || b.no_email === "1";
+  if (noEmail) await quoteEvent(env, id, "not emailed", "link to be shared by staff");
+  else { await sendQuoteEmail(env, q, token); await quoteEvent(env, id, "emailed", email); }
   await audit(env, request, s.email, invite ? "invite_created" : "quote_created", `${number} ${email} ${service}${invite ? "" : " " + gbp(pence)}`);
-  return json({ ok: true, id, number });
+  return json({ ok: true, id, number, fee: gbp(pence), lines: lines.map(l => ({ label: l.label, amount: gbp(l.pence) })), emailed: !noEmail, link, replaced: old.results.map(o => o.number) });
 }
 
 async function getQuote(env, id) {

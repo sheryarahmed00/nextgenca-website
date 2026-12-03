@@ -133,6 +133,9 @@
             <label id="qCkLabel">Documents the client must upload after paying (one per line)</label>
             <textarea name="checklist" id="qChecklist" style="min-height:90px"></textarea>
             <label class="row" id="qPaidBox" style="font-weight:600;margin-top:12px"><input type="checkbox" name="paid" value="1" style="width:auto"> Client has already paid this fee (no payment step: after the ID check they only sign the engagement letter, then upload documents)</label>
+            <label style="margin-top:12px">Line items (optional – one per line: description | amount). The fee becomes their total.</label>
+            <textarea name="lines_text" rows="3" placeholder="Company accounts and corporation tax | 350&#10;Companies House DS01 fee | 13"></textarea>
+            <label class="row" style="font-weight:600;margin-top:12px"><input type="checkbox" name="no_email" value="1" style="width:auto"> Don't email the client – I will share the quote link myself (the link is shown after saving)</label>
             <label class="row" style="font-weight:600;margin-top:12px" id="qWithLetterRow"><input type="checkbox" name="with_letter" value="1" style="width:auto"> Send the engagement letter with this quote – the client reads the letter on the quote page and signs it when they accept (no separate signing step).</label>
             <label class="row" style="font-weight:600;margin-top:12px"><input type="checkbox" name="no_kyc" value="1" style="width:auto"> No ID check (KYC) for this client – only for a one-off consultation or similar. They skip the ID step and go straight to signing and paying.</label>
             <p style="margin-top:12px"><button class="btn" type="submit" id="qSubmit">Create and email quote</button></p>
@@ -269,7 +272,7 @@
   </section>
 </main>
 <script src="/js/portal-common.js?v=20261202w"></script>
-<script src="/js/portal-admin.js?v=20261203c"></script>
+<script src="/js/portal-admin.js?v=20261203d"></script>
 <script src="/js/portal-today.js?v=20261202a"></script>
 <script src="/js/passkey-ui.js?v=1"></script>
 <script src="/js/vendor/qrcode.js?v=1"></script>

@@ -37,9 +37,9 @@
 
   function caseTable(list, showPartner) {
     return table([
-      ["No.", c => el("b", {}, c.ref)],
+      ["No.", c => el("b", { style: "cursor:pointer;text-decoration:underline", title: "Open case", onclick: ev => { const d = ev.target.closest("tr").querySelector("details[data-case]"); if (d) { d.open = !d.open; } } }, c.ref)],
       ...(showPartner ? [["Partner", c => c.partner_name]] : []),
-      ["Applicant / client", c => el("span", {}, c.applicant_name, c.is_task ? el("div", { class: "p-note" }, "the firm's own client") : [el("br"), el("small", { class: "muted" }, c.applicant_email + (c.applicant_phone ? " · " + c.applicant_phone : ""))])],
+      ["Applicant / client", c => el("span", { style: "cursor:pointer", title: "Open case", onclick: ev => { if (ev.target.closest("a,button")) return; const d = ev.target.closest("tr").querySelector("details[data-case]"); if (d) d.open = !d.open; } }, el("b", { style: "text-decoration:underline" }, c.applicant_name), c.is_task ? el("div", { class: "p-note" }, "the firm's own client") : [el("br"), el("small", { class: "muted" }, c.applicant_email + (c.applicant_phone ? " · " + c.applicant_phone : ""))])],
       ["Service", c => el("span", {}, c.service_label, c.period ? el("div", { class: "p-note" }, c.period) : "", c.due_date ? el("div", { class: "p-note", style: "font-weight:700" }, "Needed by " + date(c.due_date)) : "", c.note ? el("div", { class: "p-note" }, "Note: " + c.note) : "")],
       ["Status", c => el("span", {}, pill(c.status), c.status_note ? el("div", { class: "p-note" }, c.status_note) : "", c.result ? el("div", { class: "p-note" }, "Result: " + c.result) : "")],
       ["Fee", c => gbp(c.fee_pence + c.gov_pence) + (c.refunded ? " (returned)" : c.charged ? "" : c.started ? " (not billed yet)" : " (waiting)")],
@@ -71,8 +71,38 @@
       catch (e) { msg(m, e.message); dbtn.disabled = false; }
     } }, "Send document to partner");
     const docs = (c.docs || []).map(d => el("div", { class: "p-note" }, d.from_partner ? "From partner: " : "From us: ", el("a", { href: "/api/admin/partners/cases/docs/" + d.id }, "⬇ " + d.title)));
-    return el("details", {}, el("summary", { style: "cursor:pointer;font-weight:600" }, "Update"), el("div", { style: "display:grid;gap:6px;min-width:230px;margin-top:6px" }, st, note, res, fee, el("div", { class: "p-row" }, save, refund),
+    const ck = el("div", { style: "display:grid;gap:6px" }, el("small", { class: "muted" }, "Loading checklist…"));
+    const det = el("details", { "data-case": c.id }, el("summary", { style: "cursor:pointer;font-weight:600" }, "Open case"), el("div", { style: "display:grid;gap:6px;min-width:260px;margin-top:6px" },
+      el("b", {}, "What we need from the applicant"), ck,
+      el("hr", { style: "border:0;border-top:1px solid var(--rule);width:100%" }), st, note, res, fee, el("div", { class: "p-row" }, save, refund),
       el("hr", { style: "border:0;border-top:1px solid var(--rule);width:100%" }), docs, dtitle, dfile, dbtn, m));
+    det.addEventListener("toggle", () => { if (det.open) loadChecklist(c, ck); });
+    return det;
+  }
+
+  // The applicant's checklist inside the case: tick off, remove, add by hand, fill the standard list, send a reminder (the partner is copied).
+  async function loadChecklist(c, box) {
+    const m = el("div", { class: "m", role: "status" });
+    let r;
+    try { r = await api("/api/admin/partners/cases/" + c.id + "/checklist"); } catch (e) { box.replaceChildren(el("small", { class: "muted" }, e.message)); return; }
+    if (!r.client_id) { box.replaceChildren(el("small", { class: "muted" }, "The checklist appears once the applicant has opened their portal (after the ID check link).")); return; }
+    const cid = r.client_id, again = () => loadChecklist(c, box);
+    const run = async (fn, okText) => { try { await fn(); if (okText) window.alert(okText); again(); } catch (e) { msg(m, e.message); } };
+    const add = el("textarea", { placeholder: "Add items by hand, one per line", style: "min-height:60px" });
+    const openN = r.items.filter(i => !i.done_at).length;
+    box.replaceChildren(
+      r.items.length ? el("div", {}, r.items.map(i => el("div", { class: "p-row", style: "justify-content:space-between;gap:6px;border-bottom:1px solid var(--rule);padding:4px 0" },
+        el("span", { style: i.done_at ? "color:var(--muted);text-decoration:line-through" : "" }, (i.done_at ? "✓ " : "○ ") + i.label),
+        el("span", { class: "p-row", style: "gap:4px;flex-wrap:nowrap" },
+          el("button", { class: "btn small", type: "button", onclick: () => run(() => api("/api/admin/checklist/" + i.id, { method: "PUT", body: { done: !i.done_at } })) }, i.done_at ? "Reopen" : "Received"),
+          el("button", { class: "btn small danger", type: "button", title: "Remove", onclick: () => { if (confirm("Remove \u201c" + i.label + "\u201d?")) run(() => api("/api/admin/checklist/" + i.id, { method: "DELETE" })); } }, "✕")))))
+        : el("small", { class: "muted" }, "Nothing on the checklist yet."),
+      add,
+      el("div", { class: "p-row", style: "gap:6px" },
+        el("button", { class: "btn small", type: "button", onclick: () => { if (add.value.trim()) run(() => api("/api/admin/clients/" + cid + "/checklist", { method: "POST", body: { labels: add.value.split("\n") } })); } }, "Add"),
+        el("button", { class: "btn small", type: "button", onclick: () => run(() => api("/api/admin/clients/" + cid + "/checklist/auto", { method: "POST", body: {} })) }, "Fill standard list"),
+        openN ? el("button", { class: "btn small gold", type: "button", onclick: () => { if (confirm("Email " + c.applicant_name + " a reminder for " + openN + " open item(s)? The partner firm is copied.")) run(() => api("/api/admin/clients/" + cid + "/checklist/remind", { method: "POST", body: {} }), "Reminder sent."); } }, "Send reminder") : ""),
+      m);
   }
 
   async function open(id) {

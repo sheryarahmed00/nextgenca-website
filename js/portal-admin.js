@@ -304,6 +304,9 @@
         ckAct(it, "Remove", () => { if (!confirm("Remove \u201c" + it.label + "\u201d from the checklist?")) return; return api("/api/admin/checklist/" + it.id, { method: "DELETE" }); })))
         : el("p", { class: "muted" }, "Nothing on the checklist."),
       ckAdd,
+      el("button", { class: "btn small", type: "button", style: "margin-top:6px;margin-right:8px", onclick: async ev => {
+        ev.target.disabled = true;
+        try { const r = await api("/api/admin/clients/" + id + "/checklist/auto", { method: "POST", body: {} }); alert(r.added ? r.added + " item(s) added for this client's open work." : "The checklist already has everything for this client's open work."); openClient(id); } catch (e) { alert(e.message); ev.target.disabled = false; } } }, "Fill checklist for this work"),
       el("button", { class: "btn small", type: "button", style: "margin-top:6px", onclick: async () => {
         if (!ckAdd.value.trim()) return;
         try { await api("/api/admin/clients/" + id + "/checklist", { method: "POST", body: { labels: ckAdd.value.split("\n") } }); openClient(id); } catch (e) { alert(e.message); } } }, "Add to checklist"));

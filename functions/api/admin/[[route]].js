@@ -9,7 +9,7 @@ import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, cleanDate, getSession, audit,
   checkUpload, sniffOk, downloadResponse, nowIso, sendEmail, storeUpload,
   getSettings, renderLetter, sha256, nextInvoiceNumber, parsePence, gbp,
-  SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, DEFAULT_LETTER, files, randomToken, hmac, FIRM_DOC_TYPES, ensureDocExtras, nextCertRef,
+  SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, smartChecklist, addChecklist, DEFAULT_LETTER, files, randomToken, hmac, FIRM_DOC_TYPES, ensureDocExtras, nextCertRef,
   isAdminEmail,
 } from "../../_shared/portal.js";
 import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
@@ -18,7 +18,7 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic } from "../../_shared/chat.js";
 import { ensureLetters, newLetterId, newLetterKey, cleanLetter, nextLetterRef, letterRow } from "../../_shared/letters.js";
 import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } from "../../_shared/referrals.js";
-import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES } from "../../_shared/partners.js";
+import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES, partnerChecklist } from "../../_shared/partners.js";
 export async function onRequest(context) {
   const { request, env, params } = context;
   try {
@@ -98,6 +98,18 @@ export async function onRequest(context) {
       await env.DB.batch(items.map(label => env.DB.prepare("INSERT INTO checklist (client_id, engagement_id, label, created_at) VALUES (?, NULL, ?, ?)").bind(id, label, now)));
       await audit(env, request, s.email, "checklist_added", `client#${id} ${items.join("; ")}`.slice(0, 500));
       return json({ ok: true, added: items.length });
+    }
+    // smart fill: the checklist each open piece of work needs (work lines and open partner cases), adding only what is missing
+    if ((x = route.match(/^clients\/(\d+)\/checklist\/auto$/)) && m === "POST") {
+      const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(Number(x[1])).first();
+      if (!c) return bad("Client not found.", 404);
+      let labels = [];
+      for (const sv of (await env.DB.prepare("SELECT service FROM services WHERE client_id = ? AND status NOT IN ('Completed', 'Submitted')").bind(c.id).all()).results) labels.push(...smartChecklist(sv.service, c));
+      try { await ensurePartnerSchema(env); for (const pc of (await env.DB.prepare("SELECT service FROM partner_cases WHERE LOWER(applicant_email) = LOWER(?) AND status NOT IN ('Completed', 'Cancelled')").bind(c.email).all()).results) labels.push(...partnerChecklist(pc.service, c)); } catch (e) {}
+      if (!labels.length) return bad("No open work with a standard checklist. Add the items by hand.");
+      const added = await addChecklist(env, c.id, labels);
+      await audit(env, request, s.email, "checklist_auto", `client#${c.id} ${added} item(s)`);
+      return json({ ok: true, added });
     }
     // manual reminder: one email listing every open checklist item (partner firm copied by sendEmail)
     if ((x = route.match(/^clients\/(\d+)\/checklist\/remind$/)) && m === "POST") {
@@ -568,6 +580,8 @@ async function saveService(env, request, s, clientId, serviceId) {
     if ((existing.due_date || null) !== due) await env.DB.prepare("DELETE FROM reminders WHERE service_id = ?").bind(serviceId).run();
   } else {
     const r = await env.DB.prepare("INSERT INTO services (service, period, notes, status, start_date, completed_date, fee, due_date, due_label, updated_at, client_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(...vals, clientId, nowIso()).run();
+    // new work: its checklist comes with it (only items the client does not already have)
+    if (!["Completed", "Submitted"].includes(status)) { try { const cl = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(clientId).first(); await addChecklist(env, clientId, smartChecklist(service, cl || {})); } catch (e) { console.log("auto checklist", e && e.message); } }
     id = r.meta.last_row_id;
   }
   await audit(env, request, s.email, serviceId ? "service_updated" : "service_added", `#${id} client#${clientId} ${service} ${status}`);

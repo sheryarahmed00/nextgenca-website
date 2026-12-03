@@ -75,14 +75,64 @@ Either of us can end this engagement in writing. Fees for work already done rema
 
 By signing below you confirm that you have read and agree to these terms.`;
 export const DEFAULT_CHECKLIST = {
-  "Self Assessment tax return": ["P60 or payslips", "Bank interest statements", "Details of any other income", "Pension contributions"],
-  "Landlord tax return": ["Rent received statements", "Mortgage interest statement", "Letting agent statements", "Repair and running cost receipts"],
-  "Annual accounts for Companies House": ["Business bank statements for the year", "Payment provider reports (e.g. Stripe)", "Business expense details", "Loans and director loan details"],
   "Limited company accounts and corporation tax": ["Business bank statements for the year", "Sales and purchase invoices", "Previous year accounts (if any)", "Loans and director loan details"],
-  "VAT returns": ["Sales invoices for the quarter", "Purchase receipts for the quarter", "Bank statements for the quarter"],
-  "Payroll": ["Employee list with start dates", "P45s for new starters", "Hours or salary for each employee"],
+  "Annual accounts for Companies House": ["Business bank statements for the year", "Payment provider reports (e.g. Stripe)", "Business expense details", "Loans and director loan details"],
+  "Corporation tax return (CT600)": ["Company accounts for the year (or bank statements)", "Company UTR", "Details of assets bought (for capital allowances)"],
+  "Dormant company accounts": ["Confirmation the company did not trade", "Company authentication code"],
+  "Sole trader and partnership accounts": ["Bank statements for the year", "Sales records", "Expense receipts", "Your UTR"],
+  "Self Assessment tax return": ["Your UTR and National Insurance number", "P60 or payslips", "Bank interest statements", "Details of any other income", "Pension contributions"],
+  "Landlord tax return": ["Your UTR", "Rent received statements", "Mortgage interest statement", "Letting agent statements", "Repair and running cost receipts"],
+  "Capital gains tax and 60-day property return": ["Purchase completion statement", "Sale completion statement", "Costs of improvements", "Your UTR (if you have one)"],
+  "UK tax for non-residents": ["Passport", "Country of residence and tax number", "Details of UK income", "Your UTR (if you have one)"],
   "Bookkeeping": ["Bank statements", "Sales invoices", "Purchase receipts"],
+  "Catch-up bookkeeping": ["Bank statements for the whole period", "Sales invoices", "Purchase receipts"],
+  "VAT registration": ["Company number and UTR (or your UTR if self-employed)", "Expected turnover for the next 12 months", "Date of your first VAT-able sale", "Business bank details", "Proof of business activity (contract, invoice or order)"],
+  "VAT registration (non-UK business)": ["Home country VAT/tax number", "Company registration extract in English (or an English translation)", "Two documents showing the director's home address", "UK customer contract or purchase order", "Expected date of first UK sale", "Bank details for VAT refunds"],
+  "VAT returns": ["Sales invoices for the quarter", "Purchase receipts for the quarter", "Bank statements for the quarter"],
+  "Making Tax Digital": ["Access to your accounting software", "Your Government Gateway or VAT details"],
+  "Payroll": ["Employee list with start dates", "P45s for new starters", "Hours or salary for each employee"],
+  "Director-only payroll": ["Director's National Insurance number and date of birth", "Salary amount", "PAYE reference (if registered)"],
+  "Payslips, P45, P60 and P11D": ["Employee details", "Pay for each period", "Benefits in kind (for P11D)"],
+  "Auto-enrolment pensions": ["Employee list with ages and pay", "Pension provider details (if any)", "PAYE reference"],
+  "CIS returns": ["Subcontractor names and UTRs", "Payments to each subcontractor", "Materials costs"],
+  "Company formation": ["Proposed company name", "Director and shareholder details", "Registered office address", "What the company will do"],
+  "Companies House filing and confirmation statement": ["Company authentication code", "Any changes to directors or shareholders"],
+  "Director and shareholder changes": ["Details and date of the change", "Company authentication code"],
+  "Closing a company": ["Final bank statements", "Confirmation all debts are paid", "Company authentication code"],
+  "HMRC registrations": ["National Insurance number", "Phone number", "Date you started trading and what your business does", "Trading name and business address (if different from home)", "Existing UTR (if you have one)"],
+  "HMRC letters, enquiries and penalties": ["Copy of the HMRC letter", "Any earlier letters or replies"],
+  "Accountant's letter / income certificate": ["Latest tax return or SA302", "Who the letter is for (lender or landlord)", "Recent bank statements"],
+  "Management accounts": ["Bank statements for the period", "Sales and purchase invoices", "Access to your accounting software"],
+  "Cash flow forecast and budget": ["Last 12 months bank statements", "Expected sales and costs"],
+  "Business plan": ["Business idea and goals", "Expected sales and costs", "Funding needed"],
+  "Business tax planning": ["Latest accounts or tax return", "Expected income this year"],
+  "Salary and dividends planning": ["Latest company accounts", "Director's other income"],
+  "Sole trader to limited company switch": ["Latest sole trader accounts", "Your UTR and National Insurance number", "Proposed company name"],
+  "Accounting software setup": ["Bank accounts to connect", "Opening balances"],
 };
+
+// Looks like a business set up outside the UK: a foreign company suffix, or a country email domain other than .uk.
+export function looksOverseas(client = {}) {
+  const co = String(client.company || "");
+  if (/[\s,](d\.?\s?o\.?\s?o|gmbh|s\.?a\.?r\.?l|s\.?a\.?s|b\.?v|n\.?v|s\.?p\.?a|s\.?r\.?l|sp\.? z o\.?\s?o|a\/s|aps|oy|ab|kft|s\.?r\.?o|pty(\s+ltd)?|llc|inc|fzco|fze|pvt(\s+ltd)?)\.?\s*$/i.test(co)) return true;
+  const tld = (String(client.email || "").toLowerCase().split("@")[1] || "").split(".").pop();
+  return !!tld && tld.length === 2 && tld !== "uk";
+}
+// The checklist for a piece of work, picked for this client (e.g. the non-UK VAT list for an overseas company).
+export function smartChecklist(service, client = {}) {
+  const svc = String(service || "");
+  if (/^VAT registration/i.test(svc) && looksOverseas(client)) return DEFAULT_CHECKLIST["VAT registration (non-UK business)"].slice();
+  return (DEFAULT_CHECKLIST[svc] || []).slice();
+}
+// Adds the items this client does not already have (same wording, open or done). Returns how many were added.
+export async function addChecklist(env, clientId, labels, engagementId = null) {
+  const have = new Set((await env.DB.prepare("SELECT label FROM checklist WHERE client_id = ?").bind(clientId).all()).results.map(x => x.label.trim().toLowerCase()));
+  const add = [...new Set(labels.map(l => String(l).trim().slice(0, 150)).filter(Boolean))].filter(l => !have.has(l.toLowerCase()));
+  if (!add.length) return 0;
+  const now = nowIso();
+  await env.DB.batch(add.map(label => env.DB.prepare("INSERT INTO checklist (client_id, engagement_id, label, created_at) VALUES (?, ?, ?, ?)").bind(clientId, engagementId, label, now)));
+  return add.length;
+}
 
 import { pushForEmail } from "./push.js";
 

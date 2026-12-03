@@ -721,12 +721,12 @@
       }],
     ], items, "No orders.");
   }
-  // all orders with amounts; tabs All / In progress / Monthly / Closed
+  // all orders with amounts; tabs All / Awaiting payment / In progress / Monthly / Closed
   let orderTab = "all", orderData = null;
   $("orderSearch").addEventListener("input", () => orderData && showOrders());
   function showOrders() {
     const r = orderData, q = $("orderSearch").value.trim().toLowerCase();
-    const tabs = [["all", "All"], ["In progress", "In progress"], ["Monthly", "Monthly"], ["Closed", "Closed"]];
+    const tabs = [["all", "All"], ["Awaiting payment", "Awaiting payment"], ["In progress", "In progress"], ["Monthly", "Monthly"], ["Closed", "Closed"]];
     $("orderTabs").replaceChildren(...tabs.map(([k, l]) => el("button", { type: "button", class: "btn small" + (k === orderTab ? "" : " line"), style: "margin-right:6px", onclick: () => { orderTab = k; showOrders(); } }, l + " (" + r.totals[k].n + ")")));
     const t = r.totals[orderTab];
     $("orderTotals").textContent = t.n + " order" + (t.n === 1 ? "" : "s") + " · total " + gbp(t.total) + " · paid " + gbp(t.paid) + " · still to collect " + gbp(t.total - t.paid);
@@ -745,7 +745,8 @@
         return f;
       }],
       ["Order is", o => {
-        const sel = el("select", { style: "width:auto" }, r.states.map(x => el("option", { value: x, selected: x === o.state ? "" : null }, x)));
+        // "Awaiting payment" is set by the system (quote accepted, invoice unpaid) and moves to In progress once paid
+        const sel = el("select", { style: "width:auto" }, (r.states.includes(o.state) ? r.states : [o.state, ...r.states]).map(x => el("option", { value: x, selected: x === o.state ? "" : null }, x)));
         sel.addEventListener("change", async () => { sel.disabled = true; try { await api("/api/admin/orders/state", { method: "PUT", body: { src: o.src, id: o.id, state: sel.value } }); await loadOrders(); } catch (e) { alert(e.message); sel.disabled = false; } });
         return sel;
       }],

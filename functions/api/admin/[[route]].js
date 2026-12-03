@@ -715,7 +715,7 @@ async function allOrders(env) {
     out.push({ src: "eng", id: e.id, ref: e.invoice || "Agreement #" + e.id, source: "Quote / agreement", client_id: e.client_id, client: e.name, company: e.company, email: e.email,
       service: e.service, period: e.period, amount: e.amount_pence ?? e.fee_pence, paid: e.inv_status === "paid", pay: e.inv_status === "paid" ? "Paid" : e.inv_status === "cancelled" ? "Cancelled" : e.invoice ? "Unpaid" : "No invoice",
       paid_at: e.paid_at, placed: e.created_at, work: [...new Set(work)].join(", ") || (e.letter === "signed" ? "Letter signed" : "Letter to sign"),
-      state: track.get("eng:" + e.id) || (done || e.inv_status === "cancelled" ? "Closed" : "In progress") });
+      state: track.get("eng:" + e.id) || (done || e.inv_status === "cancelled" ? "Closed" : e.inv_status === "unpaid" ? "Awaiting payment" : "In progress") });
   }
   const po = (await env.DB.prepare("SELECT o.*, c.name, c.company, c.email FROM orders o JOIN clients c ON c.id = o.client_id ORDER BY o.id DESC LIMIT 300").all()).results;
   for (const o of po) out.push({ src: "order", id: o.id, ref: "Order #" + o.id, source: "Client portal request", client_id: o.client_id, client: o.name, company: o.company, email: o.email,
@@ -730,7 +730,7 @@ async function allOrders(env) {
   }
   out.sort((a, b) => String(b.placed).localeCompare(String(a.placed)));
   const sum = st => out.filter(o => !st || o.state === st).reduce((t, o) => ({ n: t.n + 1, total: t.total + (o.amount || 0), paid: t.paid + (o.paid ? o.amount || 0 : 0) }), { n: 0, total: 0, paid: 0 });
-  return json({ items: out, states: ORDER_STATES, totals: { all: sum(), "In progress": sum("In progress"), Monthly: sum("Monthly"), Closed: sum("Closed") }, orderStatuses: ORDER_STATUSES });
+  return json({ items: out, states: ORDER_STATES, totals: { all: sum(), "Awaiting payment": sum("Awaiting payment"), "In progress": sum("In progress"), Monthly: sum("Monthly"), Closed: sum("Closed") }, orderStatuses: ORDER_STATUSES });
 }
 async function setOrderState(env, request, s) {
   await ensureOrderTrack(env);

@@ -99,6 +99,19 @@ export async function onRequest(context) {
       await audit(env, request, s.email, "checklist_added", `client#${id} ${items.join("; ")}`.slice(0, 500));
       return json({ ok: true, added: items.length });
     }
+    // manual reminder: one email listing every open checklist item (partner firm copied by sendEmail)
+    if ((x = route.match(/^clients\/(\d+)\/checklist\/remind$/)) && m === "POST") {
+      const c = await env.DB.prepare("SELECT id, name, email FROM clients WHERE id = ?").bind(Number(x[1])).first();
+      if (!c) return bad("Client not found.", 404);
+      const open = (await env.DB.prepare("SELECT label FROM checklist WHERE client_id = ? AND done_at IS NULL ORDER BY id").bind(c.id).all()).results;
+      if (!open.length) return bad("Nothing is open on the checklist.");
+      const site = env.SITE_URL || "https://nextgenca.co.uk";
+      const ok = await sendEmail(env, c.email, "A quick reminder from NextGen",
+        `Dear ${c.name},\n\nA friendly reminder: we are waiting for the following from you so we can carry on with your work.\n\n${open.map(o => "  - " + o.label).join("\n")}\n\nYou can upload everything in your client portal:\n${site}/portal\n\nIf you have already sent this, or something has changed, just reply to this email.\n\nKind regards,\nNextGen Chartered Accountant`);
+      if (!ok) return bad("The email could not be sent. Please try again.");
+      await audit(env, request, s.email, "checklist_reminder_sent", `client#${c.id} ${open.length} item(s)`);
+      return json({ ok: true, items: open.length });
+    }
     if ((x = route.match(/^checklist\/(\d+)$/)) && (m === "PUT" || m === "DELETE")) {
       const it = await env.DB.prepare("SELECT * FROM checklist WHERE id = ?").bind(Number(x[1])).first();
       if (!it) return bad("Item not found.", 404);

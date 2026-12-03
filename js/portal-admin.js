@@ -292,7 +292,12 @@
     const ckAct = (it, label, fn) => el("button", { class: "btn small" + (label === "Remove" ? " danger" : ""), type: "button", style: "margin-left:8px", onclick: async () => {
       try { await fn(); openClient(id); } catch (e) { alert(e.message); } } }, label);
     const checklist = el("div", {}, el("h3", { style: "margin-top:18px" }, "Document checklist"),
-      el("p", { class: "muted" }, "The client is reminded about every open item automatically (see Settings → chasers). For partner clients, the partner firm is copied on every email."),
+      el("p", { class: "muted" }, "Press \u201cSend reminder\u201d to email the client every open item. For partner clients, the partner firm is copied on every email."),
+      d.checklist.some(it => !it.done_at) ? el("button", { class: "btn small", type: "button", style: "margin-bottom:8px", onclick: async ev => {
+        const n = d.checklist.filter(it => !it.done_at).length;
+        if (!confirm("Email " + c.name + " a reminder for " + n + " open item(s)?")) return;
+        ev.target.disabled = true;
+        try { await api("/api/admin/clients/" + id + "/checklist/remind", { method: "POST", body: {} }); alert("Reminder sent."); openClient(id); } catch (e) { alert(e.message); ev.target.disabled = false; } } }, "Send reminder") : null,
       d.checklist.length ? d.checklist.map(it => el("div", { class: "todo" + (it.done_at ? " done" : "") }, el("b", {}, (it.done_at ? "✓ " : "○ ") + it.label),
         it.done_at ? el("small", { class: "muted" }, date(it.done_at)) : el("small", { class: "muted" }, "Waiting"),
         ckAct(it, it.done_at ? "Reopen" : "Mark received", () => api("/api/admin/checklist/" + it.id, { method: "PUT", body: { done: !it.done_at } })),

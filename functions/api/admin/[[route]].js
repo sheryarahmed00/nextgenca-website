@@ -15,7 +15,7 @@ import {
 import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
 
-import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic } from "../../_shared/chat.js";
+import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic, chatMeta, touchPresence } from "../../_shared/chat.js";
 import { ensureLetters, newLetterId, newLetterKey, cleanLetter, nextLetterRef, letterRow } from "../../_shared/letters.js";
 import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } from "../../_shared/referrals.js";
 import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES, partnerChecklist } from "../../_shared/partners.js";
@@ -68,12 +68,12 @@ export async function onRequest(context) {
     if ((x = route.match(/^invoices\/(\d+)\/send$/)) && m === "POST") { const r = await sendInvoiceEmail(env, request, Number(x[1]), s.email, cleanText((await body(request)).note, 1000)); return r.error ? bad(r.error) : json(r); }
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "PUT") return await updateInvoice(env, request, s, Number(x[1]));
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "DELETE") return await deleteRecordedPayment(env, request, s, Number(x[1]));
-    if (route === "chat/unread" && m === "GET") return json({ items: await chatUnread(env) });
+    if (route === "chat/unread" && m === "GET") { await touchPresence(env, "firm"); return json({ items: await chatUnread(env) }); }
     if (route === "chat/threads" && m === "GET") return json({ items: await chatThreads(env) });
     if ((x = route.match(/^clients\/(\d+)\/chat\/topics$/)) && m === "GET") return json({ items: await chatTopics(env, Number(x[1]), "firm") });
     if ((x = route.match(/^clients\/(\d+)\/chat$/))) {
       const tp = cleanTopic(new URL(request.url).searchParams.get("topic"));
-      if (m === "GET") return json({ messages: await chatList(env, Number(x[1]), new URL(request.url).searchParams.get("after"), "firm", tp) });
+      if (m === "GET") { const messages = await chatList(env, Number(x[1]), new URL(request.url).searchParams.get("after"), "firm", tp); return json({ messages, ...(await chatMeta(env, Number(x[1]), "firm", tp)) }); }
       if (m === "POST") {
         const r = await chatPost(env, Number(x[1]), "firm", s.email, (await body(request)).text, tp);
         if (r.error) return bad(r.error);

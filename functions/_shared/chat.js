@@ -6,10 +6,29 @@ export async function ensureChat(env) {
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS client_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL, side TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at TEXT NOT NULL, read_at TEXT)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_cmsg_client ON client_messages(client_id, id)`),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS chat_presence (k TEXT PRIMARY KEY, at TEXT NOT NULL)"),
   ]);
   if (!topicReady) { try { await env.DB.prepare("ALTER TABLE client_messages ADD COLUMN topic TEXT").run(); } catch (e) { /* already there */ } topicReady = true; }
 }
 let topicReady = false;
+// Who is online: each side's last poll. Client key "client:<id>", staff key "firm" (any staff member).
+const ONLINE_MS = 45000;
+export async function touchPresence(env, key) {
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS chat_presence (k TEXT PRIMARY KEY, at TEXT NOT NULL)").run();
+    const now = nowIso();
+    await env.DB.prepare("INSERT INTO chat_presence (k, at) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET at = excluded.at WHERE chat_presence.at < ?").bind(key, now, new Date(Date.now() - 10000).toISOString()).run();
+  } catch (e) { /* presence is best effort */ }
+}
+// For the open chat: up to which of my messages the other side has read, and whether they are online now.
+export async function chatMeta(env, clientId, reader, topic) {
+  const [tq, tb] = topicSql(topic);
+  await touchPresence(env, reader === "client" ? "client:" + clientId : "firm");
+  const r = await env.DB.prepare("SELECT MAX(id) AS id FROM client_messages WHERE client_id = ? AND side = ? AND read_at IS NOT NULL" + tq).bind(clientId, reader, ...tb).first();
+  let seen = null;
+  try { seen = (await env.DB.prepare("SELECT at FROM chat_presence WHERE k = ?").bind(reader === "client" ? "firm" : "client:" + clientId).first() || {}).at || null; } catch (e) {}
+  return { readUpTo: (r && r.id) || 0, online: !!seen && Date.now() - Date.parse(seen) < ONLINE_MS, lastSeen: seen };
+}
 // A chat can be about one order: topic "inv:<invoice id>". No topic = general chat. undefined = every message (older pages).
 export function cleanTopic(t) { if (t === undefined || t === null || t === "" || t === "all") return undefined; if (t === "general") return null; return /^inv:\d+$/.test(t) ? t : undefined; }
 const topicSql = topic => topic === undefined ? ["", []] : topic === null ? [" AND topic IS NULL", []] : [" AND topic = ?", [topic]];
@@ -79,7 +98,8 @@ export async function chatThreads(env) {
       (SELECT MAX(at) FROM client_messages m WHERE m.client_id = c.id) AS last_at,
       (SELECT body FROM client_messages m WHERE m.client_id = c.id ORDER BY id DESC LIMIT 1) AS last_body,
       (SELECT side FROM client_messages m WHERE m.client_id = c.id ORDER BY id DESC LIMIT 1) AS last_side,
-      (SELECT COUNT(*) FROM client_messages m WHERE m.client_id = c.id AND m.side = 'client' AND m.read_at IS NULL) AS unread
+      (SELECT COUNT(*) FROM client_messages m WHERE m.client_id = c.id AND m.side = 'client' AND m.read_at IS NULL) AS unread,
+      (SELECT at FROM chat_presence p WHERE p.k = 'client:' || c.id) AS seen_at
     FROM clients c WHERE COALESCE(c.stage,'') != 'rejected' ORDER BY (last_at IS NULL), last_at DESC, c.name LIMIT 400`).all();
-  return r.results.map(x => Object.assign(x, { last_body: x.last_body ? String(x.last_body).slice(0, 90) : null }));
+  return r.results.map(x => Object.assign(x, { last_body: x.last_body ? String(x.last_body).slice(0, 90) : null, online: !!x.seen_at && Date.now() - Date.parse(x.seen_at) < ONLINE_MS }));
 }

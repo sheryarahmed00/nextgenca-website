@@ -301,3 +301,11 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
   .ct-head{flex-wrap:wrap}
   .ct-list{max-height:none}
 }
+
+/* chat: online + delivered/read */
+.chat-pres{font-size:.8rem;color:#6b7280;margin:0 0 8px;display:flex;align-items:center;gap:6px}
+.chat-pres::before{content:"";width:8px;height:8px;border-radius:50%;background:#c3c8d1;display:inline-block}
+.chat-pres.on{color:#15803d;font-weight:600}.chat-pres.on::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
+.chat-tick{white-space:nowrap}.chat-msg.mine .chat-tick.read{color:#7dd3fc;opacity:1;font-weight:600}
+.chat-msg.theirs .chat-tick.read{color:#0369a1}
+.ct-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-left:6px;vertical-align:middle;box-shadow:0 0 0 2px rgba(34,197,94,.2)}

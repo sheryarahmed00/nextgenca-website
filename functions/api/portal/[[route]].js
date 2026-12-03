@@ -16,7 +16,7 @@ const GENERIC_SENT = { ok: true, message: "If this email is registered with Next
 
 import { partnerOfEmail } from "../../_shared/partners.js";
 import { associateOfEmail } from "../../_shared/associates.js";
-import { chatList, chatPost, chatUnreadForClient, chatTopics, cleanTopic } from "../../_shared/chat.js";
+import { chatList, chatPost, chatUnreadForClient, chatTopics, cleanTopic, chatMeta, touchPresence } from "../../_shared/chat.js";
 import { ensurePushSchema, vapid, pushToClient } from "../../_shared/push.js";
 import { linkReferral, referralSummary, savePayout, syncReferrals } from "../../_shared/referrals.js";
 export async function onRequest(context) {
@@ -51,8 +51,8 @@ export async function onRequest(context) {
     if (route === "dashboard" && m === "GET") return await dashboard(env, s);
     // chat with NextGen: open at every stage, so a client who is stuck can ask
     if (route === "chat/topics" && m === "GET") return json({ items: await chatTopics(env, s.client_id, "client") });
-    if (route === "chat" && m === "GET") return json({ messages: await chatList(env, s.client_id, new URL(request.url).searchParams.get("after"), "client", cleanTopic(new URL(request.url).searchParams.get("topic"))) });
-    if (route === "chat/unread" && m === "GET") return json({ unread: await chatUnreadForClient(env, s.client_id) });
+    if (route === "chat" && m === "GET") { const tp = cleanTopic(new URL(request.url).searchParams.get("topic")); const messages = await chatList(env, s.client_id, new URL(request.url).searchParams.get("after"), "client", tp); return json({ messages, ...(await chatMeta(env, s.client_id, "client", tp)) }); }
+    if (route === "chat/unread" && m === "GET") { await touchPresence(env, "client:" + s.client_id); return json({ unread: await chatUnreadForClient(env, s.client_id) }); }
     if (route === "chat" && m === "POST") {
       if (!(await rateLimit(env, "chat:" + s.client_id, 60, 60 * 60 * 1000))) return bad("Too many messages. Please wait a little.", 429);
       const r = await chatPost(env, s.client_id, "client", s.email, (await body(request)).text, cleanTopic(new URL(request.url).searchParams.get("topic")));

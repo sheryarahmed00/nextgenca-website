@@ -17,7 +17,7 @@
     const q = $("chatsSearch").value.trim().toLowerCase();
     const rows = threads.filter(t => !q || [t.name, t.company, t.email].join(" ").toLowerCase().includes(q));
     $("chatsList").replaceChildren(...(rows.length ? rows.map(t => el("button", { type: "button", class: "ct-item" + (cur && cur.id === t.id ? " on" : ""), onclick: () => openClient(t) },
-      el("span", { class: "ct-top" }, el("b", {}, t.name), t.unread ? el("span", { class: "ct-badge" }, String(t.unread)) : t.last_at ? el("small", {}, date(t.last_at)) : ""),
+      el("span", { class: "ct-top" }, el("b", {}, t.name, t.online ? el("span", { class: "ct-dot", title: "Online now" }) : ""), t.unread ? el("span", { class: "ct-badge" }, String(t.unread)) : t.last_at ? el("small", {}, date(t.last_at)) : ""),
       t.company ? el("small", { class: "muted" }, t.company) : "",
       el("small", { class: "ct-last" }, t.last_body ? (t.last_side === "firm" ? "You: " : "") + t.last_body : "No messages yet"))) : [el("p", { class: "muted", style: "padding:12px" }, "No clients found.")]));
   }

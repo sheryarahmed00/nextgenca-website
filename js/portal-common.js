@@ -55,13 +55,28 @@
     const txt = el("textarea", { class: "chat-text", rows: 2, maxlength: 3000, placeholder: opts.placeholder || "Write a message…" });
     const m = el("div", { role: "status" });
     const send = el("button", { class: "btn gold", type: "button" }, "Send");
+    // "Online" / "Last seen …" for the other side, and Delivered / Read under my own messages
+    const pres = el("div", { class: "chat-pres hide" });
+    const ticks = new Map(); let readUpTo = 0;
     let last = 0, timer = null, busyNow = false, empty = true;
     const when = v => new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const seenText = v => { const d = new Date(v), t = new Date(); return d.toDateString() === t.toDateString() ? "today at " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : when(v); };
+    const setTick = (id, node) => { const read = id <= readUpTo; node.textContent = read ? "✓✓ Read" : "✓ Delivered"; node.className = "chat-tick" + (read ? " read" : ""); };
     const add = x => {
       if (empty) { list.replaceChildren(); empty = false; }
-      list.append(el("div", { class: "chat-msg " + (x.side === mine ? "mine" : "theirs") }, el("div", { class: "chat-body" }, x.body), el("div", { class: "chat-meta" }, (x.side === mine ? "You" : x.side === "client" ? (opts.clientName || "Client") : x.author || "NextGen") + " · " + when(x.at))));
+      const meta = el("div", { class: "chat-meta" }, (x.side === mine ? "You" : x.side === "client" ? (opts.clientName || "Client") : x.author || "NextGen") + " · " + when(x.at));
+      if (x.side === mine) { const t = el("span", {}); if (x.read) readUpTo = Math.max(readUpTo, x.id); setTick(x.id, t); ticks.set(x.id, t); meta.append(" · ", t); }
+      list.append(el("div", { class: "chat-msg " + (x.side === mine ? "mine" : "theirs") }, el("div", { class: "chat-body" }, x.body), meta));
       last = Math.max(last, x.id);
     };
+    function meta(r) {
+      if (typeof r.readUpTo === "number" && r.readUpTo > readUpTo) { readUpTo = r.readUpTo; ticks.forEach((n, id) => setTick(id, n)); }
+      if ("online" in r) {
+        const who = opts.otherName || (mine === "firm" ? (opts.clientName || "Client") : "NextGen team");
+        pres.classList.remove("hide"); pres.classList.toggle("on", !!r.online);
+        pres.textContent = r.online ? who + " is online" : r.lastSeen ? who + " was last online " + seenText(r.lastSeen) : who + " is offline";
+      }
+    }
     async function pull() {
       if (busyNow || document.hidden) return; busyNow = true;
       try {
@@ -69,6 +84,7 @@
         const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
         if (r.messages.length) { r.messages.forEach(add); if (atEnd || last === 0) list.scrollTop = list.scrollHeight; if (opts.onNew) opts.onNew(r.messages); }
         else if (empty && !list.firstChild) list.append(el("p", { class: "muted", style: "margin:auto" }, opts.empty || "No messages yet."));
+        meta(r);
       } catch (e) { if (e.status === 401) stop(); }
       busyNow = false;
     }
@@ -83,7 +99,7 @@
     txt.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); post(); } });
     function start() { stop(); pull(); timer = setInterval(pull, 5000); }
     function stop() { if (timer) clearInterval(timer); timer = null; }
-    return { node: el("div", { class: "chat" }, list, el("div", { class: "chat-send" }, txt, send), m), start, stop };
+    return { node: el("div", { class: "chat" }, pres, list, el("div", { class: "chat-send" }, txt, send), m), start, stop };
   }
 
   // WhatsApp click-to-chat (free). Opens WhatsApp with the message already written; staff press Send themselves.

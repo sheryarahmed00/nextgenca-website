@@ -1,0 +1,111 @@
+// Jobs: every paid client invoice is one job, with everything needed to track it in one place:
+// what was ordered and paid, what we must deliver, which documents are in or still missing,
+// the draft sent for approval, the work line (status, deadline) and the next thing to do.
+// Work lines are tied to their job by services.invoice_id (filled in here for older lines).
+import { gbp } from "./portal.js";
+
+export const JOB_STAGES = ["Waiting for documents", "Working on it", "Draft with client", "Approved – to file", "Done"];
+
+let ready = false;
+async function ensure(env) {
+  if (ready) return;
+  for (const col of ["invoice_id INTEGER", "due_date TEXT", "due_label TEXT"]) {
+    try { await env.DB.prepare("ALTER TABLE services ADD COLUMN " + col).run(); } catch (e) { /* already there */ }
+  }
+  ready = true;
+}
+const days = (a, b = Date.now()) => Math.floor((b - Date.parse(a)) / 86400000);
+const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+export async function listJobs(env) {
+  await ensure(env);
+  const q = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results; } catch (e) { console.log("jobs", e && e.message); return []; } };
+  const invs = await q(`SELECT i.*, c.name, c.company, c.email, c.phone, e.service AS e_service, e.period AS e_period, e.scope, e.status AS letter, e.signed_at
+    FROM invoices i JOIN clients c ON c.id = i.client_id LEFT JOIN engagements e ON e.id = i.engagement_id
+    WHERE i.status = 'paid' ORDER BY i.paid_at DESC LIMIT 400`);
+  if (!invs.length) return { items: [], stages: JOB_STAGES, counts: {}, pipeline: await pipeline(env, []) };
+  const ids = [...new Set(invs.map(i => i.client_id))];
+  const ph = ids.map(() => "?").join(",");
+  const services = await q(`SELECT * FROM services WHERE client_id IN (${ph}) ORDER BY id`, ...ids);
+  const checklist = await q(`SELECT * FROM checklist WHERE client_id IN (${ph}) ORDER BY id`, ...ids);
+  const drafts = await q(`SELECT id, client_id, title, created_at, approved_at, approved_name, COALESCE(change_requested,0) AS change_requested, client_reply FROM documents WHERE needs_approval = 1 AND client_id IN (${ph}) ORDER BY id`, ...ids);
+  const uploads = await q(`SELECT client_id, COUNT(*) AS n, MAX(created_at) AS last FROM documents WHERE uploaded_by = 'client' AND client_id IN (${ph}) GROUP BY client_id`, ...ids);
+  const upBy = new Map(uploads.map(u => [u.client_id, u]));
+
+  // tie older work lines to their invoice: same client, same service name, closest in time, not taken yet
+  const taken = new Set(services.filter(s => s.invoice_id).map(s => s.id));
+  const links = [];
+  for (const i of [...invs].reverse()) {
+    if (services.some(s => s.invoice_id === i.id)) continue;
+    const want = norm(i.e_service || i.description.split(" · ")[0].split(" — ")[0]);
+    const cand = services.filter(s => s.client_id === i.client_id && !taken.has(s.id) && (norm(s.service) === want || norm(s.service).startsWith(want) || want.startsWith(norm(s.service))))
+      .filter(s => !i.e_period || !s.period || norm(s.period) === norm(i.e_period) || norm(s.period).includes(norm(i.e_period)) || norm(i.e_period).includes(norm(s.period)))
+      .sort((a, b) => Math.abs(Date.parse(a.created_at) - Date.parse(i.paid_at || i.created_at)) - Math.abs(Date.parse(b.created_at) - Date.parse(i.paid_at || i.created_at)));
+    // an agreement covering two years has two lines: take all lines made for it
+    const pick = i.engagement_id ? cand.filter(s => Math.abs(Date.parse(s.created_at) - Date.parse((cand[0] || s).created_at)) < 120000) : cand.slice(0, 1);
+    for (const s of pick) { s.invoice_id = i.id; taken.add(s.id); links.push(env.DB.prepare("UPDATE services SET invoice_id = ? WHERE id = ? AND invoice_id IS NULL").bind(i.id, s.id)); }
+  }
+  if (links.length) { try { await env.DB.batch(links); } catch (e) { console.log("jobs link", e && e.message); } }
+
+  const items = invs.map(i => {
+    const work = services.filter(s => s.invoice_id === i.id);
+    const docs = checklist.filter(c => i.engagement_id ? c.engagement_id === i.engagement_id : false);
+    const missing = docs.filter(c => !c.done_at).map(c => c.label), got = docs.filter(c => c.done_at).map(c => c.label);
+    const since = i.paid_at || i.created_at;
+    const myDrafts = drafts.filter(d => d.client_id === i.client_id && d.created_at >= since.slice(0, 10));
+    const draft = myDrafts[myDrafts.length - 1] || null;
+    const allDone = work.length > 0 && work.every(s => ["Completed", "Submitted"].includes(s.status));
+    let stage;
+    if (allDone) stage = "Done";
+    else if (draft && draft.approved_at) stage = "Approved – to file";
+    else if (draft) stage = "Draft with client";
+    else if (missing.length) stage = "Waiting for documents";
+    else stage = "Working on it";
+    const due = work.map(s => s.due_date).filter(Boolean).sort()[0] || null;
+    const doneAt = allDone ? work.map(s => s.completed_date || s.updated_at).filter(Boolean).sort().pop() : null;
+    const next = stage === "Done" ? "Nothing – finished" + (doneAt ? " on " + String(doneAt).slice(0, 10) : "")
+      : stage === "Approved – to file" ? `Client approved the draft${draft.approved_name ? " (" + draft.approved_name + ")" : ""}: file it and mark the work Submitted`
+      : stage === "Draft with client" ? (draft.change_requested ? "Client asked for changes: " + String(draft.client_reply || "see their message").slice(0, 140) : `Waiting for the client to approve "${draft.title}" (sent ${days(draft.created_at)} days ago)`)
+      : stage === "Waiting for documents" ? "Waiting for the client to upload: " + missing.join(", ")
+      : work.length ? "Prepare the work and send the draft for approval" : "Add a work line for this job (Work tab) so it can be tracked";
+    return {
+      id: i.id, invoice: i.number, client_id: i.client_id, client: i.name, company: i.company, email: i.email, phone: i.phone,
+      service: i.e_service || i.description.split(" · ")[0].split(" — ")[0], period: i.e_period || (work[0] && work[0].period) || null,
+      description: i.description, scope: i.scope || null, amount_pence: i.amount_pence, amount: gbp(i.amount_pence), paid_at: since, paid_method: i.paid_method,
+      letter: i.letter || null, signed_at: i.signed_at || null, days_since_paid: days(since),
+      docs_needed: docs.length, docs_missing: missing, docs_received: got, client_uploads: (upBy.get(i.client_id) || {}).n || 0,
+      draft: draft ? { title: draft.title, sent: draft.created_at, approved_at: draft.approved_at, changes: !!draft.change_requested } : null,
+      work: work.map(s => ({ id: s.id, service: s.service, period: s.period, status: s.status, due_date: s.due_date, due_label: s.due_label, completed_date: s.completed_date })),
+      due_date: due, days_left: due ? -days(due + "T23:59:59Z") : null, done_at: doneAt,
+      stage, step: JOB_STAGES.indexOf(stage), next,
+    };
+  });
+  const counts = Object.fromEntries(JOB_STAGES.map(s => [s, items.filter(x => x.stage === s).length]));
+  return { items, stages: JOB_STAGES, counts, pipeline: await pipeline(env, items) };
+}
+
+// The whole funnel in numbers, for this month and for all time:
+// enquiries -> calls -> quotes sent -> accepted -> paid -> done, plus money in.
+async function pipeline(env, jobs) {
+  const month = new Date().toISOString().slice(0, 7);
+  const one = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).first()) || {}; } catch (e) { return {}; } };
+  const enq = await one(`SELECT COUNT(*) AS all_n, SUM(CASE WHEN substr(COALESCE(form_at, created_at),1,7) = ? THEN 1 ELSE 0 END) AS m_n,
+      SUM(CASE WHEN status IN ('New') THEN 1 ELSE 0 END) AS open_n, SUM(CASE WHEN call_at IS NOT NULL THEN 1 ELSE 0 END) AS calls,
+      SUM(CASE WHEN call_at IS NOT NULL AND substr(COALESCE(call_booked_at, call_at),1,7) = ? THEN 1 ELSE 0 END) AS m_calls
+    FROM enquiries WHERE COALESCE(status,'') NOT IN ('Not a lead')`, month, month);
+  const qt = await one(`SELECT COUNT(*) AS sent, SUM(CASE WHEN substr(created_at,1,7) = ? THEN 1 ELSE 0 END) AS m_sent,
+      SUM(CASE WHEN status IN ('sent','viewed') THEN 1 ELSE 0 END) AS waiting, SUM(CASE WHEN status = 'viewed' THEN 1 ELSE 0 END) AS viewed,
+      SUM(CASE WHEN status IN ('accepted','invoiced') THEN 1 ELSE 0 END) AS accepted, SUM(CASE WHEN status IN ('accepted','invoiced') AND substr(COALESCE(accepted_at, created_at),1,7) = ? THEN 1 ELSE 0 END) AS m_accepted,
+      SUM(CASE WHEN status IN ('expired','declined') THEN 1 ELSE 0 END) AS lost
+    FROM quotes WHERE COALESCE(kind,'quote') != 'invite' AND status NOT IN ('withdrawn','replaced')`, month, month);
+  const paidM = jobs.filter(j => String(j.paid_at).slice(0, 7) === month);
+  const open = jobs.filter(j => j.stage !== "Done");
+  return {
+    month,
+    enquiries: { all: enq.all_n || 0, month: enq.m_n || 0, new: enq.open_n || 0, calls: enq.calls || 0, month_calls: enq.m_calls || 0 },
+    quotes: { all: qt.sent || 0, month: qt.m_sent || 0, waiting: qt.waiting || 0, viewed: qt.viewed || 0, accepted: qt.accepted || 0, month_accepted: qt.m_accepted || 0, lost: qt.lost || 0 },
+    paid: { all: jobs.length, month: paidM.length, money_all: jobs.reduce((t, j) => t + j.amount_pence, 0), money_month: paidM.reduce((t, j) => t + j.amount_pence, 0) },
+    open: { all: open.length, late: open.filter(j => j.days_left != null && j.days_left < 0).length, soon: open.filter(j => j.days_left != null && j.days_left >= 0 && j.days_left <= 14).length },
+    done: { all: jobs.length - open.length, month: jobs.filter(j => j.stage === "Done" && String(j.done_at || "").slice(0, 7) === month).length },
+  };
+}

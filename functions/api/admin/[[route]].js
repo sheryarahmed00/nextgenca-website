@@ -1,4 +1,5 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
+import { listJobs } from "../../_shared/jobs.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
 import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
 import { linkCompany, refreshCompany, unlinkCompany, companyFor, chSearch, TRACK } from "../../_shared/companies-house.js";
@@ -102,6 +103,18 @@ export async function onRequest(context) {
       if (m === "PUT") { const b = await body(request); const r = await linkCompany(env, request, s.email, Number(x[1]), b.number, b.track); return r.error ? bad(r.error) : json(r); }
       if (m === "POST") { const r = await refreshCompany(env, request, Number(x[1]), s.email); return r.error ? bad(r.error) : json(r); }
       if (m === "DELETE") return json(await unlinkCompany(env, request, s.email, Number(x[1])));
+    }
+    // jobs: every paid client invoice with its progress
+    if (route === "jobs" && m === "GET") return json(await listJobs(env));
+    if ((x = route.match(/^services\/(\d+)\/status$/)) && m === "PUT") {
+      const st = cleanText((await body(request)).status, 40);
+      if (!SERVICE_STATUSES.includes(st)) return bad("Choose a status.");
+      const sv = await env.DB.prepare("SELECT * FROM services WHERE id = ?").bind(Number(x[1])).first();
+      if (!sv) return bad("Not found.", 404);
+      const done = ["Completed", "Submitted"].includes(st);
+      await env.DB.prepare("UPDATE services SET status = ?, completed_date = CASE WHEN ? THEN COALESCE(completed_date, ?) ELSE completed_date END, updated_at = ? WHERE id = ?").bind(st, done ? 1 : 0, nowIso().slice(0, 10), nowIso(), sv.id).run();
+      await audit(env, request, s.email, "service_updated", `#${sv.id} client#${sv.client_id} ${sv.service} ${sv.status} -> ${st}`);
+      return json({ ok: true });
     }
     if (route === "contacts" && m === "GET") return await listContacts(env, request);
     if (route === "contacts" && m === "POST") return await saveContact(env, request, s, null);

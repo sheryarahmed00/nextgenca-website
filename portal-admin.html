@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261202z">
+<link rel="stylesheet" href="/css/portal.css?v=20261203k">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261130b">
@@ -25,6 +25,7 @@
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="tClients">Clients</button>
       <button role="tab" aria-selected="false" data-tab="tSignups">To do <span id="todoCount"></span></button>
+      <button role="tab" aria-selected="false" data-tab="tJobs">Jobs <span id="jobsCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tQuotes">Quotes <span id="quoteCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tOrders">Orders <span id="newCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tEnquiries">Enquiries &amp; Calls <span id="enqCount"></span></button>
@@ -65,6 +66,19 @@
           <div id="clientView"><div class="card"><p class="muted">Choose a client on the left, or add a new one.</p></div></div>
         </div>
       </div>
+    </div>
+
+    <div class="tab hide" id="tJobs">
+      <div class="card" id="jobsPipe"></div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Jobs – paid orders</h2>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><input id="jobsSearch" type="search" placeholder="Search client, service, invoice" style="width:240px">
+            <select id="jobsSort" aria-label="Sort" style="width:auto"><option value="due">Deadline first</option><option value="old">Waiting longest</option><option value="new">Newest paid</option></select></div></div>
+        <p class="muted">Every order a client has paid for, with what we must deliver, the documents received or missing, the draft, the deadline and the next step. Change a work status here and the client sees it in their portal.</p>
+        <div id="jobsTabs" style="margin:10px 0 4px"></div>
+        <p class="muted" id="jobsSum"></p>
+      </div>
+      <div id="jobsBox"></div>
     </div>
 
     <div class="tab hide" id="tOrders">
@@ -259,6 +273,7 @@
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261203a"></script>
+<script src="/js/portal-jobs.js?v=20261203c"></script>
 <script src="/js/portal-enquiries.js?v=20261202w"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>
 <script src="/js/portal-partners.js?v=20261202d"></script>

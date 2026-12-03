@@ -1,0 +1,98 @@
+// Admin: Jobs tab – every paid client order as one card: what was paid for, what to deliver,
+// documents in / missing, draft, progress steps, deadline and the next thing to do.
+(function () {
+  const { api, el, date, pill } = window.P;
+  const $ = id => document.getElementById(id);
+  if (!$("jobsBox")) return;
+  const STATUSES = ["Not started", "Waiting for client", "Under review", "In progress", "Submitted", "Completed"];
+  const STEPS = ["Paid", "Documents", "Working", "Draft sent", "Approved", "Done"];
+  let data = { items: [], stages: [], counts: {} }, tab = "active", sort = "due", loaded = false, span = "month";
+  const money = p => "£" + Math.round(p / 100).toLocaleString("en-GB");
+  const goTab = id => { const b = document.querySelector('[data-tab="' + id + '"]'); if (b) b.click(); };
+  function pipe() {
+    const p = data.pipeline; if (!p) return;
+    const m = span === "month";
+    const box = (n, label, sub, go, cls) => el("button", { type: "button", class: "pl-box " + (cls || ""), onclick: go }, el("b", {}, String(n)), el("span", {}, label), sub ? el("small", {}, sub) : "");
+    const arrow = () => el("span", { class: "pl-arrow", "aria-hidden": "true" }, "→");
+    const conv = (a, b) => a ? Math.round(100 * b / a) + "%" : "–";
+    const quotes = m ? p.quotes.month : p.quotes.all, acc = m ? p.quotes.month_accepted : p.quotes.accepted, paid = m ? p.paid.month : p.paid.all;
+    $("jobsPipe").replaceChildren(
+      el("div", { class: "row", style: "justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px" },
+        el("h3", { style: "margin:0" }, m ? "This month (" + new Date(p.month + "-01").toLocaleDateString("en-GB", { month: "long", year: "numeric" }) + ")" : "All time"),
+        el("div", {}, ["month", "all"].map(k => el("button", { type: "button", class: "btn small" + (k === span ? "" : " line"), style: "margin-left:6px", onclick: () => { span = k; pipe(); } }, k === "month" ? "This month" : "All time")))),
+      el("div", { class: "pl-row" },
+        box(m ? p.enquiries.month : p.enquiries.all, "Enquiries", p.enquiries.new ? p.enquiries.new + " new to answer" : "all answered", () => goTab("tEnquiries"), p.enquiries.new ? "warn" : ""), arrow(),
+        box(m ? p.enquiries.month_calls : p.enquiries.calls, "Calls booked", "", () => goTab("tEnquiries")), arrow(),
+        box(quotes, "Quotes sent", p.quotes.waiting ? p.quotes.waiting + " waiting for reply" + (p.quotes.viewed ? " (" + p.quotes.viewed + " opened)" : "") : "none waiting", () => goTab("tQuotes"), p.quotes.waiting ? "warn" : ""), arrow(),
+        box(acc, "Accepted", conv(quotes, acc) + " of quotes" + (p.quotes.lost && !m ? " · " + p.quotes.lost + " lost" : ""), () => goTab("tQuotes")), arrow(),
+        box(paid, "Paid orders", money(m ? p.paid.money_month : p.paid.money_all) + " received", () => { tab = "active"; show(); }, "good"), arrow(),
+        box(p.open.all, "In progress", (p.open.late ? p.open.late + " overdue" : "none overdue") + (p.open.soon ? " · " + p.open.soon + " due in 14 days" : ""), () => { tab = "active"; show(); }, p.open.late ? "bad" : ""), arrow(),
+        box(m ? p.done.month : p.done.all, "Done", "", () => { tab = "Done"; show(); }, "good")));
+  }
+
+  async function load() {
+    $("jobsBox").replaceChildren(el("p", { class: "muted" }, "Loading…"));
+    try { data = await api("/api/admin/jobs"); loaded = true; pipe(); show(); }
+    catch (e) { $("jobsBox").replaceChildren(el("p", { class: "msg err" }, e.message)); }
+    const n = data.items.filter(j => j.stage !== "Done").length, b = $("jobsCount");
+    if (b) b.textContent = n ? "(" + n + ")" : "";
+  }
+  const dueTxt = j => j.days_left == null ? null : j.days_left < 0 ? Math.abs(j.days_left) + " days overdue" : j.days_left === 0 ? "due today" : j.days_left + " days left";
+  const dueCls = j => j.days_left == null ? "" : j.days_left < 0 ? "jb-late" : j.days_left <= 14 ? "jb-soon" : "jb-ok";
+
+  function show() {
+    const tabs = [["active", "All open", data.items.filter(j => j.stage !== "Done").length]].concat(data.stages.map(s => [s, s, data.counts[s] || 0]));
+    $("jobsTabs").replaceChildren(...tabs.map(([k, l, n]) => el("button", { type: "button", class: "btn small" + (k === tab ? "" : " line"), style: "margin:0 6px 6px 0", onclick: () => { tab = k; show(); } }, l + " (" + n + ")")));
+    const q = $("jobsSearch").value.trim().toLowerCase();
+    let rows = data.items.filter(j => (tab === "active" ? j.stage !== "Done" : j.stage === tab) &&
+      (!q || [j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
+    const key = { due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
+    rows = rows.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+    const total = rows.reduce((t, j) => t + j.amount_pence, 0);
+    $("jobsSum").textContent = rows.length + " job" + (rows.length === 1 ? "" : "s") + " · £" + (total / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + " paid";
+    $("jobsBox").replaceChildren(...(rows.length ? rows.map(card) : [el("p", { class: "muted" }, tab === "active" ? "No open jobs. Every paid order is finished." : "Nothing here.")]));
+  }
+
+  function card(j) {
+    const step = j.stage === "Done" ? 5 : j.step + 1; // Paid is always done
+    const bar = el("ol", { class: "jb-steps" }, STEPS.map((s, i) => el("li", { class: i < step ? "done" : i === step ? "now" : "" }, el("span", {}, i < step ? "✓" : String(i + 1)), s)));
+    const docs = j.docs_needed ? el("div", { class: "jb-docs" },
+      j.docs_received.map(d => el("span", { class: "jb-doc ok" }, "✓ " + d)),
+      j.docs_missing.map(d => el("span", { class: "jb-doc miss" }, "✗ " + d))) : el("p", { class: "muted" }, j.client_uploads ? j.client_uploads + " file(s) uploaded by the client" : "No document list for this job");
+    const work = j.work.length ? j.work.map(w => el("div", { class: "jb-work" },
+      el("span", {}, el("b", {}, w.service), w.period ? " · " + w.period : "", w.due_date ? el("span", { class: "muted" }, " · due " + date(w.due_date)) : ""),
+      el("select", { "aria-label": "Status of " + w.service, onchange: async ev => {
+        const sel = ev.target; sel.disabled = true;
+        try { await api("/api/admin/services/" + w.id + "/status", { method: "PUT", body: { status: sel.value } }); await load(); }
+        catch (e) { alert(e.message); sel.disabled = false; }
+      } }, STATUSES.map(s => el("option", { value: s, selected: s === w.status }, s))))) : [el("p", { class: "muted" }, "No work line yet.")];
+    const phone = (j.phone || "").replace(/[^\d+]/g, "").replace(/^0/, "+44");
+    return el("div", { class: "card jb-card " + (j.stage === "Done" ? "jb-done" : "") },
+      el("div", { class: "jb-head" },
+        el("div", {}, el("h3", {}, j.client + (j.company ? " · " + j.company : "")),
+          el("div", { class: "muted" }, j.invoice + " · " + j.amount + " paid " + date(j.paid_at) + " (" + j.days_since_paid + " days ago)" + (j.paid_method ? " · " + j.paid_method : ""))),
+        el("div", { class: "jb-tags" }, pill(j.stage), dueTxt(j) ? el("span", { class: "jb-due " + dueCls(j) }, dueTxt(j)) : "")),
+      bar,
+      el("div", { class: "jb-next" + (j.stage === "Done" ? " ok" : "") }, el("b", {}, "Next: "), j.next),
+      el("div", { class: "jb-grid" },
+        el("div", {}, el("small", {}, "ORDERED"), el("p", {}, el("b", {}, j.service), j.period ? " · " + j.period : ""),
+          el("small", {}, "WHAT WE DELIVER"), el("p", { class: "jb-scope" }, j.scope || j.description),
+          j.letter ? el("p", { class: "muted" }, "Engagement letter " + (j.letter === "signed" ? "signed " + date(j.signed_at) : j.letter)) : ""),
+        el("div", {}, el("small", {}, "DOCUMENTS FROM THE CLIENT"), docs,
+          el("small", { style: "display:block;margin-top:10px" }, "DRAFT FOR APPROVAL"),
+          el("p", {}, j.draft ? (j.draft.approved_at ? "✓ Approved " + date(j.draft.approved_at) : j.draft.changes ? "Client asked for changes" : "Sent " + date(j.draft.sent) + ", waiting") + " – " + j.draft.title : el("span", { class: "muted" }, "Not sent yet")),
+          el("small", { style: "display:block;margin-top:10px" }, "WORK"), ...work)),
+      el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-top:10px" },
+        el("button", { class: "btn small", type: "button", onclick: () => window.ngOpenClient && window.ngOpenClient(j.client_id) }, "Open client"),
+        el("a", { class: "btn small line", href: "mailto:" + j.email + "?subject=" + encodeURIComponent(j.service + (j.period ? " " + j.period : "")) }, "Email"),
+        phone ? el("a", { class: "btn small line", href: "https://wa.me/" + phone.replace(/\D/g, ""), target: "_blank", rel: "noopener" }, "WhatsApp") : ""));
+  }
+
+  let t;
+  $("jobsSearch").addEventListener("input", () => { clearTimeout(t); t = setTimeout(show, 200); });
+  $("jobsSort").addEventListener("change", e => { sort = e.target.value; show(); });
+  document.querySelector('[data-tab="tJobs"]').addEventListener("click", load);
+  document.addEventListener("admin-refresh", () => load()); // also fills the count on the tab
+  // first load as soon as staff are logged in (fills the count on the tab)
+  const first = setInterval(() => { if (loaded) return clearInterval(first); if (!$("app").classList.contains("hide")) { loaded = true; clearInterval(first); load(); } }, 700);
+})();

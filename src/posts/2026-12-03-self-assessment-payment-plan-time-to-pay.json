@@ -1,0 +1,47 @@
+{
+ "slug": "self-assessment-payment-plan-time-to-pay-31-january",
+ "date": "2026-12-03",
+ "sort": "2026-12-03",
+ "label": "Guide · December 2026",
+ "title": "Cannot pay your Self Assessment bill by 31 January? How an HMRC payment plan works",
+ "summary": "If your 31 January tax bill is more than you can pay in one go, HMRC may let you pay in monthly instalments through a payment plan, also called Time to Pay. Here is what you need, how to set one up, and why acting early can stop late payment penalties.",
+ "tags": [
+  "Self Assessment",
+  "Sole traders",
+  "Landlords",
+  "Deadlines",
+  "HMRC"
+ ],
+ "body": "<p>31 January is the deadline to pay any tax you still owe for the 2025 to 2026 tax year, together with your first payment on account for 2026 to 2027. If you already know you will not be able to pay it all on time, the worst thing to do is nothing. HMRC offers payment plans, and acting early matters.</p>\n<h2>Two different ways to spread the cost</h2>\n<p><b>Before the bill is due: a Budget Payment Plan.</b> If you are up to date with your last Self Assessment bill, you can set up weekly or monthly Direct Debits towards your next bill through your HMRC online account (choose 'Direct Debit' and then the Budget Payment Plan option). You pay any shortfall at the deadline, can ask for a refund if you overpay, and can pause payments for up to 6 months.</p>\n<p><b>When you cannot pay an overdue bill: a payment plan (Time to Pay).</b> If you have missed the deadline, or know you cannot pay in full, you may be able to agree a plan to pay the overdue tax in monthly instalments. HMRC will check that the plan is affordable for you. If you cannot agree a plan, HMRC will ask you to pay the full amount.</p>\n<h2>What you need to set up a payment plan</h2>\n<ul><li>The reference number for the tax you cannot pay. For Self Assessment this is your Unique Taxpayer Reference (UTR), shown on HMRC letters.</li><li>UK bank account details, and you must be allowed to set up a Direct Debit on that account.</li><li>Details of your income and what you spend each month.</li></ul>\n<p>HMRC has an online service that checks whether you are eligible and sets up the plan. If you cannot use it, you need to call HMRC's payment problems line and be ready to say whether you can pay in full, how much you can repay each month, whether you owe any other taxes, what you earn, what you usually spend each month and what savings or investments you have. HMRC expects you to use savings or assets to reduce the debt as far as you can.</p>\n<h2>Why timing matters: penalties and interest</h2>\n<p>Interest is charged on any tax paid late, including tax being paid under a plan. On top of that, Self Assessment late payment penalties are 5% of the tax still unpaid at 30 days, at 6 months and at 12 months.</p>\n<p>HMRC's internal guidance explains how payment plans affect these penalties. If you make a proposal that leads to an acceptable Time to Pay arrangement before the first penalty date, no late payment penalties are charged, as long as you keep to the plan. If you agree a plan later, it only protects you from the penalties that have not yet been triggered. If you break the plan, the arrangement can be cancelled and the penalty becomes payable. In short: contact HMRC before the 30-day point, not after the reminder letters start.</p>\n<h2>Filing late costs extra</h2>\n<p>A payment plan deals with paying, not filing. You still need to file your return by 31 January. A late return means an initial £100 penalty, then £10 a day after 3 months (up to £900), and further penalties of 5% of the tax due or £300, whichever is greater, after 6 and 12 months.</p>\n<h2>Paying on time: practical points</h2>\n<ul><li>Use your 11-character payment reference: your 10-digit UTR followed by the letter K.</li><li>Faster Payments, CHAPS and debit or corporate credit card payments usually arrive the same or next day. Bacs takes 3 working days, and a new Direct Debit takes 5 working days.</li><li>You can no longer pay at the Post Office.</li></ul>\n<h2>A short checklist for December</h2>\n<ul><li>Finish your return now so you know the real figure.</li><li>If you can pay, set the money aside or make part payments before the deadline.</li><li>If you cannot pay in full, gather your UTR, bank details and a monthly budget, and contact HMRC early.</li></ul>\n<p>If you would like us to prepare your tax return, work out what you owe and help you plan how to pay it, get in touch before the January rush.</p>",
+ "sources": [
+  {
+   "title": "If you cannot pay your tax bill on time (GOV.UK)",
+   "url": "https://www.gov.uk/difficulties-paying-hmrc"
+  },
+  {
+   "title": "If you cannot pay your tax bill on time: setting up a payment plan (GOV.UK)",
+   "url": "https://www.gov.uk/difficulties-paying-hmrc/pay-in-instalments"
+  },
+  {
+   "title": "Pay your Self Assessment tax bill (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill"
+  },
+  {
+   "title": "Pay your Self Assessment tax bill: pay weekly or monthly (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill/pay-weekly-monthly"
+  },
+  {
+   "title": "Self Assessment tax returns: penalties (GOV.UK)",
+   "url": "https://www.gov.uk/self-assessment-tax-returns/penalties"
+  },
+  {
+   "title": "SAM61380: time to pay and late payment penalties (HMRC Self Assessment Manual)",
+   "url": "https://www.gov.uk/hmrc-internal-manuals/self-assessment-manual/sam61380"
+  }
+ ],
+ "related": [
+  "self-assessment-tax-return",
+  "sole-trader-accounts",
+  "landlord-tax-return"
+ ]
+}

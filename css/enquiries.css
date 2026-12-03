@@ -97,3 +97,19 @@
 .btn.ghost{background:#fff;color:var(--ink);border:1px solid #c7cfdb}
 @media (max-width:760px){.enq-callbar{padding-left:16px}}
 .pill.Monthly-client{background:#eef3fc;color:#1d3f77}
+/* phone: each enquiry as a small card (kept last so it wins over the desktop columns above) */
+@media (max-width:760px){
+  .enq-cols{display:none}
+  .enq-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"ref status" "who who" "svc svc" "next next";gap:6px 10px;padding:12px 14px}
+  .enq-ref{grid-area:ref;align-self:center}
+  .enq-who{grid-area:who;min-width:0}
+  .enq-who b{white-space:normal}
+  .enq-svc{grid-area:svc;min-width:0}
+  .enq-next{grid-area:next;min-width:0}
+  .enq-head > div:last-child{grid-area:status;justify-content:flex-end}
+  .enq-steps{flex-wrap:wrap}
+  .enq-prog{padding:0 10px 12px}
+  .enq-pstep{min-width:calc(50% - 4px);font-size:.76rem}
+  .enq-sum{grid-template-columns:1fr 1fr}
+  .enq-grid{grid-template-columns:1fr}
+}

@@ -611,6 +611,9 @@
       ["Reminders", q => ["sent", "viewed"].includes(q.status) ? el("span", { class: "row", style: "gap:6px;flex-wrap:wrap" },
         q.reminders >= 3 ? el("span", { class: "pill" }, "Limit reached") : remindBtn(q),
         q.reminders ? el("small", { class: "muted", style: "width:100%" }, q.reminders + " of 3 sent · last " + date(q.reminded_last)) : "") : (q.reminders ? el("small", { class: "muted" }, q.reminders + " sent") : "")],
+      ["", q => ["sent", "viewed", "accepted"].includes(q.status) ? window.P.holdButton("Hold to cancel", async () => {
+        await api("/api/admin/quotes/" + q.id + "/withdraw", { method: "POST" }); await loadQuotes();
+      }) : ""],
       ["", q => el("button", { class: "btn line small", type: "button", onclick: () => openQuote(q.id) }, "Open")],
     ], items, quoteTab === "all" && !s ? "No quotes yet." : "No quotes here."));
   }
@@ -632,10 +635,9 @@
       const li = quoteItems.find(x => x.id === id) || { id, name: q.name, email: q.email, number: q.number, reminders: 0 };
       actions.append(li.reminders >= 3 ? el("span", { class: "pill" }, "3 of 3 reminders sent") : remindBtn(li, () => openQuote(id)));
     }
-    if (["sent", "viewed", "accepted"].includes(q.status)) actions.append(el("button", { class: "btn danger small", type: "button", onclick: async () => {
-      if (!confirm("Withdraw quote " + q.number + "? The client's link will stop working.")) return;
+    if (["sent", "viewed", "accepted"].includes(q.status)) actions.append(window.P.holdButton("Hold to cancel quote", async () => {
       await api("/api/admin/quotes/" + id + "/withdraw", { method: "POST" }); openQuote(id); loadQuotes();
-    } }, "Withdraw"));
+    }));
     actions.append(el("button", { class: "btn danger small", type: "button", onclick: async () => {
       const open = ["sent", "viewed", "accepted"].includes(q.status);
       if (!confirm("Delete quote " + q.number + " for good?" + (open ? "\n\nThe client's link will stop working." : "") + (q.invoice_number ? "\n\nThe agreement and invoice " + q.invoice_number + " stay with the client (delete or cancel those separately)." : "") + "\n\nIts number will not be used again.")) return;

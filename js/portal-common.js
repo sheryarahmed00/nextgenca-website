@@ -152,3 +152,31 @@
     }, 15 * 1000);
   })();
 })();
+
+// A button that only acts when pressed and held (default 2 s): it fills up while held; letting go early does nothing.
+// Works with mouse, touch and keyboard (hold Enter or Space).
+window.P.holdButton = function (label, onDone, opts) {
+  opts = opts || {};
+  const ms = opts.ms || 2000;
+  const fill = document.createElement("span"); fill.className = "hold-fill";
+  const txt = document.createElement("span"); txt.className = "hold-txt"; txt.textContent = label;
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn small hold-btn " + (opts.cls || "danger");
+  b.title = "Press and hold to confirm"; b.setAttribute("aria-label", label + " – press and hold for " + (ms / 1000) + " seconds");
+  b.append(fill, txt);
+  let t = null, start = 0, raf = 0, done = false;
+  const reset = () => { clearTimeout(t); cancelAnimationFrame(raf); t = null; if (!done) { fill.style.width = "0%"; txt.textContent = label; } };
+  const tick = () => { const p = Math.min(1, (Date.now() - start) / ms); fill.style.width = (p * 100) + "%"; if (p < 1 && t) raf = requestAnimationFrame(tick); };
+  const begin = ev => {
+    if (done || t || b.disabled) return; if (ev && ev.cancelable) ev.preventDefault();
+    start = Date.now(); txt.textContent = opts.holding || "Keep holding…"; raf = requestAnimationFrame(tick);
+    t = setTimeout(async () => { t = null; done = true; fill.style.width = "100%"; txt.textContent = opts.working || "Cancelling…"; b.disabled = true;
+      try { await onDone(); } catch (e) { done = false; b.disabled = false; reset(); alert(e.message); } }, ms);
+  };
+  b.addEventListener("pointerdown", begin);
+  ["pointerup", "pointerleave", "pointercancel"].forEach(e => b.addEventListener(e, reset));
+  b.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) begin(e); });
+  b.addEventListener("keyup", e => { if (e.key === "Enter" || e.key === " ") reset(); });
+  b.addEventListener("click", e => e.preventDefault());
+  b.addEventListener("contextmenu", e => e.preventDefault());
+  return b;
+};

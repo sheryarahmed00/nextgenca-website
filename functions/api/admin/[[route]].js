@@ -178,6 +178,31 @@ export async function onRequest(context) {
       if (m === "POST") { const r = await refreshCompany(env, request, Number(x[1]), s.email); return r.error ? bad(r.error) : json(r); }
       if (m === "DELETE") return json(await unlinkCompany(env, request, s.email, Number(x[1])));
     }
+    // Revise an engagement letter the client has not signed yet: same agreement, same invoice and fee, new wording.
+    // The client is emailed and signs the revised letter in the portal. A signed letter can never be changed here.
+    if ((x = route.match(/^engagements\/(\d+)\/revise$/)) && m === "POST") {
+      for (const col of ["revised_at TEXT", "revisions INTEGER NOT NULL DEFAULT 0"]) { try { await env.DB.prepare("ALTER TABLE engagements ADD COLUMN " + col).run(); } catch (e) { /* already there */ } }
+      const e = await env.DB.prepare("SELECT e.*, c.name, c.email FROM engagements e JOIN clients c ON c.id = e.client_id WHERE e.id = ?").bind(Number(x[1])).first();
+      if (!e) return bad("Agreement not found.", 404);
+      if (e.status !== "sent") return bad("This agreement is already signed, so it cannot be changed. Send a new agreement instead.");
+      const b = (await body(request)) || {};
+      const text = String(b.letter_text || "").replace(/\r\n/g, "\n").trim().slice(0, 30000);
+      if (text.length < 200) return bad("The letter text looks too short. Paste the full revised letter.");
+      if (text === (e.letter_text || "").trim()) return bad("Nothing has changed in the letter.");
+      const now = nowIso(), n = (e.revisions || 0) + 1;
+      await env.DB.prepare("UPDATE engagements SET letter_text = ?, letter_hash = ?, revised_at = ?, revisions = ? WHERE id = ? AND status = 'sent'")
+        .bind(text, await sha256(text), now, n, e.id).run();
+      const inv = await env.DB.prepare("SELECT number, status FROM invoices WHERE engagement_id = ? ORDER BY id DESC LIMIT 1").bind(e.id).first();
+      await audit(env, request, s.email, "agreement_revised", `#${e.id} client#${e.client_id} ${e.service} revision ${n}${inv ? " invoice " + inv.number + " unchanged" : ""}`);
+      let emailed = false;
+      if (b.notify !== false) {
+        const site = env.SITE_URL || "https://nextgenca.co.uk";
+        await sendEmail(env, e.email, "Your revised NextGen engagement letter is ready to sign",
+          `Dear ${e.name},\n\nWe have revised your engagement letter for ${e.service}${e.period ? " (" + e.period + ")" : ""}. The fee stays the same (${gbp(e.fee_pence)})${inv ? " and your invoice " + inv.number + " is unchanged" : ""}.\n\nPlease log in to your client portal, read the revised letter and sign it online:\n${site}/portal\n\nIf you have any questions, just reply to this email.\n\nKind regards,\nNextGen Chartered Accountant`);
+        emailed = true;
+      }
+      return json({ ok: true, revision: n, revised_at: now, emailed });
+    }
     // jobs: every paid client invoice with its progress
     if (route === "jobs" && m === "GET") return json(await listJobs(env));
     // finish a whole job in one go (all its work lines Completed), or open it again

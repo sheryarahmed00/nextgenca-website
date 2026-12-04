@@ -234,7 +234,7 @@ async function dashboard(env, s) {
     env.DB.prepare("SELECT id, service, period, notes, status, start_date, completed_date, fee, updated_at, due_date, due_label FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),
     env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at, ref, needs_approval, approved_at, approved_name, valid_until, note, client_reply, replied_at, change_requested FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, service, details, status, firm_note, created_at, updated_at FROM orders WHERE client_id = ? ORDER BY id DESC").bind(id),
-    env.DB.prepare("SELECT id, service, period, fee_pence, letter_text, status, signed_name, signed_at, created_at FROM engagements WHERE client_id = ? ORDER BY id DESC").bind(id),
+    env.DB.prepare("SELECT * FROM engagements WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, number, engagement_id, description, amount_pence, status, client_says_paid_at, paid_at, created_at FROM invoices WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, engagement_id, label, document_id, answer, done_at FROM checklist WHERE client_id = ? ORDER BY id").bind(id),
   ]);
@@ -252,7 +252,7 @@ async function dashboard(env, s) {
   return json({
     client: client.results[0], services: services.results, documents: documents.results.filter(d => !d.category.startsWith("kyc")),
     kycCount: documents.results.filter(d => d.category.startsWith("kyc")).length,
-    orders: orders.results, engagements: engagements.results, invoices: inv,
+    orders: orders.results, engagements: engagements.results.map(e => ({ id: e.id, service: e.service, period: e.period, fee_pence: e.fee_pence, letter_text: e.letter_text, letter_hash: e.letter_hash, status: e.status, signed_name: e.signed_name, signed_at: e.signed_at, created_at: e.created_at, revised_at: e.revised_at || null })), invoices: inv,
     checklist: checklist.results.filter(c => !c.engagement_id || paidEng.has(c.engagement_id)),
     bank, serviceList: SERVICES, kycAuto: diditOn(env),
     plans: await (async () => { try { const st = await getSettings(env); return (await plansFor(env, s.client_id)).filter(p => p.status !== "cancelled" || p.months_paid).map(p => ({ id: p.id, service: p.service, amount_pence: p.amount_pence, status: p.status, label: SUB_LABEL[p.status], method: p.method, months_paid: p.months_paid, last_paid_at: p.last_paid_at, note: p.note, dd_fee_pence: ddFee(st, p.amount_pence), card_fee_pence: bizCardFee(st, p.amount_pence) })); } catch (e) { return []; } })(),
@@ -319,6 +319,7 @@ async function signAgreement(env, request, s) {
   const e = await env.DB.prepare("SELECT * FROM engagements WHERE id = ? AND client_id = ?").bind(Number(b.engagement_id), s.client_id).first();
   if (!e) return bad("Agreement not found.", 404);
   if (e.status !== "sent") return bad("This agreement is already signed.");
+  if (b.letter_hash && e.letter_hash && b.letter_hash !== e.letter_hash) return bad("This letter has just been updated by NextGen. Please reload the page, read the revised letter and sign again.");
   const name = cleanText(b.name, 120);
   if (name.length < 3) return bad("Type your full name to sign.");
   if (!b.agree) return bad("Please tick to confirm you agree.");

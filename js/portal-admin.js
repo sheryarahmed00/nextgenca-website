@@ -5,6 +5,39 @@
   const $ = id => document.getElementById(id);
   let meta = null, currentId = null;
 
+  // Revise an unsigned engagement letter: edit the text, preview it, then save and send. Same agreement, invoice and fee.
+  function reviseLetter(tr, e, inv) {
+    const next = tr.nextElementSibling;
+    if (next && next.dataset.revise) { next.remove(); return; }
+    const ta = el("textarea", { style: "min-height:420px;width:100%;font-family:inherit;font-size:14px;line-height:1.5" });
+    ta.value = e.letter_text || "";
+    const preview = el("div", { class: "letter hide", tabindex: "0", style: "white-space:pre-wrap" });
+    const box = el("div");
+    const notify = el("input", { type: "checkbox", checked: true });
+    const toggle = el("button", { class: "btn line small", type: "button", onclick: () => {
+      const showing = !preview.classList.contains("hide");
+      if (showing) { preview.classList.add("hide"); ta.classList.remove("hide"); toggle.textContent = "Preview"; }
+      else { preview.textContent = ta.value; preview.classList.remove("hide"); ta.classList.add("hide"); toggle.textContent = "Back to editing"; }
+    } }, "Preview");
+    const send = el("button", { class: "btn gold small", type: "button", onclick: async ev => {
+      const b = ev.currentTarget;
+      if (!confirm("Replace the unsigned engagement letter for " + e.service + " with this revised text?\n\nThe fee (" + gbp(e.fee_pence) + ")" + (inv ? " and invoice " + inv.number : "") + " stay the same. No new invoice is created." + (notify.checked ? "\n\nThe client will be emailed to sign it in the portal." : ""))) return;
+      b.disabled = true;
+      try {
+        const r = await api("/api/admin/engagements/" + e.id + "/revise", { method: "POST", body: { letter_text: ta.value, notify: notify.checked } });
+        box.textContent = "\u2713 Revised letter saved (revision " + r.revision + ")" + (r.emailed ? " and the client was emailed." : ".");
+        setTimeout(() => openClient(currentId, "billing"), 1500);
+      } catch (err) { msg(box, err.message); b.disabled = false; }
+    } }, "Save and send revised letter");
+    const row = el("tr", { "data-revise": "1" }, el("td", { colspan: "9" }, el("div", { class: "card", style: "margin:8px 0" },
+      el("h3", {}, "Revise engagement letter \u2013 " + e.service + (e.period ? " (" + e.period + ")" : "")),
+      el("p", { class: "muted" }, "The client has not signed yet. Edit the full letter below, check it with Preview, then save. The agreement, invoice" + (inv ? " " + inv.number : "") + " and fee " + gbp(e.fee_pence) + " are kept; only the wording changes."),
+      ta, preview,
+      el("label", { class: "row", style: "gap:8px;margin:10px 0" }, notify, "Email the client that a revised letter is ready to sign in the portal"),
+      el("div", { class: "row", style: "gap:8px" }, toggle, send), box)));
+    tr.after(row);
+  }
+
   async function start() {
     try { meta = await api("/api/admin/meta"); }
     catch (e) { if (e.status === 401 || e.status === 403) { location.replace("/staff-login"); return; } $("gate").classList.remove("hide"); return; }
@@ -267,7 +300,10 @@
           try { await api("/api/admin/invoices/" + i.id + "/send", { method: "POST", body: {} }); b.textContent = "✓ Sent"; } catch (e) { alert(e.message); b.disabled = false; }
         } }, i.sent_at ? "Send again" : i.status === "paid" ? "Send paid invoice" : "Send invoice"),
         i.sent_at ? el("small", { class: "muted", style: "width:100%" }, "Emailed " + date(i.sent_at)) : "")],
-      ["Agreement", i => { const e = d.engagements.find(x => x.id === i.engagement_id); return e ? (e.status === "signed" ? "Signed by " + e.signed_name + " " + date(e.signed_at) : "Not signed yet") : ""; }],
+      ["Agreement", i => { const e = d.engagements.find(x => x.id === i.engagement_id); if (!e) return ""; if (e.status === "signed") return "Signed by " + e.signed_name + " " + date(e.signed_at);
+        return el("span", {}, "Not signed yet", e.revised_at ? el("div", { class: "muted" }, "Revised " + date(e.revised_at) + (e.revisions > 1 ? " (" + e.revisions + " times)" : "")) : null,
+          el("div", { class: "row", style: "gap:6px;margin-top:6px;flex-wrap:wrap" },
+            el("button", { class: "btn line small", type: "button", onclick: ev => reviseLetter(ev.currentTarget.closest("tr"), e, i) }, "Revise letter"))); }],
       ["WhatsApp", i => i.status === "unpaid" && P.waNumber(c.phone) ? el("a", { class: "btn small wa-inv", target: "_blank", rel: "noopener",
           href: P.waLink(c.phone, "Hi " + first + ", your invoice " + i.number + " for " + gbp(i.amount_pence) + " is ready in your NextGen client portal. You can pay by card, Apple Pay, Google Pay, Direct Debit or bank transfer here: https://nextgenca.co.uk/portal\n\nThank you,\nTeam NextGen Chartered Accountant") }, "Send on WhatsApp") : ""],
       ["", i => !i.engagement_id && /recorded by staff/.test(i.paid_method || "") ? el("button", { class: "btn danger small", type: "button", onclick: async () => {

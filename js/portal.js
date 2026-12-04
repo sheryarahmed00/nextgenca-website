@@ -251,11 +251,12 @@
     f.addEventListener("submit", async ev => {
       ev.preventDefault(); busy(f, true);
       const fd = new FormData(f);
-      try { await api("/api/portal/agreement/sign", { method: "POST", body: { engagement_id: e.id, name: fd.get("name"), agree: fd.get("agree") === "1" } }); await loadDash(); }
+      try { await api("/api/portal/agreement/sign", { method: "POST", body: { engagement_id: e.id, letter_hash: e.letter_hash, name: fd.get("name"), agree: fd.get("agree") === "1" } }); await loadDash(); }
       catch (err) { msg(box, err.message); busy(f, false); }
     });
     return el("div", { class: "card action" },
-      el("h2", {}, "Sign your agreement"),
+      el("h2", {}, e.revised_at ? "Sign your revised agreement" : "Sign your agreement"),
+      e.revised_at ? el("p", { class: "msg" }, "This engagement letter was revised on " + new Date(e.revised_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + ". Please read the updated terms below before signing.") : null,
       el("p", { class: "muted" }, e.service + (e.period ? " · " + e.period : "") + " · " + gbp(e.fee_pence) + (inv ? " · then pay invoice " + inv.number : "")),
       el("div", { class: "letter", tabindex: "0" }, e.letter_text), f);
   }

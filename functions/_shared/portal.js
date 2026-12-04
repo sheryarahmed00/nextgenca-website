@@ -224,6 +224,8 @@ export async function ensureSchema(env) {
   try { await env.DB.prepare("ALTER TABLE checklist ADD COLUMN answer TEXT").run(); } catch (e) { /* already there */ }
   // checklist items added to one job (paid order) that has no engagement letter
   try { await env.DB.prepare("ALTER TABLE checklist ADD COLUMN invoice_id INTEGER").run(); } catch (e) { /* already there */ }
+  // fingerprint of each uploaded file, so a client cannot send the same file twice
+  try { await env.DB.prepare("ALTER TABLE documents ADD COLUMN sha256 TEXT").run(); } catch (e) { /* already there */ }
   schemaReady = true;
 }
 

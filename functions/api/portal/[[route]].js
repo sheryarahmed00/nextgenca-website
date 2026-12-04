@@ -449,8 +449,22 @@ async function upload(env, request, s) {
     const own = await env.DB.prepare("SELECT id FROM services WHERE id = ? AND client_id = ?").bind(serviceId, s.client_id).first();
     if (!own) serviceId = null;
   }
-  const docId = await storeUpload(env, request, { clientId: s.client_id, file, chk, title, serviceId, by: "client" });
   const itemId = Number(form.get("checklist_id")) || null;
+  // the same file twice (even renamed) is refused; for a checklist item the copy we already have is used instead
+  await ensureSchema(env);
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const dup = await env.DB.prepare("SELECT id, title, filename, created_at FROM documents WHERE client_id = ? AND uploaded_by <> 'firm' AND (sha256 = ? OR (sha256 IS NULL AND size = ? AND filename = ?)) ORDER BY id LIMIT 1")
+    .bind(s.client_id, hash, file.size, chk.name).first();
+  if (dup) {
+    if (itemId) {
+      const r = await env.DB.prepare("UPDATE checklist SET document_id = ?, done_at = ? WHERE id = ? AND client_id = ? AND done_at IS NULL").bind(dup.id, nowIso(), itemId, s.client_id).run();
+      if (r.meta && r.meta.changes) return json({ ok: true, duplicate: true });
+    }
+    const when = new Date(dup.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    return bad(`"${chk.name}" is already in your documents (sent ${when}${dup.title && dup.title !== dup.filename ? " as \u201c" + dup.title.replace(/^Other: /, "") + "\u201d" : ""}), so we have not saved it twice.`, 409);
+  }
+  const docId = await storeUpload(env, request, { clientId: s.client_id, file, chk, title, serviceId, by: "client" });
+  await env.DB.prepare("UPDATE documents SET sha256 = ? WHERE id = ?").bind(hash, docId).run();
   if (itemId) await env.DB.prepare("UPDATE checklist SET document_id = ?, done_at = ? WHERE id = ? AND client_id = ?").bind(docId, nowIso(), itemId, s.client_id).run();
   await audit(env, request, s.email, "client_upload", `#${docId} ${chk.name}`);
   // uploads: phone/app notification only, no email (one email per file was too many)

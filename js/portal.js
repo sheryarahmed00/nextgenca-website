@@ -629,10 +629,10 @@
     for (const file of list) {
       msg($("upMsg"), "Uploading " + (done + failed.length + 1) + " of " + list.length + "…", true);
       const fd = new FormData(); fd.append("file", file); fd.append("title", title);
-      try { await api("/api/portal/upload", { method: "POST", body: fd }); done++; } catch (e) { failed.push(file.name + ": " + e.message); }
+      try { await api("/api/portal/upload", { method: "POST", body: fd }); done++; } catch (e) { failed.push(e.status === 409 ? e.message : file.name + ": " + e.message); }
     }
     if (done) f.reset();
-    msg($("upMsg"), failed.length ? (done ? done + " uploaded. " : "") + "Not uploaded – " + failed.join(" · ") : (done === 1 ? "Uploaded. Thank you." : done + " files uploaded. Thank you."), !failed.length);
+    msg($("upMsg"), failed.length ? (done ? done + " uploaded. " : "") + failed.join(" · ") : (done === 1 ? "Uploaded. Thank you." : done + " files uploaded. Thank you."), !failed.length);
     if (done) await loadDash();
     busy(f, false);
   });

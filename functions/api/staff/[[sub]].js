@@ -8,7 +8,7 @@
 // work while the linked email is still in ADMIN_EMAILS.
 import {
   json, bad, ensureSchema, sameOrigin, getSession, createSession, sessionCookie, audit,
-  rateLimit, clientIp, isAdminEmail, safeEqual, randomToken, nowIso, SESSION_MAX_MS,
+  rateLimit, clientIp, isAdminEmail, safeEqual, randomToken, nowIso, SESSION_MAX_MS, sendEmail,
 } from "../../_shared/portal.js";
 import { ensurePasskeySchema, newChallenge, registerOptions, verifyRegistration, verifyLogin, deviceName } from "../../_shared/passkeys.js";
 
@@ -142,6 +142,37 @@ export async function onRequest({ request, env, params }) {
       ]);
       await audit(env, request, s.email, "staff_password_set", "username " + username);
       return json({ ok: true, username });
+    }
+
+    // ----- the team: who can log in, and resetting someone else's login -----
+    if (route === "team" && m === "GET") {
+      await ensurePasskeySchema(env);
+      const emails = String(env.ADMIN_EMAILS || "").toLowerCase().split(",").map(x => x.trim()).filter(Boolean);
+      const items = [];
+      for (const e of emails) {
+        const row = await env.DB.prepare("SELECT username FROM staff_logins WHERE email = ?").bind(e).first();
+        const pk = (await env.DB.prepare("SELECT COUNT(*) AS n FROM staff_passkeys WHERE email = ?").bind(e).first()).n;
+        items.push({ email: e, username: row ? row.username : null, hasPassword: !!row, passkeys: pk, you: e === s.email });
+      }
+      return json({ items });
+    }
+    // Reset: removes their password and Face ID devices and signs them out everywhere. They log in again with a
+    // code sent to their staff email and can turn Face ID on again. Not for your own account.
+    if (route === "team/reset" && m === "POST") {
+      await ensurePasskeySchema(env);
+      const email = String(b.email || "").trim().toLowerCase();
+      if (!isAdminEmail(env, email)) return bad("That is not a staff email.");
+      if (email === s.email) return bad("You cannot reset your own login here.");
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM staff_logins WHERE email = ?").bind(email),
+        env.DB.prepare("DELETE FROM staff_passkeys WHERE email = ?").bind(email),
+        env.DB.prepare("DELETE FROM sessions WHERE email = ?").bind(email),
+      ]);
+      await audit(env, request, s.email, "staff_login_reset", email);
+      const site = env.SITE_URL || "https://nextgenca.co.uk";
+      await sendEmail(env, email, "Your NextGen staff login has been reset",
+        `Hello,\n\nYour login to the NextGen staff portal has been reset by ${s.email}. You no longer need a password.\n\nTo log in:\n1. Open ${site}/staff-login\n2. Press "Log in with a code sent to your staff email" and enter ${email}\n3. Type the 6-digit code from the email you receive\n4. When asked, turn on Face ID (or fingerprint) – next time you can log in with your face alone.\n\nIf you did not expect this, tell ${s.email} straight away.\n\nNextGen Chartered Accountant`, { noCc: true });
+      return json({ ok: true });
     }
 
     return bad("Not found.", 404);

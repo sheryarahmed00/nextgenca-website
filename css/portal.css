@@ -349,3 +349,4 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   #clientView table.resp td > span{min-width:0;overflow-wrap:anywhere}
 }
+.team-list{list-style:none;margin:0;padding:0}.team-list li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--rule)}.team-list li:last-child{border-bottom:0}.team-list small{display:block}

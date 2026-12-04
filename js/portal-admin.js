@@ -516,7 +516,13 @@
     const tabsEl = el("div", { class: "tabs subtabs", role: "tablist" });
     const showPane = k => { window.__clientPane = k; if (clientChat) { if (k === "chat") clientChat.start(); else clientChat.stop(); } [...tabsEl.children].forEach(b => b.setAttribute("aria-selected", b.dataset.k === k)); body.replaceChildren(...panes[k]); };
     Object.keys(panes).forEach(k => tabsEl.append(el("button", { role: "tab", type: "button", "data-k": k, onclick: () => showPane(k) }, labels[k])));
-    $("clientView").replaceChildren(head, tabsEl, body);
+    // phones: the client opens full screen in place of the list (no scrolling down), with a way back
+    const split = $("clientView").closest(".split");
+    const fresh = !split.classList.contains("cv-open") || split.dataset.cid !== String(id);
+    const back = el("button", { class: "btn small line cv-back", type: "button", onclick: () => { split.classList.remove("cv-open"); split.dataset.cid = ""; $("tClients").scrollIntoView(); } }, "← All clients");
+    $("clientView").replaceChildren(back, head, tabsEl, body);
+    split.classList.add("cv-open"); split.dataset.cid = String(id);
+    if (fresh && window.matchMedia("(max-width:860px)").matches) $("tClients").scrollIntoView();
     showPane(pane && panes[pane] ? pane : (c.stage === "kyc" || c.stage === "review" ? "overview" : window.__clientPane && window.__clientPane !== "overview" && currentPaneClient === id ? window.__clientPane : "overview"));
     currentPaneClient = id;
   }

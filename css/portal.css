@@ -350,3 +350,7 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
   #clientView table.resp td > span{min-width:0;overflow-wrap:anywhere}
 }
 .team-list{list-style:none;margin:0;padding:0}.team-list li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--rule)}.team-list li:last-child{border-bottom:0}.team-list small{display:block}
+
+/* admin clients on phones: tapping a name shows that client full screen; "← All clients" goes back */
+.cv-back{display:none;margin:0 0 10px}
+@media (max-width:860px){ .split.cv-open > div:first-child{display:none} .split.cv-open .cv-back{display:inline-flex} }

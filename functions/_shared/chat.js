@@ -3,7 +3,9 @@
 import { nowIso, cleanText, sendEmail } from "./portal.js";
 import { pushToClient, pushToStaff } from "./push.js";
 
+let chatReady = false;
 export async function ensureChat(env) {
+  if (chatReady) return;
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS client_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL, side TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at TEXT NOT NULL, read_at TEXT)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_cmsg_client ON client_messages(client_id, id)`),
@@ -19,13 +21,15 @@ export async function ensureChat(env) {
     try { await env.DB.prepare("ALTER TABLE client_messages ADD COLUMN reminded_at TEXT").run(); } catch (e) { /* already there */ }
     topicReady = true;
   }
+  chatReady = true;
 }
 let topicReady = false;
 // Who is online: each side's last poll. Client key "client:<id>", staff key "firm" (any staff member).
 const ONLINE_MS = 45000;
+let presenceReady = false;
 export async function touchPresence(env, key) {
   try {
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS chat_presence (k TEXT PRIMARY KEY, at TEXT NOT NULL)").run();
+    if (!presenceReady) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS chat_presence (k TEXT PRIMARY KEY, at TEXT NOT NULL)").run(); presenceReady = true; }
     const now = nowIso();
     await env.DB.prepare("INSERT INTO chat_presence (k, at) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET at = excluded.at WHERE chat_presence.at < ?").bind(key, now, new Date(Date.now() - 10000).toISOString()).run();
   } catch (e) { /* presence is best effort */ }

@@ -74,9 +74,12 @@ export async function sendAgreementAndInvoice(env, request, c, { service, period
 }
 
 // ---------- Didit ----------
+let kycReady = false;
 export async function ensureKycTable(env) {
+  if (kycReady) return;
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS kyc_checks (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL, provider TEXT NOT NULL, session_id TEXT NOT NULL UNIQUE, status TEXT NOT NULL, summary TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
   for (const col of ["details TEXT", "media_saved INTEGER NOT NULL DEFAULT 0"]) { try { await env.DB.prepare("ALTER TABLE kyc_checks ADD COLUMN " + col).run(); } catch (e) { /* already there */ } }
+  kycReady = true;
 }
 // Values pasted into Cloudflare can carry a stray space or line break; trim them.
 const strip = v => String(v || "").replace(/[\s\u0000-\u001f\u007f\u200b-\u200d\ufeff]/g, "");

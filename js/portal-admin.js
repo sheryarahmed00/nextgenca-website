@@ -82,7 +82,7 @@
   async function loadClients() {
     const r = await api("/api/admin/clients?q=" + encodeURIComponent($("search").value));
     $("clientList").replaceChildren(...(r.items.length ? r.items.map(c => el("button", {
-      type: "button", "aria-current": c.id === currentId ? "true" : "false", onclick: () => openClient(c.id),
+      type: "button", "data-id": c.id, "aria-current": c.id === currentId ? "true" : "false", onclick: () => openClient(c.id),
     }, el("b", {}, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), el("small", {}, c.email), el("small", {},
       (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : "")),
       c.paid_pence || c.last_service || c.wanted_service ? el("small", { class: "paid-line" }, (c.paid_pence ? "Paid " + gbp(c.paid_pence) : "Nothing recorded as paid") + " · " + (c.last_service || c.wanted_service || "")) : "", c.n_chat ? el("small", { class: "chat-new" }, "● " + c.n_chat + " new message" + (c.n_chat > 1 ? "s" : "")) : "", c.partner_name ? el("small", { class: "via-partner" }, "Partner: " + c.partner_name) : ""))
@@ -141,6 +141,17 @@
   async function openClient(id, pane) {
     if (clientChat) { clientChat.stop(); clientChat = null; }
     currentId = id; $("newClient").classList.add("hide");
+    // show the switch at once (name + "Loading…") while the client's details load
+    {
+      const sp = $("clientView").closest(".split");
+      if (sp.dataset.cid !== String(id)) {
+        const li = [...document.querySelectorAll("#clientList button")].find(b => b.dataset.id === String(id));
+        const nm = li ? li.querySelector("b").firstChild.textContent : "";
+        $("clientView").replaceChildren(el("div", { class: "card clienthead" }, el("h2", {}, nm || "Opening…"), el("p", { class: "muted" }, "Loading…")));
+        sp.classList.add("cv-open"); sp.dataset.cid = "";
+        if (window.matchMedia("(max-width:860px)").matches) $("tClients").scrollIntoView();
+      }
+    }
     const d = await api("/api/admin/clients/" + id);
     const c = d.client;
     const first = String(c.name || "").trim().split(/\s+/)[0] || "there";

@@ -466,10 +466,14 @@ export async function storeUpload(env, request, { clientId, file, chk, title, ca
 
 // Documents NextGen sends to a client. 'final' can ask the client to approve; 'certificate' gets a reference number.
 export const FIRM_DOC_TYPES = { draft: "Draft for the client to review", final: "Final documents", submitted: "Submission receipt", certificate: "Certificate or letter", general: "Other document" };
+let docExtrasReady = false;
 export async function ensureDocExtras(env) {
+  // once per worker: these ALTERs were costing ~10 round trips on every client page open
+  if (docExtrasReady) return;
   for (const col of ["ref TEXT", "needs_approval INTEGER NOT NULL DEFAULT 0", "approved_at TEXT", "approved_name TEXT", "valid_until TEXT", "note TEXT", "client_reply TEXT", "replied_at TEXT", "change_requested INTEGER NOT NULL DEFAULT 0"]) {
     try { await env.DB.prepare("ALTER TABLE documents ADD COLUMN " + col).run(); } catch (e) { /* already there */ }
   }
+  docExtrasReady = true;
 }
 export async function nextCertRef(env) {
   const year = new Date().getUTCFullYear();

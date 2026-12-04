@@ -341,3 +341,11 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 .jb-ck-add{gap:6px;margin:0 0 8px;flex-wrap:nowrap}.jb-ck-add input{flex:1;min-width:0}
 .jb-ck-add button{flex:none;width:auto}
 .docgroup-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.docgroup-zip{margin-left:auto;font-family:var(--body);text-decoration:none}
+/* client page on phones: never wider than the screen (the sub-tabs and long lines made the whole page zoom out) */
+@media (max-width:860px){
+  .split{grid-template-columns:minmax(0,1fr)}
+  .split > *,#clientView,#clientView .card{min-width:0;max-width:100%}
+  .subtabs{max-width:100%;overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #clientView table.resp td > span{min-width:0;overflow-wrap:anywhere}
+}

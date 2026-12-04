@@ -337,16 +337,40 @@ export async function sendEmail(env, to, subject, text, opts = {}) {
 }
 
 // ---------- files ----------
-export function checkUpload(file) {
+export function checkUpload(file, opts = {}) {
   if (!file || typeof file === "string") return { error: "No file chosen." };
   if (file.size <= 0) return { error: "The file is empty." };
   if (file.size > MAX_UPLOAD_BYTES) return { error: "Files must be 20 MB or smaller." };
   const name = cleanText(file.name, 150).replace(/[\\/:*?"<>|]+/g, "_") || "document";
   const ext = (name.split(".").pop() || "").toLowerCase();
-  if (!ALLOWED_EXT[ext]) return { error: "Allowed files: photos (JPG, PNG, HEIC), PDF, Excel, Word, CSV, TXT." };
+  // a ZIP only where the caller allows it (client uploads), and only with documents inside (see sniffOk)
+  if (ext === "zip" && opts.allowZip) return { name, ext, type: "application/zip" };
+  if (!ALLOWED_EXT[ext]) return { error: "Allowed files: photos (JPG, PNG, HEIC), PDF, Excel, Word, CSV, TXT" + (opts.allowZip ? ", or a ZIP of these." : ".") };
   return { name, ext, type: ALLOWED_EXT[ext] };
 }
 // Confirms the file really is what its extension claims (stops renamed executables / HTML)
+// A ZIP is accepted only if every file in it is a kind we accept anyway (no programs, scripts or web pages, no ZIPs in ZIPs)
+function zipHoldsOnlyDocs(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) return false;
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true), files = 0;
+  if (!count || count > 2000) return false;
+  const dec = new TextDecoder();
+  for (let k = 0; k < count; k++) {
+    if (p + 46 > buf.length || dv.getUint32(p, true) !== 0x02014b50) return false;
+    const n = dv.getUint16(p + 28, true), x = dv.getUint16(p + 30, true), c = dv.getUint16(p + 32, true);
+    const name = dec.decode(buf.subarray(p + 46, p + 46 + n));
+    p += 46 + n + x + c;
+    if (name.endsWith("/") || /(^|\/)(__MACOSX\/|\.DS_Store$)/.test(name)) continue;
+    const ext = (name.split(".").pop() || "").toLowerCase();
+    if (!ALLOWED_EXT[ext]) return false;
+    files++;
+  }
+  return files > 0;
+}
 export async function sniffOk(file, ext) {
   const b = new Uint8Array(await file.slice(0, 8).arrayBuffer());
   const starts = (...sig) => sig.every((v, i) => b[i] === v);
@@ -355,6 +379,7 @@ export async function sniffOk(file, ext) {
     case "png": return starts(0x89, 0x50, 0x4e, 0x47);
     case "jpg": case "jpeg": return starts(0xff, 0xd8, 0xff);
     case "xlsx": case "docx": return starts(0x50, 0x4b, 0x03, 0x04);
+    case "zip": return starts(0x50, 0x4b, 0x03, 0x04) && zipHoldsOnlyDocs(new Uint8Array(await file.arrayBuffer()));
     case "xls": case "doc": return starts(0xd0, 0xcf, 0x11, 0xe0);
     case "webp": return starts(0x52, 0x49, 0x46, 0x46);
     case "heic": case "heif": { // ISO media: bytes 4-7 = "ftyp"

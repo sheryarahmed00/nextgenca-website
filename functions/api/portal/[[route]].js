@@ -437,9 +437,9 @@ async function upload(env, request, s) {
   if (len > 21 * 1024 * 1024) return bad("Files must be 20 MB or smaller.", 413);
   const form = await request.formData();
   const file = form.get("file");
-  const chk = checkUpload(file);
+  const chk = checkUpload(file, { allowZip: true });
   if (chk.error) return bad(chk.error);
-  if (!(await sniffOk(file, chk.ext))) return bad("This file does not look like a real " + chk.ext.toUpperCase() + " file.");
+  if (!(await sniffOk(file, chk.ext))) return bad(chk.ext === "zip" ? "This ZIP can only hold documents (PDF, photos, Excel, Word, CSV, TXT). Please take out any other files and try again." : "This file does not look like a real " + chk.ext.toUpperCase() + " file.");
   const other = form.get("other") === "1";
   const what = cleanText(form.get("title"), 120);
   if (!form.get("checklist_id") && what.length < 3) return bad("Please write what this document is, e.g. 'Mortgage statement 2025'.");

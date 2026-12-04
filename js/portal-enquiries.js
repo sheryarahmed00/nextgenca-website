@@ -328,7 +328,10 @@
           catch (err) { alert(err.message); }
         } }, el("i", {}, i < at || (i === at && at === WON.length - 1) ? "✓" : String(i + 1)), label)));
     }
-    wrap.append(head, callBar, prog, body);
+    // upcoming call: cancel it straight from the open card (press and hold)
+    const cancelBar = callUpcoming(e) ? el("div", { class: "enq-callbar enq-cancelbar" }, el("span", {}, "Call " + dayTime(e.call_at) + (e.call_with ? " with " + e.call_with : "")),
+      P.holdButton("Hold to cancel call", () => setCall("cancelled"), { working: "Cancelling…" })) : "";
+    wrap.append(head, callBar, cancelBar, prog, body);
     return wrap;
   }
 

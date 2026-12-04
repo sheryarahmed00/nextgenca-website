@@ -114,3 +114,5 @@
   .enq-grid{grid-template-columns:1fr}
 }
 .pill.call-cancelled{background:#fdecea;color:#b42318}
+.enq-cancelbar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--ok);background:#f3faf6;border-top:1px dashed #cfe8d9}
+.enq-row.open .enq-cancelbar{display:flex}

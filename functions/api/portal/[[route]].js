@@ -16,6 +16,7 @@ const GENERIC_SENT = { ok: true, message: "If this email is registered with Next
 
 import { partnerOfEmail } from "../../_shared/partners.js";
 import { associateOfEmail } from "../../_shared/associates.js";
+import { pushToStaff } from "../../_shared/push.js";
 import { chatList, chatPost, chatUnreadForClient, chatTopics, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails } from "../../_shared/chat.js";
 import { ensurePushSchema, vapid, pushToClient } from "../../_shared/push.js";
 import { linkReferral, referralSummary, savePayout, syncReferrals } from "../../_shared/referrals.js";
@@ -121,8 +122,8 @@ export async function onRequest(context) {
       await audit(env, request, s.email, "checklist_answered", `${it.label}`.slice(0, 200));
       const c = await env.DB.prepare("SELECT name, email FROM clients WHERE id = ?").bind(s.client_id).first();
       const left = (await env.DB.prepare("SELECT COUNT(*) AS n FROM checklist WHERE client_id = ? AND done_at IS NULL").bind(s.client_id).first()).n;
-      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `${c.name} answered: ${it.label}`.slice(0, 120),
-        `${c.name} <${c.email}> answered a checklist item in the portal.\n\n${it.label}:\n${text}\n\n${left ? left + " item(s) still missing." : "Everything on the checklist is now in."}\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+      // answers: phone/app notification only, no email
+      await pushToStaff(env, { title: `${c.name} answered: ${it.label}`.slice(0, 80), body: (text.length > 120 ? text.slice(0, 117) + "…" : text) + (left ? ` · ${left} still missing` : " · everything is in"), url: "/portal-admin" });
       return json({ ok: true, left });
     }
     if (route === "documents/submit" && m === "POST") return await submitDocuments(env, request, s);
@@ -437,8 +438,9 @@ async function upload(env, request, s) {
   const itemId = Number(form.get("checklist_id")) || null;
   if (itemId) await env.DB.prepare("UPDATE checklist SET document_id = ?, done_at = ? WHERE id = ? AND client_id = ?").bind(docId, nowIso(), itemId, s.client_id).run();
   await audit(env, request, s.email, "client_upload", `#${docId} ${chk.name}`);
-  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Client uploaded a document: ${title}`,
-    `${s.email} uploaded "${chk.name}" to the client portal.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+  // uploads: phone/app notification only, no email (one email per file was too many)
+  const who = await env.DB.prepare("SELECT name FROM clients WHERE id = ?").bind(s.client_id).first();
+  await pushToStaff(env, { title: `${(who && who.name) || s.email} uploaded a file`, body: `${title}${chk.name && chk.name !== title ? " – " + chk.name : ""}`.slice(0, 150), url: "/portal-admin" });
   return json({ ok: true });
 }
 

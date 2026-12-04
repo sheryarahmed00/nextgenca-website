@@ -116,7 +116,8 @@ export async function onRequest({ request, env, params }) {
 
     if (route === "me" && m === "GET") {
       const row = await env.DB.prepare("SELECT username, must_change FROM staff_logins WHERE email = ?").bind(s.email).first();
-      return json({ email: s.email, username: row ? row.username : null, mustChange: !row || !!row.must_change });
+      // no password at all is fine (email code + Face ID); only a temporary password must be changed
+      return json({ email: s.email, username: row ? row.username : null, mustChange: !!(row && row.must_change) });
     }
 
     if (route === "password" && m === "POST") {

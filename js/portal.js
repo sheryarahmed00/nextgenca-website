@@ -332,23 +332,48 @@
         bank.stripe_card ? el("button", { class: bank.stripe_dd ? "btn line" : "btn gold", type: "button", onclick: go("card") }, "Card" + (p.card_fee_pence ? " (+" + gbpP(p.card_fee_pence) + " fee)" : "")) : el("p", { class: "muted" }, "Online payment is not switched on yet; we will contact you.")), m);
   }
   const gbpP = x => "£" + (x / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  function checklistCard(items) {
-    const rows = items.map(it => {
-      if (it.done_at) return el("div", { class: "todo done" }, el("b", {}, "✓ " + it.label), el("small", { class: "muted" }, "Received " + date(it.done_at)));
-      const box = el("div", { role: "status", style: "width:100%" });
-      const inp = el("input", { type: "file", name: "file", accept: "image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt", style: "max-width:240px" });
-      const f = el("form", { class: "row", novalidate: true }, el("input", { type: "hidden", name: "checklist_id", value: it.id }),
-        el("input", { type: "hidden", name: "title", value: it.label }), inp, el("button", { class: "btn small", type: "submit" }, "Upload"));
-      f.addEventListener("submit", async ev => {
-        ev.preventDefault();
-        if (!inp.files[0]) { msg(box, "Choose a file or take a photo first."); return; }
-        busy(f, true);
-        try { await api("/api/portal/upload", { method: "POST", body: new FormData(f) }); await loadDash(); }
-        catch (err) { msg(box, err.message); busy(f, false); }
-      });
-      f.append(window.P.scanButton(inp, { name: it.label }));
-      return el("div", { class: "todo" }, el("b", {}, it.label), f, box);
+  // One thing we need from the client: they can type the answer (NI number, phone, dates …) or upload a file / photo.
+  function ckRow(it) {
+    if (it.done_at) return el("div", { class: "todo done" }, el("b", {}, "✓ " + it.label),
+      it.answer ? el("div", { class: "ck-answer" }, it.answer) : null,
+      el("small", { class: "muted" }, (it.answer ? "Answered " : "Received ") + date(it.done_at)));
+    const box = el("div", { role: "status", style: "width:100%" });
+    const ans = el("textarea", { rows: 1, maxlength: 1000, class: "ck-text", placeholder: "Type your answer here", "aria-label": "Answer for " + it.label });
+    if (it.answer) ans.value = it.answer;
+    const saveA = el("button", { class: "btn small", type: "button" }, "Save answer");
+    saveA.addEventListener("click", async () => {
+      if (!ans.value.trim()) { msg(box, "Please write your answer first, or upload a file below."); ans.focus(); return; }
+      saveA.disabled = true;
+      try { await api("/api/portal/checklist/" + it.id + "/answer", { method: "POST", body: { text: ans.value } }); await loadDash(); }
+      catch (err) { msg(box, err.message); saveA.disabled = false; }
     });
+    const inp = el("input", { type: "file", name: "file", accept: "image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt", style: "max-width:240px" });
+    const f = el("form", { class: "row", novalidate: true }, el("input", { type: "hidden", name: "checklist_id", value: it.id }),
+      el("input", { type: "hidden", name: "title", value: it.label }), inp, el("button", { class: "btn small line", type: "submit" }, "Upload"));
+    f.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      if (!inp.files[0]) { msg(box, "Choose a file or take a photo first."); return; }
+      busy(f, true);
+      try { await api("/api/portal/upload", { method: "POST", body: new FormData(f) }); await loadDash(); }
+      catch (err) { msg(box, err.message); busy(f, false); }
+    });
+    f.append(window.P.scanButton(inp, { name: it.label }));
+    return el("div", { class: "todo ck-open" }, el("b", {}, it.label),
+      el("div", { class: "ck-way" }, ans, saveA),
+      el("small", { class: "muted ck-or" }, "or upload a file / take a photo:"), f, box);
+  }
+  // "What we need" tab: the whole checklist, always there while something is open
+  function drawNeed(items) {
+    const tabBtn = document.querySelector('[data-tab="tNeed"]'); if (!tabBtn) return;
+    const open = items.filter(x => !x.done_at);
+    tabBtn.classList.toggle("hide", !items.length);
+    $("needBadge").textContent = open.length || ""; $("needBadge").classList.toggle("hide", !open.length);
+    $("needBox").replaceChildren(
+      el("p", { class: open.length ? "ck-sum" : "msg ok" }, open.length ? open.length + " of " + items.length + " still needed. Type the answer or upload a file for each one – it is ticked off straight away." : "Thank you – we have everything on the list."),
+      ...open.map(ckRow), ...(items.filter(x => x.done_at).length ? [el("h3", { style: "margin-top:20px" }, "Received"), ...items.filter(x => x.done_at).map(ckRow)] : []));
+  }
+  function checklistCard(items) {
+    const rows = items.map(ckRow);
     // Anything not on the list: the client must say what it is.
     const oBox = el("div", { role: "status", style: "width:100%" });
     const oWhat = el("input", { name: "title", maxlength: 120, required: true, placeholder: "What is this document? e.g. Mortgage statement 2025", "aria-label": "What is this document?" });
@@ -495,6 +520,7 @@
     (data.plans || []).filter(p => p.status === "pending").forEach(p => cards.push(planCard(p, data.bank || {})));
     if (new URLSearchParams(location.search).get("plan")) { cards.unshift(el("div", { class: "card action" }, el("h2", {}, "Thank you, your monthly payment is set up"), el("p", { class: "muted" }, "Your first payment is taken shortly (Direct Debit takes 3 to 5 working days). Each month's receipt appears under My orders."))); history.replaceState(null, "", "/portal"); }
     if (c.stage === "active" && !openEng && !signedUnpaid.length && !submitted) cards.push(checklistCard(data.checklist));
+    drawNeed(c.stage === "active" ? data.checklist : []);
     if (submitted && new URLSearchParams(location.search).get("submitted") === null && window.__justSubmitted) cards.push(el("div", { class: "card action" }, el("h2", {}, "Thank you, we have your documents"), el("p", { class: "muted" }, "Your work is now under review. Follow the status below.")));
     // Back from Stripe: wait for the confirmation to arrive (webhook) and refresh
     const paidParam = Number(new URLSearchParams(location.search).get("paid"));

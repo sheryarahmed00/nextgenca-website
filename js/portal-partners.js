@@ -124,7 +124,8 @@
       total ? el("div", { class: "cx-prog" }, el("b", {}, got + " of " + total + " received"), el("span", { class: "cx-bar" }, el("i", { style: "width:" + Math.round(got / total * 100) + "%" }))) : "",
       total ? el("ul", { class: "cx-list" }, r.items.map(i => el("li", { class: i.done_at ? "done" : "" },
         el("label", { class: "cx-item" }, el("input", { type: "checkbox", checked: !!i.done_at, onchange: () => run(() => api("/api/admin/checklist/" + i.id, { method: "PUT", body: { done: !i.done_at } })) }), el("span", {}, i.label)),
-        el("span", { class: "muted cx-when" }, i.done_at ? "Received " + date(i.done_at) : "Missing"),
+        el("span", { class: "muted cx-when" }, i.done_at ? (i.answer ? "Answered " : "Received ") + date(i.done_at) : "Missing"),
+        i.answer ? el("span", { class: "cx-answer" }, i.answer) : i.document_id ? el("a", { class: "cx-answer", href: "/api/admin/documents/" + i.document_id + "/download" }, "Open file") : null,
         el("button", { class: "cx-del", type: "button", title: "Remove item", "aria-label": "Remove " + i.label, onclick: () => { if (confirm("Remove \u201c" + i.label + "\u201d?")) run(() => api("/api/admin/checklist/" + i.id, { method: "DELETE" })); } }, "✕"))))
         : el("p", { class: "muted" }, "Nothing on the checklist yet. Press \u201cFill standard list\u201d or add items below."),
       el("div", { class: "cx-add" }, add, el("button", { class: "btn small", type: "button", onclick: addIt }, "+ Add item")),

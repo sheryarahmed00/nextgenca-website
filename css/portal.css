@@ -319,3 +319,12 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 .push-staff .ps-msg{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
 .ct-topics{max-width:100%}
 .ct-wrap{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+
+/* checklist: answer in writing or upload */
+.ck-way{display:flex;gap:8px;align-items:flex-end;width:100%;margin:6px 0 2px}.ck-way .ck-text{flex:1;min-height:42px;min-width:0}
+.ck-or{display:block;margin:4px 0 2px}.ck-answer{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6fb;border-radius:8px;padding:6px 10px;margin:4px 0;font-size:.9rem}
+.cx-answer{display:block;font-size:.82rem;color:#1d4f9c;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
+@media (max-width:600px){.ck-way{flex-direction:column;align-items:stretch}}
+.ck-sum{font-weight:700;color:#9a6700;margin:4px 0 10px}
+.cx-list li{flex-wrap:wrap}.cx-list .cx-answer{flex:1 1 100%;padding-left:34px;margin-top:0}
+.todo .ck-answer{flex:1 1 100%;order:1}.todo.done > small{order:2}

@@ -109,6 +109,22 @@ export async function onRequest(context) {
     if (!st || st.stage !== "active") return bad("Please finish the steps above first.", 403);
     if (route === "orders" && m === "POST") return await placeOrder(env, request, s);
     if (route === "upload" && m === "POST") return await upload(env, request, s);
+    // answer a checklist item in writing (e.g. National Insurance number, start date)
+    const ckA = route.match(/^checklist\/(\d+)\/answer$/);
+    if (ckA && m === "POST") {
+      const it = await env.DB.prepare("SELECT * FROM checklist WHERE id = ? AND client_id = ?").bind(Number(ckA[1]), s.client_id).first();
+      if (!it) return bad("Item not found.", 404);
+      if (!(await rateLimit(env, "ckans:" + s.client_id, 60, 60 * 60 * 1000))) return bad("Too many answers. Please wait a little.", 429);
+      const text = cleanText((await body(request)).text, 1000);
+      if (!text) return bad("Please write your answer first.");
+      await env.DB.prepare("UPDATE checklist SET answer = ?, done_at = ? WHERE id = ?").bind(text, nowIso(), it.id).run();
+      await audit(env, request, s.email, "checklist_answered", `${it.label}`.slice(0, 200));
+      const c = await env.DB.prepare("SELECT name, email FROM clients WHERE id = ?").bind(s.client_id).first();
+      const left = (await env.DB.prepare("SELECT COUNT(*) AS n FROM checklist WHERE client_id = ? AND done_at IS NULL").bind(s.client_id).first()).n;
+      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `${c.name} answered: ${it.label}`.slice(0, 120),
+        `${c.name} <${c.email}> answered a checklist item in the portal.\n\n${it.label}:\n${text}\n\n${left ? left + " item(s) still missing." : "Everything on the checklist is now in."}\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+      return json({ ok: true, left });
+    }
     if (route === "documents/submit" && m === "POST") return await submitDocuments(env, request, s);
     const ap = route.match(/^documents\/(\d+)\/approve$/);
     if (ap && m === "POST") return await approveDocument(env, request, s, Number(ap[1]));
@@ -220,7 +236,7 @@ async function dashboard(env, s) {
     env.DB.prepare("SELECT id, service, details, status, firm_note, created_at, updated_at FROM orders WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, service, period, fee_pence, letter_text, status, signed_name, signed_at, created_at FROM engagements WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT id, number, engagement_id, description, amount_pence, status, client_says_paid_at, paid_at, created_at FROM invoices WHERE client_id = ? ORDER BY id DESC").bind(id),
-    env.DB.prepare("SELECT id, engagement_id, label, document_id, done_at FROM checklist WHERE client_id = ? ORDER BY id").bind(id),
+    env.DB.prepare("SELECT id, engagement_id, label, document_id, answer, done_at FROM checklist WHERE client_id = ? ORDER BY id").bind(id),
   ]);
   const inv = invoices.results;
   // A client who uploaded proof of payment can carry on to the documents step while we check the bank.

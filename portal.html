@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261203w">
+<link rel="stylesheet" href="/css/portal.css?v=20261204a">
 <link rel="stylesheet" href="/css/portal-modern.css?v=20261202b">
 <link rel="stylesheet" href="/css/portal-home.css?v=20261203c">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -214,6 +214,7 @@
     <div class="stats" id="stats"></div>
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="tServices">Your work &amp; status</button>
+      <button role="tab" aria-selected="false" data-tab="tNeed" class="hide">What we need<span class="badge-new hide" id="needBadge"></span></button>
       <button role="tab" aria-selected="false" data-tab="tDocs">Documents</button>
       <button role="tab" aria-selected="false" data-tab="tChat">Messages<span class="badge-new hide" id="chatBadge"></span></button>
       <button role="tab" aria-selected="false" data-tab="tOrders">My orders</button>
@@ -226,6 +227,12 @@
       <h2>Your work and its status</h2>
       <p class="muted" style="margin-top:-6px">Follow every step of your work. We update it as we go and tell you when it changes.</p>
       <div id="servicesBox"></div>
+    </div>
+
+    <div class="card tab hide" id="tNeed">
+      <h2>What we need from you</h2>
+      <p class="muted" style="margin-top:-6px">For each item, type the answer or upload a file or photo. We see it straight away.</p>
+      <div id="needBox"></div>
     </div>
 
     <div class="card tab hide" id="tDocs">
@@ -283,7 +290,7 @@
 <script src="/pwa.js?v=1"></script>
 <script src="/js/scan.js?v=20261202a"></script>
 <script src="/js/portal-modern.js?v=20261202d"></script>
-<script src="/js/portal.js?v=20261203g"></script>
+<script src="/js/portal.js?v=20261204a"></script>
 <script src="/js/portal-home.js?v=20261203a"></script>
 </body>
 </html>

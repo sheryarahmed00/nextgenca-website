@@ -220,6 +220,8 @@ export async function ensureSchema(env) {
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_orders_client ON orders(client_id)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS i_otps_email ON otps(email)`),
   ]);
+  // checklist items the client can answer in writing (NI number, phone, dates …) instead of uploading a file
+  try { await env.DB.prepare("ALTER TABLE checklist ADD COLUMN answer TEXT").run(); } catch (e) { /* already there */ }
   schemaReady = true;
 }
 

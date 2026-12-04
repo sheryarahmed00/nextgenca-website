@@ -121,7 +121,7 @@ export async function onRequest({ request, env, params }) {
       if (!c) return bad("Case not found.", 404);
       const cl = c.applicant_email ? await env.DB.prepare("SELECT id, name, email FROM clients WHERE LOWER(email) = LOWER(?)").bind(c.applicant_email).first() : null;
       if (!cl) return json({ client_id: null, items: [] });
-      const items = (await env.DB.prepare("SELECT id, label, done_at, created_at FROM checklist WHERE client_id = ? ORDER BY id").bind(cl.id).all()).results;
+      const items = (await env.DB.prepare("SELECT id, label, done_at, created_at, answer, document_id FROM checklist WHERE client_id = ? ORDER BY id").bind(cl.id).all()).results;
       return json({ client_id: cl.id, client_name: cl.name, items });
     }
     if ((x = route.match(/^cases\/(\d+)\/docs$/)) && m === "POST") {

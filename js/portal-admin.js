@@ -299,6 +299,7 @@
         ev.target.disabled = true;
         try { await api("/api/admin/clients/" + id + "/checklist/remind", { method: "POST", body: {} }); alert("Reminder sent."); openClient(id); } catch (e) { alert(e.message); ev.target.disabled = false; } } }, "Send reminder") : null,
       d.checklist.length ? d.checklist.map(it => el("div", { class: "todo" + (it.done_at ? " done" : "") }, el("b", {}, (it.done_at ? "✓ " : "○ ") + it.label),
+        it.answer ? el("span", { class: "cx-answer" }, "Client's answer: " + it.answer) : it.document_id ? el("a", { class: "btn line small", href: "/api/admin/documents/" + it.document_id + "/download" }, "Open file") : null,
         it.done_at ? el("small", { class: "muted" }, date(it.done_at)) : el("small", { class: "muted" }, "Waiting"),
         ckAct(it, it.done_at ? "Reopen" : "Mark received", () => api("/api/admin/checklist/" + it.id, { method: "PUT", body: { done: !it.done_at } })),
         ckAct(it, "Remove", () => { if (!confirm("Remove \u201c" + it.label + "\u201d from the checklist?")) return; return api("/api/admin/checklist/" + it.id, { method: "DELETE" }); })))

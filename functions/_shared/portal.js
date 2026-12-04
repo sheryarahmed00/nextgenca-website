@@ -222,6 +222,8 @@ export async function ensureSchema(env) {
   ]);
   // checklist items the client can answer in writing (NI number, phone, dates …) instead of uploading a file
   try { await env.DB.prepare("ALTER TABLE checklist ADD COLUMN answer TEXT").run(); } catch (e) { /* already there */ }
+  // checklist items added to one job (paid order) that has no engagement letter
+  try { await env.DB.prepare("ALTER TABLE checklist ADD COLUMN invoice_id INTEGER").run(); } catch (e) { /* already there */ }
   schemaReady = true;
 }
 

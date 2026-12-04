@@ -198,6 +198,29 @@ export async function onRequest(context) {
       }
       return json({ ok: true });
     }
+    // the job's own checklist: add items by hand, or the standard list for its service
+    if ((x = route.match(/^jobs\/(\d+)\/checklist(\/standard)?$/)) && m === "POST") {
+      await ensureSchema(env);
+      const inv = await env.DB.prepare("SELECT i.*, c.name, c.email, c.company FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.id = ?").bind(Number(x[1])).first();
+      if (!inv) return bad("Job not found.", 404);
+      let labels;
+      if (x[2]) {
+        const svs = (await env.DB.prepare("SELECT service FROM services WHERE invoice_id = ?").bind(inv.id).all()).results.map(v => v.service);
+        labels = (svs.length ? svs : [inv.description]).flatMap(sv => smartChecklist(sv, inv));
+        if (!labels.length) return bad("No standard list for this service. Add the items by hand.");
+      } else {
+        const b = (await body(request)) || {};
+        labels = (Array.isArray(b.labels) ? b.labels : [b.label]).map(l => cleanText(l, 150)).filter(Boolean);
+      }
+      if (!labels.length) return bad("Type the item first.");
+      const have = new Set((await env.DB.prepare("SELECT label FROM checklist WHERE client_id = ? AND (invoice_id = ? OR (? IS NOT NULL AND engagement_id = ? AND invoice_id IS NULL))").bind(inv.client_id, inv.id, inv.engagement_id, inv.engagement_id).all()).results.map(r => r.label.trim().toLowerCase()));
+      const add = [...new Set(labels.map(l => String(l).trim().slice(0, 150)))].filter(l => l && !have.has(l.toLowerCase())).slice(0, 40);
+      if (!add.length) return bad("Those items are already on the list.");
+      const now = nowIso();
+      await env.DB.batch(add.map(l => env.DB.prepare("INSERT INTO checklist (client_id, engagement_id, invoice_id, label, created_at) VALUES (?, ?, ?, ?, ?)").bind(inv.client_id, inv.engagement_id || null, inv.id, l, now)));
+      await audit(env, request, s.email, "job_checklist_added", `${inv.number}: ${add.join(", ")}`.slice(0, 500));
+      return json({ ok: true, added: add.length });
+    }
     // remind the client about the documents still missing for this job (email)
     if ((x = route.match(/^jobs\/(\d+)\/remind-docs$/)) && m === "POST") {
       const job = (await listJobs(env)).items.find(j => j.id === Number(x[1]));
@@ -206,7 +229,7 @@ export async function onRequest(context) {
       const site = env.SITE_URL || "https://nextgenca.co.uk";
       const note = cleanText((await body(request)).note, 1000);
       const ok = await sendEmail(env, job.email, `Documents still needed: ${job.service}`,
-        `Dear ${job.client},\n\nTo carry on with your ${job.service}${job.period ? " (" + job.period + ")" : ""}, we still need the following from you:\n\n${job.docs_missing.map(d => "  - " + d).join("\n")}\n${note ? "\n" + note + "\n" : ""}\nPlease upload them in your client portal (Documents tab) – you can take photos with your phone too:\n${site}/portal\n\nIf you have already sent them another way, or something is not available, just reply to this email and let us know.\n\nKind regards,\nNextGen Chartered Accountant`);
+        `Dear ${job.client},\n\nTo carry on with your ${job.service}${job.period ? " (" + job.period + ")" : ""}, we still need the following from you:\n\n${job.docs_missing.map(d => "  - " + d).join("\n")}\n${note ? "\n" + note + "\n" : ""}\nIn your client portal, open "What we need": for each item you can type the answer (for example a number or a date) or upload a file – you can take photos with your phone too. You will see each item ticked off straight away.\n${site}/portal?need=1\n\nIf you have already sent them another way, or something is not available, just reply to this email and let us know.\n\nKind regards,\nNextGen Chartered Accountant`);
       if (!ok) return bad("The email could not be sent. Please try again.");
       await ensureJobMeta(env);
       await env.DB.prepare("INSERT INTO job_meta (invoice_id, docs_reminded_at, docs_reminded_n, updated_by, updated_at) VALUES (?, ?, 1, ?, ?) ON CONFLICT(invoice_id) DO UPDATE SET docs_reminded_at = excluded.docs_reminded_at, docs_reminded_n = job_meta.docs_reminded_n + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at")

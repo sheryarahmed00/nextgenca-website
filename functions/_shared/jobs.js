@@ -65,7 +65,7 @@ export async function listJobs(env) {
 
   const items = invs.map(i => {
     const work = services.filter(s => s.invoice_id === i.id);
-    const docs = checklist.filter(c => i.engagement_id ? c.engagement_id === i.engagement_id : false);
+    const docs = checklist.filter(c => c.invoice_id === i.id || (i.engagement_id && !c.invoice_id ? c.engagement_id === i.engagement_id : false));
     const missing = docs.filter(c => !c.done_at).map(c => c.label), got = docs.filter(c => c.done_at).map(c => c.label);
     const since = i.paid_at || i.created_at;
     const myDrafts = drafts.filter(d => d.client_id === i.client_id && d.created_at >= since.slice(0, 10));
@@ -117,7 +117,7 @@ export async function listJobs(env) {
       description: i.description, scope: cleanScope(i.scope) || null,
       docs_reminded_at: m && m.docs_reminded_at || null, docs_reminded_n: m && m.docs_reminded_n || 0, amount_pence: i.amount_pence, amount: gbp(i.amount_pence), paid_at: since, paid_method: i.paid_method,
       letter: i.letter || null, signed_at: i.signed_at || null, days_since_paid: days(since),
-      docs_needed: docs.length, docs_missing: missing, docs_received: got, client_uploads: (upBy.get(i.client_id) || {}).n || 0,
+      docs_needed: docs.length, docs_missing: missing, docs_received: got, docs_items: docs.map(c => ({ id: c.id, label: c.label, done_at: c.done_at, answer: c.answer || null, document_id: c.document_id || null })), client_uploads: (upBy.get(i.client_id) || {}).n || 0,
       draft: draft ? { title: draft.title, sent: draft.created_at, approved_at: draft.approved_at, changes: !!draft.change_requested } : null,
       work: work.map(s => ({ id: s.id, service: s.service, period: s.period, status: s.status, due_date: s.due_date, due_label: s.due_label, completed_date: s.completed_date })),
       due_date: due, days_left: due ? -days(due + "T23:59:59Z") : null, done_at: doneAt,

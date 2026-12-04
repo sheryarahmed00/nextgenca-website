@@ -57,9 +57,26 @@
   function card(j) {
     const step = j.stage === "Done" ? 5 : j.step + 1; // Paid is always done
     const bar = el("ol", { class: "jb-steps" }, STEPS.map((s, i) => el("li", { class: i < step ? "done" : i === step ? "now" : "" }, el("span", {}, i < step ? "✓" : String(i + 1)), s)));
-    const docs = j.docs_needed ? el("div", { class: "jb-docs" },
-      j.docs_received.map(d => el("span", { class: "jb-doc ok" }, "✓ " + d)),
-      j.docs_missing.map(d => el("span", { class: "jb-doc miss" }, "✗ " + d))) : el("p", { class: "muted" }, j.client_uploads ? j.client_uploads + " file(s) uploaded by the client" : "No document list for this job");
+    // the job's checklist, like a partner case: tick as items arrive, add items, fill the standard list
+    const run = async (fn, btn) => { if (btn) btn.disabled = true; try { await fn(); await load(); } catch (e) { alert(e.message); if (btn) btn.disabled = false; } };
+    const items = j.docs_items || [];
+    const nGot = items.filter(c => c.done_at).length;
+    const addIn = el("input", { type: "text", maxlength: 150, placeholder: "Type an item, e.g. Bank statements Apr–Mar", "aria-label": "New checklist item" });
+    const addBtn = el("button", { class: "btn small", type: "button" }, "+ Add item");
+    const doAdd = () => { if (!addIn.value.trim()) { addIn.focus(); return; } run(() => api("/api/admin/jobs/" + j.id + "/checklist", { method: "POST", body: { label: addIn.value } }), addBtn); };
+    addBtn.addEventListener("click", doAdd);
+    addIn.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); doAdd(); } });
+    const docs = el("div", { class: "jb-ck" },
+      items.length ? el("div", { class: "jb-ck-top" }, el("b", {}, nGot + " of " + items.length + " received"),
+        el("span", { class: "jb-ck-bar" }, el("i", { style: "width:" + Math.round(100 * nGot / items.length) + "%" }))) : "",
+      items.length ? el("ul", { class: "cx-list" }, items.map(c => el("li", { class: c.done_at ? "done" : "" },
+        el("label", { class: "cx-item" }, el("input", { type: "checkbox", checked: !!c.done_at, onchange: ev => run(() => api("/api/admin/checklist/" + c.id, { method: "PUT", body: { done: !c.done_at } }), ev.target) }), el("span", {}, c.label)),
+        el("span", { class: "muted cx-when" }, c.done_at ? (c.answer ? "Answered " : "Received ") + date(c.done_at) : "Missing"),
+        el("button", { class: "cx-del", type: "button", title: "Remove item", "aria-label": "Remove " + c.label, onclick: ev => { if (confirm("Remove \u201c" + c.label + "\u201d?")) run(() => api("/api/admin/checklist/" + c.id, { method: "DELETE" }), ev.currentTarget); } }, "✕"),
+        c.answer ? el("span", { class: "cx-answer" }, c.answer) : c.document_id ? el("a", { class: "cx-answer", href: "/api/admin/documents/" + c.document_id + "/download" }, "Open file") : null)))
+        : el("p", { class: "muted" }, (j.client_uploads ? j.client_uploads + " file(s) uploaded by the client. " : "") + "No list for this job yet: press \u201cFill standard list\u201d or add items."),
+      el("div", { class: "row jb-ck-add" }, addIn, addBtn),
+      el("button", { class: "btn small line", type: "button", onclick: ev => run(() => api("/api/admin/jobs/" + j.id + "/checklist/standard", { method: "POST", body: {} }), ev.currentTarget) }, "Fill standard list"));
     const work = j.work.length ? j.work.map(w => el("div", { class: "jb-work" },
       el("span", {}, el("b", {}, w.service), w.period ? " · " + w.period : "", w.due_date ? el("span", { class: "muted" }, " · due " + date(w.due_date)) : ""),
       el("select", { "aria-label": "Status of " + w.service, onchange: async ev => {
@@ -74,7 +91,7 @@
         if (!confirm("Email " + j.email + " a reminder for the " + j.docs_missing.length + " missing document(s)?\n\n• " + j.docs_missing.join("\n• "))) return;
         const b = ev.currentTarget; b.disabled = true;
         try { await api("/api/admin/jobs/" + j.id + "/remind-docs", { method: "POST", body: {} }); await load(); } catch (e) { alert(e.message); b.disabled = false; }
-      } }, "✉ Email reminder for missing documents"),
+      } }, "✉ Send reminder (" + j.docs_missing.length + " missing)"),
       phone ? el("a", { class: "btn small line", href: "https://wa.me/" + phone.replace(/\D/g, "") + "?text=" + encodeURIComponent(waText), target: "_blank", rel: "noopener" }, "WhatsApp reminder") : "",
       j.docs_reminded_n ? el("small", { class: "muted", style: "width:100%" }, "Reminded " + j.docs_reminded_n + " time" + (j.docs_reminded_n === 1 ? "" : "s") + ", last " + date(j.docs_reminded_at)) : "") : "";
     const fmt = at => at ? new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";

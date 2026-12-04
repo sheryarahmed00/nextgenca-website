@@ -368,6 +368,8 @@
     const open = items.filter(x => !x.done_at);
     tabBtn.classList.toggle("hide", !items.length);
     $("needBadge").textContent = open.length || ""; $("needBadge").classList.toggle("hide", !open.length);
+    // link in the reminder email (/portal?need=1) opens this tab
+    if (open.length && /[?&]need=1/.test(location.search)) { setTimeout(() => { tabBtn.click(); history.replaceState(null, "", location.pathname); }, 300); }
     $("needBox").replaceChildren(
       el("p", { class: open.length ? "ck-sum" : "msg ok" }, open.length ? open.length + " of " + items.length + " still needed. Type the answer or upload a file for each one – it is ticked off straight away." : "Thank you – we have everything on the list."),
       ...open.map(ckRow), ...(items.filter(x => x.done_at).length ? [el("h3", { style: "margin-top:20px" }, "Received"), ...items.filter(x => x.done_at).map(ckRow)] : []));

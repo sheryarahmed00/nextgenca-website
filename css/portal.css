@@ -328,3 +328,15 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 .ck-sum{font-weight:700;color:#9a6700;margin:4px 0 10px}
 .cx-list li{flex-wrap:wrap}.cx-list .cx-answer{flex:1 1 100%;padding-left:34px;margin-top:0}
 .todo .ck-answer{flex:1 1 100%;order:1}.todo.done > small{order:2}
+
+/* job checklist (like a partner case) */
+.jb-ck .cx-list{list-style:none;margin:6px 0 10px;padding:0;border:1px solid var(--rule,#e3e7ee);border-radius:10px}
+.jb-ck .cx-list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--rule,#e3e7ee)}.jb-ck .cx-list li:last-child{border-bottom:0}
+.jb-ck .cx-item{display:flex;align-items:center;gap:8px;flex:1;min-width:0;margin:0;font-weight:500}.jb-ck .cx-item input{width:18px;height:18px;flex:none}
+.jb-ck li.done .cx-item span{color:#6b7280;text-decoration:line-through}
+.jb-ck .cx-when{font-size:.78rem;white-space:nowrap}.jb-ck li:not(.done) .cx-when{color:#9a6700;font-weight:600}
+.jb-ck .cx-del{background:none;border:0;color:#b42318;cursor:pointer;font-size:1rem;padding:2px 6px}
+.jb-ck .cx-answer{flex:1 1 100%;padding-left:26px}
+.jb-ck-top{display:flex;align-items:center;gap:10px;margin:4px 0}.jb-ck-bar{flex:1;height:7px;border-radius:5px;background:#e3e7ee;overflow:hidden}.jb-ck-bar i{display:block;height:100%;background:#1f7a4d}
+.jb-ck-add{gap:6px;margin:0 0 8px;flex-wrap:nowrap}.jb-ck-add input{flex:1;min-width:0}
+.jb-ck-add button{flex:none;width:auto}

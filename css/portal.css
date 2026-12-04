@@ -340,3 +340,4 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 .jb-ck-top{display:flex;align-items:center;gap:10px;margin:4px 0}.jb-ck-bar{flex:1;height:7px;border-radius:5px;background:#e3e7ee;overflow:hidden}.jb-ck-bar i{display:block;height:100%;background:#1f7a4d}
 .jb-ck-add{gap:6px;margin:0 0 8px;flex-wrap:nowrap}.jb-ck-add input{flex:1;min-width:0}
 .jb-ck-add button{flex:none;width:auto}
+.docgroup-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.docgroup-zip{margin-left:auto;font-family:var(--body);text-decoration:none}

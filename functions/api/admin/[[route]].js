@@ -16,6 +16,7 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 
 
 import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
+import { makeZip } from "../../_shared/zip.js";
 import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails } from "../../_shared/chat.js";
 import { ensureLetters, newLetterId, newLetterKey, cleanLetter, nextLetterRef, letterRow } from "../../_shared/letters.js";
 import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } from "../../_shared/referrals.js";
@@ -294,6 +295,28 @@ export async function onRequest(context) {
     if ((x = route.match(/^clients\/(\d+)\/documents$/)) && m === "POST") return await uploadDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^documents\/(\d+)$/)) && m === "DELETE") return await deleteDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^documents\/(\d+)\/download$/)) && m === "GET") return await downloadDoc(env, request, s, Number(x[1]));
+    // all of one client's files in one ZIP: ?group=client (uploaded by the client) or firm or all
+    if ((x = route.match(/^clients\/(\d+)\/documents\/zip$/)) && m === "GET") {
+      const c = await env.DB.prepare("SELECT id, name FROM clients WHERE id = ?").bind(Number(x[1])).first();
+      if (!c) return bad("Client not found.", 404);
+      const g = new URL(request.url).searchParams.get("group") || "client";
+      const where = g === "firm" ? "uploaded_by = 'firm'" : g === "all" ? "1 = 1" : "uploaded_by <> 'firm' AND COALESCE(category, '') NOT LIKE 'kyc%'";
+      const docs = (await env.DB.prepare(`SELECT id, title, filename, r2_key, size, created_at FROM documents WHERE client_id = ? AND ${where} ORDER BY id`).bind(c.id).all()).results;
+      if (!docs.length) return bad("No files to download.", 404);
+      if (docs.reduce((n, d) => n + (d.size || 0), 0) > 80 * 1024 * 1024) return bad("These files are over 80 MB together. Download them one by one.", 413);
+      const used = new Set(), entries = [];
+      for (const d of docs) {
+        const st = await files(env).get(d.r2_key); if (!st) continue;
+        const data = new Uint8Array(await new Response(st).arrayBuffer());
+        let name = String(d.filename || "file").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120), base = name, n = 2;
+        while (used.has(name.toLowerCase())) { const dot = base.lastIndexOf("."); name = dot > 0 ? base.slice(0, dot) + " (" + n + ")" + base.slice(dot) : base + " (" + n + ")"; n++; }
+        used.add(name.toLowerCase()); entries.push({ name, data, date: new Date(d.created_at) });
+      }
+      if (!entries.length) return bad("The files could not be found.", 404);
+      await audit(env, request, s.email, "firm_download_zip", `client#${c.id} ${g} ${entries.length} file(s)`);
+      const label = g === "firm" ? "from NextGen" : g === "all" ? "all files" : "client uploads";
+      return downloadResponse(makeZip(entries), `${c.name} - ${label}.zip`, "application/zip");
+    }
     if (route === "orders/all" && m === "GET") return await allOrders(env);
     if (route === "orders/state" && m === "PUT") return await setOrderState(env, request, s);
     if (route === "orders" && m === "GET") return await listOrders(env, request);

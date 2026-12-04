@@ -264,7 +264,9 @@
           await api("/api/admin/documents/" + x.id, { method: "DELETE" }); openClient(id, "docs");
         } }, "Delete"))],
     ];
-    const group = (label, list, empty) => el("div", { class: "docgroup" }, el("h3", {}, label, el("span", { class: "count" }, list.length)), table(docRow(), list, empty));
+    // zip: "client" or "firm" – one button that downloads every file of that group as a ZIP
+    const group = (label, list, empty, zip) => el("div", { class: "docgroup" }, el("h3", { class: "docgroup-h" }, label, el("span", { class: "count" }, list.length),
+      zip && list.length > 1 ? el("a", { class: "btn small gold docgroup-zip", href: "/api/admin/clients/" + id + "/documents/zip?group=" + zip }, "⬇ Download all (" + list.length + ")") : ""), table(docRow(), list, empty));
     const fromFirm = t => d.documents.filter(x => x.uploaded_by === "firm" && (x.category || "general") === t);
     const docs = el("div", {},
       group("Drafts for review", fromFirm("draft"), "No drafts sent yet."),
@@ -272,7 +274,7 @@
       group("Submission receipts", fromFirm("submitted"), "None yet."),
       group("Certificates and letters", fromFirm("certificate"), "None issued yet."),
       group("Other from NextGen", fromFirm("general"), "None."),
-      group("Uploaded by the client", d.documents.filter(x => x.uploaded_by !== "firm" && !(x.category || "").startsWith("kyc")), "Nothing uploaded yet."),
+      group("Uploaded by the client", d.documents.filter(x => x.uploaded_by !== "firm" && !(x.category || "").startsWith("kyc")), "Nothing uploaded yet.", "client"),
       group("ID check", d.documents.filter(x => (x.category || "").startsWith("kyc")), "No ID photos saved for this client."), idRecord);
 
     const kycDocs = d.documents.filter(x => x.category && x.category.startsWith("kyc"));

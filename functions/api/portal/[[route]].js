@@ -131,6 +131,20 @@ export async function onRequest(context) {
     if (ap && m === "POST") return await approveDocument(env, request, s, Number(ap[1]));
     const ch = route.match(/^documents\/(\d+)\/changes$/);
     if (ch && m === "POST") return await requestChanges(env, request, s, Number(ch[1]));
+    // the client removes a file they uploaded by mistake (never one from NextGen, an ID photo or a payment proof)
+    const rm = route.match(/^documents\/(\d+)$/);
+    if (rm && m === "DELETE") {
+      const d = await env.DB.prepare("SELECT * FROM documents WHERE id = ? AND client_id = ?").bind(Number(rm[1]), s.client_id).first();
+      if (!d) return bad("Not found.", 404);
+      if (d.uploaded_by === "firm" || /^kyc/.test(d.category || "") || d.category === "payment_proof") return bad("This file cannot be removed here. Please message us.", 403);
+      try { await files(env).del(d.r2_key); } catch (e) { console.log("delete file", e && e.message); }
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM documents WHERE id = ?").bind(d.id),
+        env.DB.prepare("UPDATE checklist SET document_id = NULL, done_at = CASE WHEN answer IS NULL THEN NULL ELSE done_at END WHERE document_id = ? AND client_id = ?").bind(d.id, s.client_id),
+      ]);
+      await audit(env, request, s.email, "client_deleted_upload", `#${d.id} ${d.filename}`);
+      return json({ ok: true });
+    }
     const dl = route.match(/^documents\/(\d+)\/download$/);
     if (dl && m === "GET") return await download(env, request, s, Number(dl[1]));
     return bad("Not found.", 404);
@@ -417,7 +431,8 @@ async function requestChanges(env, request, s, id) {
 
 async function upload(env, request, s) {
   files(env);
-  if (!(await rateLimit(env, "up:" + s.client_id, 40, 24 * 60 * 60 * 1000))) return bad("Upload limit reached for today. Please email us the rest.", 429);
+  // no practical limit for clients; the cap only stops a runaway script
+  if (!(await rateLimit(env, "up:" + s.client_id, 1000, 24 * 60 * 60 * 1000))) return bad("Too many uploads in one day. Please message us.", 429);
   const len = Number(request.headers.get("content-length") || 0);
   if (len > 21 * 1024 * 1024) return bad("Files must be 20 MB or smaller.", 413);
   const form = await request.formData();

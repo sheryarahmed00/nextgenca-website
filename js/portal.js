@@ -561,7 +561,13 @@
       ["For", d => svcName(d.service_id)],
       ["Status", d => d.approved_at ? pill("Approved") : d.change_requested ? pill("Changes requested") : d.needs_approval ? pill("Waiting for approval") : d.category === "draft" ? pill("Replaced") : ""],
       ["Date", d => date(d.created_at)],
-      ["", d => el("a", { class: "btn small", href: "/api/portal/documents/" + d.id + "/download" }, "Download")],
+      ["", d => el("span", { class: "row", style: "gap:6px;flex-wrap:nowrap" }, el("a", { class: "btn small", href: "/api/portal/documents/" + d.id + "/download" }, "Download"),
+        // their own uploads (not ID photos or payment proofs) can be removed, e.g. a file sent twice
+        d.uploaded_by !== "firm" && !/^kyc/.test(d.category || "") && d.category !== "payment_proof" ? el("button", { class: "btn small line", type: "button", onclick: async ev => {
+          if (!confirm("Remove " + d.filename + "? We will no longer see it.")) return;
+          ev.currentTarget.disabled = true;
+          try { await api("/api/portal/documents/" + d.id, { method: "DELETE" }); await loadDash(); } catch (e) { alert(e.message); ev.currentTarget.disabled = false; }
+        } }, "Remove") : null)],
     ];
     const firm = t => data.documents.filter(d => d.uploaded_by === "firm" && (d.category || "general") === t);
     const grp = (label, list) => list.length ? el("div", { class: "docgroup" }, el("h3", {}, label, el("span", { class: "count" }, list.length)), table(dcols, list, "")) : null;
@@ -612,16 +618,22 @@
   $("upForm").addEventListener("submit", async ev => {
     ev.preventDefault();
     const f = ev.target; msg($("upMsg"), "");
-    const file = $("upFile").files[0];
-    if (!file) { msg($("upMsg"), "Choose a file first."); return; }
-    if (file.size > 20 * 1024 * 1024) { msg($("upMsg"), "Files must be 20 MB or smaller."); return; }
-    if ($("upTitle").value.trim().length < 3) { msg($("upMsg"), "Please write what this document is."); $("upTitle").focus(); return; }
-    busy(f, true);
-    try {
-      await api("/api/portal/upload", { method: "POST", body: new FormData(f) });
-      f.reset(); msg($("upMsg"), "Uploaded. Thank you.", true);
-      await loadDash();
-    } catch (e) { msg($("upMsg"), e.message); }
+    const list = [...$("upFile").files];
+    if (!list.length) { msg($("upMsg"), "Choose a file first."); return; }
+    const big = list.find(x => x.size > 20 * 1024 * 1024);
+    if (big) { msg($("upMsg"), big.name + " is over 20 MB. Files must be 20 MB or smaller."); return; }
+    const title = $("upTitle").value.trim();
+    if (title.length < 3) { msg($("upMsg"), "Please write what this document is."); $("upTitle").focus(); return; }
+    // several files: one upload each, all with the same description
+    busy(f, true); let done = 0; const failed = [];
+    for (const file of list) {
+      msg($("upMsg"), "Uploading " + (done + failed.length + 1) + " of " + list.length + "…", true);
+      const fd = new FormData(); fd.append("file", file); fd.append("title", title);
+      try { await api("/api/portal/upload", { method: "POST", body: fd }); done++; } catch (e) { failed.push(file.name + ": " + e.message); }
+    }
+    if (done) f.reset();
+    msg($("upMsg"), failed.length ? (done ? done + " uploaded. " : "") + "Not uploaded – " + failed.join(" · ") : (done === 1 ? "Uploaded. Thank you." : done + " files uploaded. Thank you."), !failed.length);
+    if (done) await loadDash();
     busy(f, false);
   });
 

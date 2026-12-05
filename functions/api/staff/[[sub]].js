@@ -8,7 +8,7 @@
 // work while the linked email is still in ADMIN_EMAILS.
 import {
   json, bad, ensureSchema, sameOrigin, getSession, createSession, sessionCookie, audit,
-  rateLimit, clientIp, isAdminEmail, safeEqual, randomToken, nowIso, SESSION_MAX_MS, sendEmail,
+  rateLimit, clientIp, isAdminEmail, safeEqual, randomToken, nowIso, SESSION_MAX_MS, sendEmail, readCookie, SESSION_COOKIE, keepSignedInEmails,
 } from "../../_shared/portal.js";
 import { ensurePasskeySchema, newChallenge, registerOptions, verifyRegistration, verifyLogin, deviceName } from "../../_shared/passkeys.js";
 
@@ -117,7 +117,16 @@ export async function onRequest({ request, env, params }) {
     if (route === "me" && m === "GET") {
       const row = await env.DB.prepare("SELECT username, must_change FROM staff_logins WHERE email = ?").bind(s.email).first();
       // no password at all is fine (email code + Face ID); only a temporary password must be changed
-      return json({ email: s.email, username: row ? row.username : null, mustChange: !!(row && row.must_change) });
+      return json({ email: s.email, username: row ? row.username : null, mustChange: !!(row && row.must_change), canKeep: keepSignedInEmails(env).includes(s.email.toLowerCase()), keep: s.keep === 1 });
+    }
+    // Keep this computer signed in: only for the people allowed, only this one session (this browser on this device)
+    if (route === "keep" && m === "POST") {
+      if (!keepSignedInEmails(env).includes(s.email.toLowerCase())) return bad("This option is not available for your login.", 403);
+      const on = !!b.on;
+      await env.DB.prepare("UPDATE sessions SET keep = ?, created_at = CASE WHEN ? = 1 THEN created_at ELSE ? END WHERE token_hash = ?").bind(on ? 1 : 0, on ? 1 : 0, Date.now(), s.token_hash).run();
+      await audit(env, request, s.email, on ? "keep_signed_in_on" : "keep_signed_in_off", (request.headers.get("user-agent") || "").slice(0, 120));
+      const token = readCookie(request, SESSION_COOKIE);
+      return json({ ok: true, keep: on }, 200, { "Set-Cookie": sessionCookie(token, on ? 400 * 24 * 3600 : Math.floor(SESSION_MAX_MS / 1000)) });
     }
 
     if (route === "password" && m === "POST") {

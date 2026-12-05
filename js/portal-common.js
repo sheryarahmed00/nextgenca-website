@@ -248,6 +248,9 @@
     ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "wheel"].forEach(ev =>
       window.addEventListener(ev, activity, { passive: true, capture: true }));
     setInterval(async () => {
+      // "Keep this computer signed in" (staff, Settings): no idle log-out here; the server decides who may have it
+      let keep = false; try { keep = isAdmin && localStorage.getItem("ng_keep") === "1"; } catch (e) {}
+      if (keep) return;
       if (done || !loggedIn() || Date.now() - last < IDLE_MS) return;
       done = true;
       try { await fetch("/api/portal/logout", { method: "POST", headers: { "x-portal": "1" }, credentials: "same-origin" }); } catch (e) {}

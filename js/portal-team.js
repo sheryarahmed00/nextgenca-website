@@ -14,6 +14,21 @@
         catch (e) { msg(m, e.message); }
       }, { working: "Resetting…" })))), m);
   }
+  // "Keep this computer signed in": shown only to the people the server allows
+  api("/api/staff/me").then(r => {
+    try { if (r.keep) localStorage.setItem("ng_keep", "1"); else localStorage.removeItem("ng_keep"); } catch (e) {}
+    const card = document.getElementById("keepCard"), box = document.getElementById("keepOn");
+    if (!card || !r.canKeep) return;
+    card.classList.remove("hide"); box.checked = !!r.keep;
+    box.addEventListener("change", async () => {
+      const km = document.getElementById("keepMsg");
+      try {
+        const k = await api("/api/staff/keep", { method: "POST", body: { on: box.checked } });
+        try { if (k.keep) localStorage.setItem("ng_keep", "1"); else localStorage.removeItem("ng_keep"); } catch (e) {}
+        msg(km, k.keep ? "On. This computer stays signed in until you log out." : "Off. The usual 5-minute log-out applies again.", true);
+      } catch (e) { box.checked = !box.checked; msg(km, e.message); }
+    });
+  }).catch(() => {});
   const t = document.querySelector('[data-tab="tSettings"]'); if (t) t.addEventListener("click", draw);
   const wait = setInterval(() => { const app = document.getElementById("app"); if (app && !app.classList.contains("hide")) { clearInterval(wait); draw(); } }, 500);
 })();

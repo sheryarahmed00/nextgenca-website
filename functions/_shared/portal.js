@@ -12,6 +12,10 @@
 export const SESSION_COOKIE = "__Host-ng_portal";
 export const SESSION_IDLE_MS = 5 * 60 * 1000;             // 5 minutes without activity
 export const SESSION_MAX_MS = 12 * 60 * 60 * 1000;        // 12 hours absolute
+// "Keep this computer signed in" (Settings, only for the people in keepSignedInEmails): that one session stays alive
+// as long as it is used at least once in 30 days. It ends with Log out, switching the option off, or a login reset.
+export const SESSION_KEEP_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
+export const keepSignedInEmails = env => String(env.KEEP_SIGNED_IN_EMAILS || "sheryar@nextgenca.co.uk").toLowerCase().split(",").map(x => x.trim()).filter(Boolean);
 export const OTP_TTL_MS = 10 * 60 * 1000;                 // codes live 10 minutes
 export const OTP_MAX_ATTEMPTS = 5;
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;         // 20 MB
@@ -224,6 +228,7 @@ export async function ensureSchema(env) {
   try { await env.DB.prepare("ALTER TABLE checklist ADD COLUMN answer TEXT").run(); } catch (e) { /* already there */ }
   // checklist items added to one job (paid order) that has no engagement letter
   try { await env.DB.prepare("ALTER TABLE checklist ADD COLUMN invoice_id INTEGER").run(); } catch (e) { /* already there */ }
+  try { await env.DB.prepare("ALTER TABLE sessions ADD COLUMN keep INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* already there */ }
   // fingerprint of each uploaded file, so a client cannot send the same file twice
   try { await env.DB.prepare("ALTER TABLE documents ADD COLUMN sha256 TEXT").run(); } catch (e) { /* already there */ }
   schemaReady = true;
@@ -251,7 +256,7 @@ export async function audit(env, request, actor, action, detail = "") {
 }
 
 // ---------- sessions ----------
-function readCookie(request, name) {
+export function readCookie(request, name) {
   const c = request.headers.get("cookie") || "";
   for (const part of c.split(";")) {
     const [k, ...v] = part.trim().split("=");
@@ -276,7 +281,8 @@ export async function getSession(env, request) {
   const s = await env.DB.prepare("SELECT * FROM sessions WHERE token_hash = ?").bind(h).first();
   if (!s) return null;
   const now = Date.now();
-  if (now - s.last_seen > SESSION_IDLE_MS || now - s.created_at > SESSION_MAX_MS) {
+  const kept = s.keep === 1 && s.role === "admin" && keepSignedInEmails(env).includes(String(s.email).toLowerCase());
+  if (kept ? now - s.last_seen > SESSION_KEEP_IDLE_MS : (now - s.last_seen > SESSION_IDLE_MS || now - s.created_at > SESSION_MAX_MS)) {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(h).run();
     return null;
   }

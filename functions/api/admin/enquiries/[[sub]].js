@@ -123,9 +123,15 @@ export async function onRequest({ request, env, params }) {
       if (b.call_result !== undefined) {
         if (!e.call_at) return bad("No call is booked for this client.");
         const r = ["done", "missed", "cancelled"].includes(b.call_result) ? b.call_result : null;
-        await env.DB.prepare("UPDATE enquiries SET call_result = ?, call_result_for = ?, updated_at = ? WHERE id = ?").bind(r, r ? e.call_at : null, nowIso(), id).run();
+        // cancelling a call that has not happened yet also cancels it in Google Calendar: the Gmail/Calendar program of
+        // that mailbox picks the request up within about a minute, deletes the event and Google emails the client
+        const upcoming = Date.parse(e.call_at) > Date.now();
+        let cs = null;
+        if (r === "cancelled" && upcoming) cs = "queued";
+        else if (!r && e.call_cancel_state === "done") return bad("This call was already cancelled in Google Calendar and the client has been told. Ask the client to book again.");
+        await env.DB.prepare("UPDATE enquiries SET call_result = ?, call_result_for = ?, call_cancel_state = ?, call_cancel_error = NULL, updated_at = ? WHERE id = ?").bind(r, r ? e.call_at : null, cs, nowIso(), id).run();
         await audit(env, request, s.email, "enquiry_call_" + (r || "cleared"), `${e.email}: call ${e.call_at}`);
-        return json({ ok: true, call_result: r, call_result_for: r ? e.call_at : null });
+        return json({ ok: true, call_result: r, call_result_for: r ? e.call_at : null, call_cancel_state: cs });
       }
       const status = ENQ_STATUSES.includes(b.status) ? b.status : null;
       if (!status) return bad("Please choose a status.");

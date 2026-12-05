@@ -379,3 +379,4 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 
 .rec-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fff8e8;border:1px solid #f0dfb5;border-radius:10px;padding:8px 10px;margin:8px 0 0;font-size:.88rem}.rec-bar span{flex:1 1 100%}
 .chat-del{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;opacity:.85}
+.refresh-btn.did{background:#e8f5ee;border-color:#1f7a4d;color:#1f7a4d;opacity:1}

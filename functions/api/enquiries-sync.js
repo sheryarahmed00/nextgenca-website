@@ -60,6 +60,24 @@ export async function onRequestPost({ request, env }) {
         if (r.meta.changes) outbox.push(o);
       }
     }
+    // calls cancelled in the portal: report the ones just removed from Google Calendar, then hand over the ones waiting.
+    // A call belongs to the calendar that reported it (call_with); one never reported by a calendar goes to whoever asks.
+    if (Array.isArray(b.cancelled)) {
+      for (const x of b.cancelled.slice(0, 20)) {
+        const id = Number(x && x.id); if (!id) continue;
+        await env.DB.prepare("UPDATE enquiries SET call_cancel_state = ?, call_cancel_error = ?, updated_at = ? WHERE id = ? AND call_cancel_state = 'sending'")
+          .bind(x.ok ? "done" : "failed", x.ok ? null : enqText(x.error, 300), nowIso(), id).run();
+      }
+    }
+    let cancel_calls;
+    if (b.want_cancels) {
+      const q = await env.DB.prepare("SELECT id, email, call_at FROM enquiries WHERE call_result = 'cancelled' AND call_result_for = call_at AND call_cancel_state = 'queued' AND (call_with = ? OR call_with IS NULL) ORDER BY id LIMIT 5").bind(mailbox).all();
+      cancel_calls = [];
+      for (const o of q.results) {
+        const r = await env.DB.prepare("UPDATE enquiries SET call_cancel_state = 'sending' WHERE id = ? AND call_cancel_state = 'queued'").bind(o.id).run();
+        if (r.meta.changes) cancel_calls.push(o);
+      }
+    }
     b.mailbox = mailbox;
     const rows = Array.isArray(b.rows) ? b.rows.slice(0, 500) : [];
 
@@ -133,7 +151,7 @@ export async function onRequestPost({ request, env }) {
     try { const { maybeRunChatEmails } = await import("../_shared/chat.js"); await maybeRunChatEmails(env, request); } catch (e) { console.log("chat emails failed", e && e.message); }
     await autoRefund(env); await maybeSendStatements(env); // partner portal housekeeping
     await maybeNagWaiting(env, { force: env.DEV_MODE === "1" && b.nag_force === true });
-    return json({ ok: true, saved, outbox });
+    return json({ ok: true, saved, outbox, cancel_calls });
   } catch (e) {
     console.log("enquiries-sync error", e && e.message);
     return bad("Server error.", 500);

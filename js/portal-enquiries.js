@@ -165,8 +165,8 @@
       el("div", { class: "enq-next " + cls }, text, lastMail(e) ? el("small", {}, "Last email " + dayTime(lastMail(e).at)) : ""),
       el("div", { style: "display:flex;gap:10px;align-items:center" }, statusPill(e), el("span", { class: "enq-arrow", "aria-hidden": "true" }, "›")));
     const setCall = async (v, box) => {
-      try { const r4 = await api("/api/admin/enquiries/" + e.id, { method: "PUT", body: { call_result: v } }); e.call_result = r4.call_result; e.call_result_for = r4.call_result_for; render(); }
-      catch (err) { if (box) msg(box, err.message); }
+      try { const r4 = await api("/api/admin/enquiries/" + e.id, { method: "PUT", body: { call_result: v } }); e.call_result = r4.call_result; e.call_result_for = r4.call_result_for; e.call_cancel_state = r4.call_cancel_state || null; e.call_cancel_error = null; render(); }
+      catch (err) { if (box) msg(box, err.message); else alert(err.message); }
     };
     const cbm = el("span", { class: "m", role: "status" });
     const callBar = callOpen(e) ? el("div", { class: "enq-callbar" }, "Call was booked for " + dayTime(e.call_at) + (e.call_with ? " with " + e.call_with : "") + ". Did it happen? ",
@@ -300,10 +300,13 @@
         e.call_at
           ? [el("p", {}, el("b", {}, dayTime(e.call_at)), e.call_with ? " with " + e.call_with : ""),
              e.call_booked_at ? el("p", { class: "muted" }, "Booked on " + dayTime(e.call_booked_at)) : "",
-             el("p", { class: "muted" }, { upcoming: "Coming up in " + until(e.call_at), due: "The time has passed – did it happen?", done: "Marked as done ✓", missed: "Marked as missed ✗", cancelled: "Cancelled ✗ – delete it in " + (e.call_with ? e.call_with + "'s" : "the") + " Google Calendar too, so the client gets the cancellation email and the slot opens again." }[callState(e)]),
+             el("p", { class: "muted" }, { upcoming: "Coming up in " + until(e.call_at), due: "The time has passed – did it happen?", done: "Marked as done ✓", missed: "Marked as missed ✗", cancelled: "Cancelled ✗ " + ({ queued: "– removing it from " + (e.call_with ? e.call_with + "'s" : "the") + " Google Calendar now (about a minute); the client will get Google's cancellation email.",
+               sending: "– removing it from Google Calendar now…", done: "– removed from Google Calendar; the client has been emailed by Google and the slot is open again.",
+               failed: "– but it could NOT be removed from Google Calendar (" + (e.call_cancel_error || "unknown reason") + "). Please delete the event in " + (e.call_with ? e.call_with + "'s" : "the") + " calendar by hand." }[(e.call_cancel_state === "queued" || e.call_cancel_state === "sending") && e.updated_at && Date.now() - Date.parse(e.updated_at) > 5 * 60000 ? "late" : e.call_cancel_state]
+               || (e.call_cancel_state ? "– but Google Calendar has not removed it yet (the calendar program has not picked it up). Please delete the event in " + (e.call_with ? e.call_with + "'s" : "the") + " calendar by hand." : "(in the portal only)")) }[callState(e)]),
              // cancel an upcoming call: press and hold, so it is not done by accident
              callUpcoming(e) ? el("p", {}, P.holdButton("Hold to cancel call", () => setCall("cancelled"), { working: "Cancelling…" })) :
-             callState(e) === "cancelled" ? el("p", {}, el("button", { class: "btn small ghost", type: "button", onclick: () => setCall(null) }, "Undo cancel")) : el("p", {},
+             callState(e) === "cancelled" ? (e.call_cancel_state === "done" ? "" : el("p", {}, el("button", { class: "btn small ghost", type: "button", onclick: () => setCall(null) }, "Undo cancel"))) : el("p", {},
                el("button", { class: "btn small", type: "button", onclick: () => setCall("done") }, "Call done"), " ",
                el("button", { class: "btn small ghost", type: "button", onclick: () => setCall("missed") }, "Missed"), " ",
                callResult(e) ? el("button", { class: "btn small ghost", type: "button", onclick: () => setCall(null) }, "Clear") : "")]

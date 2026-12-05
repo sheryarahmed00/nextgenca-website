@@ -58,7 +58,9 @@
     const b = ev.currentTarget; b.disabled = true; b.textContent = "↻ Refreshing…";
     document.dispatchEvent(new Event("admin-refresh"));
     try { await Promise.all([loadClients(), loadOrders(), loadAudit(), loadSignups(), loadQuotes()]); if (currentId) await openClient(currentId); } catch (e) {}
-    b.textContent = "✓ Updated"; setTimeout(() => { b.textContent = "↻ Refresh"; b.disabled = false; }, 1200);
+    // stays visible long enough to notice, with the time, so it is clear the press did something
+    b.textContent = "✓ Updated " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); b.classList.add("did");
+    setTimeout(() => { b.textContent = "↻ Refresh"; b.disabled = false; b.classList.remove("did"); }, 4000);
   });
   // Keep the lists fresh on their own: every 60 seconds while this tab is on screen.
   // (The open client is left alone so nothing being typed is lost; use Refresh for that.)

@@ -33,7 +33,7 @@ export async function ensureEnquirySchema(env) {
   ]);
   try { await env.DB.prepare("UPDATE enquiries SET status = 'Completed' WHERE status = 'Work done'").run(); } catch (e) {}
   // reminders to the team while a client waits for our reply
-  for (const c of ["nag_for TEXT", "nag_sent_at TEXT", "nag_off TEXT", "call_result TEXT", "call_result_for TEXT"]) { try { await env.DB.prepare("ALTER TABLE enquiries ADD COLUMN " + c).run(); } catch (e) {} }
+  for (const c of ["nag_for TEXT", "nag_sent_at TEXT", "nag_off TEXT", "call_result TEXT", "call_result_for TEXT", "call_cancel_state TEXT", "call_cancel_error TEXT"]) { try { await env.DB.prepare("ALTER TABLE enquiries ADD COLUMN " + c).run(); } catch (e) {} }
   ready = true;
 }
 

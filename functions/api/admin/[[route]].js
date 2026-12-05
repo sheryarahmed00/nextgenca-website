@@ -20,7 +20,7 @@ import { makeZip } from "../../_shared/zip.js";
 import { aiReady, suggestReply } from "../../_shared/ai.js";
 import { rateLimit } from "../../_shared/portal.js";
 import { daily, buildDigest, sendDigest, searchAll, ensureFeedback, autoChecklistOnPaid } from "../../_shared/extras.js";
-import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails, chatAttach, chatFile } from "../../_shared/chat.js";
+import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails, chatAttach, chatFile, chatDelete } from "../../_shared/chat.js";
 import { ensureLetters, newLetterId, newLetterKey, cleanLetter, nextLetterRef, letterRow } from "../../_shared/letters.js";
 import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } from "../../_shared/referrals.js";
 import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES, partnerChecklist } from "../../_shared/partners.js";
@@ -130,7 +130,13 @@ export async function onRequest(context) {
       await audit(env, request, s.email, "chat_file", `client#${x[1]}`);
       return json(r);
     }
-    if ((x = route.match(/^clients\/(\d+)\/chat\/file\/(\d+)$/)) && m === "GET") return (await chatFile(env, Number(x[1]), Number(x[2]))) || bad("File not found.", 404);
+    if ((x = route.match(/^clients\/(\d+)\/chat\/file\/(\d+)$/)) && m === "GET") return (await chatFile(env, Number(x[1]), Number(x[2]), request)) || bad("File not found.", 404);
+    if ((x = route.match(/^clients\/(\d+)\/chat\/(\d+)$/)) && m === "DELETE") {
+      const r = await chatDelete(env, Number(x[1]), Number(x[2]));
+      if (r.error) return bad(r.error);
+      await audit(env, request, s.email, "chat_message_deleted", `client#${x[1]} msg#${x[2]}`);
+      return json(r);
+    }
     if ((x = route.match(/^clients\/(\d+)\/chat$/))) {
       const tp = cleanTopic(new URL(request.url).searchParams.get("topic"));
       if (m === "GET") { const messages = await chatList(env, Number(x[1]), new URL(request.url).searchParams.get("after"), "firm", tp); return json({ messages, ...(await chatMeta(env, Number(x[1]), "firm", tp)) }); }

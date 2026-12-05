@@ -101,14 +101,33 @@ export async function chatAttach(env, clientId, side, author, file, text, topic)
   return await chatPost(env, clientId, side, author, text, topic, { key, name, type, size: file.size });
 }
 // The stored file of one message, for whoever may read that client's chat.
-export async function chatFile(env, clientId, msgId) {
+// Staff take back a message they sent (e.g. a voice note sent by mistake): the message and its file are removed for good.
+export async function chatDelete(env, clientId, msgId) {
+  await ensureChat(env);
+  const m = await env.DB.prepare("SELECT id, side, att_key FROM client_messages WHERE id = ? AND client_id = ?").bind(msgId, clientId).first();
+  if (!m) return { error: "Message not found." };
+  if (m.side !== "firm") return { error: "Only our own messages can be deleted." };
+  if (m.att_key) { try { await files(env).del(m.att_key); } catch (e) { console.log("chat file delete", e && e.message); } }
+  await env.DB.prepare("DELETE FROM client_messages WHERE id = ?").bind(m.id).run();
+  return { ok: true };
+}
+export async function chatFile(env, clientId, msgId, request) {
   await ensureChat(env);
   const m = await env.DB.prepare("SELECT att_key, att_name, att_type FROM client_messages WHERE id = ? AND client_id = ? AND att_key IS NOT NULL").bind(msgId, clientId).first();
   if (!m) return null;
-  const body = await files(env).get(m.att_key);
-  if (!body) return null;
+  const stream = await files(env).get(m.att_key);
+  if (!stream) return null;
   const inline = /^(image|audio)\//.test(m.att_type);
-  return new Response(body, { headers: { "content-type": m.att_type, "content-disposition": `${inline ? "inline" : "attachment"}; filename="${m.att_name.replace(/["\\]/g, "_")}"`, "x-content-type-options": "nosniff", "cache-control": "private, max-age=3600", "content-security-policy": "default-src 'none'; sandbox" } });
+  // iPhones only play audio that answers byte-range requests, so the file is served with Content-Length and Range support
+  const all = new Uint8Array(await new Response(stream).arrayBuffer());
+  let body = all, status = 200; const extra = { "accept-ranges": "bytes", "content-length": String(all.length) };
+  const rg = request && (request.headers.get("range") || "").match(/^bytes=(\d*)-(\d*)$/);
+  if (rg && (rg[1] || rg[2])) {
+    let a = rg[1] ? Number(rg[1]) : Math.max(0, all.length - Number(rg[2])), b = rg[1] && rg[2] ? Math.min(Number(rg[2]), all.length - 1) : all.length - 1;
+    if (a > b || a >= all.length) return new Response(null, { status: 416, headers: { "content-range": "bytes */" + all.length } });
+    body = all.subarray(a, b + 1); status = 206; extra["content-range"] = `bytes ${a}-${b}/${all.length}`; extra["content-length"] = String(body.length);
+  }
+  return new Response(body, { status, headers: { ...extra, "content-type": m.att_type, "content-disposition": `${inline ? "inline" : "attachment"}; filename="${m.att_name.replace(/["\\]/g, "_")}"`, "x-content-type-options": "nosniff", "cache-control": "private, max-age=3600", "content-security-policy": "default-src 'none'; sandbox" } });
 }
 export async function chatPost(env, clientId, side, author, text, topic, att) {
   await ensureChat(env);

@@ -66,7 +66,7 @@ export async function onRequest(context) {
       return json(r);
     }
     const cf = route.match(/^chat\/file\/(\d+)$/);
-    if (cf && m === "GET") return (await chatFile(env, s.client_id, Number(cf[1]))) || bad("File not found.", 404);
+    if (cf && m === "GET") return (await chatFile(env, s.client_id, Number(cf[1]), request)) || bad("File not found.", 404);
     if (route === "chat" && m === "POST") {
       if (!(await rateLimit(env, "chat:" + s.client_id, 60, 60 * 60 * 1000))) return bad("Too many messages. Please wait a little.", 429);
       const r = await chatPost(env, s.client_id, "client", s.email, (await body(request)).text, cleanTopic(new URL(request.url).searchParams.get("topic")));

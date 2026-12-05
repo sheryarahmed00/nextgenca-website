@@ -96,7 +96,13 @@
         else att = el("a", { class: "chat-file", href: src, target: "_blank", rel: "noopener" }, "📎 " + x.att.name);
         if (words === "Voice note" || words === "Photo" || words === x.att.name) words = "";
       }
-      list.append(el("div", { class: "chat-msg " + (x.side === mine ? "mine" : "theirs") }, att, words ? el("div", { class: "chat-body" }, words) : null, meta));
+      const node = el("div", { class: "chat-msg " + (x.side === mine ? "mine" : "theirs") }, att, words ? el("div", { class: "chat-body" }, words) : null, meta);
+      // staff can take back their own message (opts.del = base URL)
+      if (opts.del && x.side === mine) meta.append(" · ", el("button", { class: "chat-del", type: "button", onclick: async () => {
+        if (!confirm("Delete this message for good? The client will no longer see it.")) return;
+        try { await api(opts.del + x.id, { method: "DELETE" }); node.remove(); ticks.delete(x.id); } catch (e) { msg(m, e.message); }
+      } }, "Delete"));
+      list.append(node);
       last = Math.max(last, x.id);
     };
     function meta(r) {
@@ -140,7 +146,8 @@
     const clip = el("button", { class: "btn line chat-tool", type: "button", title: "Send a photo or PDF", "aria-label": "Send a photo or PDF", onclick: () => pick.click() }, "📎");
     const canRec = !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     const mic = el("button", { class: "btn line chat-tool", type: "button", title: "Record a voice note", "aria-label": "Record a voice note" }, "🎤");
-    let rec = null, recTimer = null;
+    let rec = null, recTimer = null, recCancelled = false;
+    const recBar = el("div", { class: "rec-bar hide", role: "status" });
     mic.addEventListener("click", async () => {
       if (rec) { rec.stop(); return; }
       let stream;
@@ -155,10 +162,20 @@
         mic.textContent = "🎤"; mic.classList.remove("rec"); const r = rec; rec = null;
         const mt = (r.mimeType || type || "audio/webm").split(";")[0], ext = mt.includes("mp4") ? "m4a" : mt.includes("ogg") ? "ogg" : "webm";
         const blob = new Blob(chunks, { type: mt });
+        if (recCancelled) { recCancelled = false; msg(m, "Voice note discarded.", true); return; }
         if (blob.size < 800) { msg(m, "That was too short – press 🎤, speak, then press stop."); return; }
-        sendFile(new File([blob], "voice-note." + ext, { type: mt }));
+        // never sent by itself: the person chooses Send or Discard
+        const file = new File([blob], "voice-note." + ext, { type: mt });
+        const len = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+        recBar.replaceChildren(el("span", {}, "🎤 Voice note recorded (" + len + "). Send it?"),
+          el("button", { class: "btn small gold", type: "button", onclick: () => { recBar.replaceChildren(); recBar.classList.add("hide"); sendFile(file); } }, "Send voice note"),
+          el("button", { class: "btn small line", type: "button", onclick: () => { recBar.replaceChildren(); recBar.classList.add("hide"); msg(m, "Voice note discarded.", true); } }, "Discard"));
+        recBar.classList.remove("hide"); msg(m, "");
       };
-      rec.start(); mic.classList.add("rec"); mic.textContent = "■ 0:00"; msg(m, "Recording… press ■ to stop and send.", true);
+      rec.start(); mic.classList.add("rec"); mic.textContent = "■ 0:00"; msg(m, "");
+      recBar.replaceChildren(el("span", {}, "Recording… press ■ when you have finished. Nothing is sent until you choose Send."),
+        el("button", { class: "btn small line", type: "button", onclick: () => { recCancelled = true; if (rec) rec.stop(); recBar.replaceChildren(); recBar.classList.add("hide"); } }, "Cancel"));
+      recBar.classList.remove("hide");
       recTimer = setInterval(() => { secs++; mic.textContent = "■ " + Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"); if (secs >= 180 && rec) rec.stop(); }, 1000);
     });
     // staff only: "Suggest reply" – an AI draft shown in its own panel; nothing is sent until the person presses Use, edits and Send
@@ -169,7 +186,7 @@
     txt.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); post(); } });
     function start() { stop(); pull(); timer = setInterval(pull, 5000); }
     function stop() { if (timer) clearInterval(timer); timer = null; if (rec) rec.stop(); }
-    return { node: el("div", { class: "chat" }, pres, list, el("div", { class: "chat-send" }, opts.files ? [pick, clip, canRec ? mic : null] : null, txt, send), aiBtn ? el("p", { style: "margin:8px 0 0" }, aiBtn) : null, aiBox, m), start, stop };
+    return { node: el("div", { class: "chat" }, pres, list, el("div", { class: "chat-send" }, opts.files ? [pick, clip, canRec ? mic : null] : null, txt, send), recBar, aiBtn ? el("p", { style: "margin:8px 0 0" }, aiBtn) : null, aiBox, m), start, stop };
   }
 
   // WhatsApp click-to-chat (free). Opens WhatsApp with the message already written; staff press Send themselves.

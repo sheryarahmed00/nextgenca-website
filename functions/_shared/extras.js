@@ -11,7 +11,7 @@ export async function runDaily(env, request) {
 }
 
 // ---------- ratings ----------
-export const DEFAULT_REVIEW_URL = "https://www.google.com/maps?cid=8530750263220794709";
+export const DEFAULT_REVIEW_URL = "https://search.google.com/local/writereview?placeid=ChIJ_34N8yG9cmMRVXXYoipQY3Y"; // NextGen Chartered Accountant, Runham Close, Luton
 let fbReady = false;
 export async function ensureFeedback(env) {
   if (fbReady) return;

@@ -470,7 +470,7 @@ let docExtrasReady = false;
 export async function ensureDocExtras(env) {
   // once per worker: these ALTERs were costing ~10 round trips on every client page open
   if (docExtrasReady) return;
-  for (const col of ["ref TEXT", "needs_approval INTEGER NOT NULL DEFAULT 0", "approved_at TEXT", "approved_name TEXT", "valid_until TEXT", "note TEXT", "client_reply TEXT", "replied_at TEXT", "change_requested INTEGER NOT NULL DEFAULT 0"]) {
+  for (const col of ["ref TEXT", "needs_approval INTEGER NOT NULL DEFAULT 0", "approved_at TEXT", "approved_name TEXT", "valid_until TEXT", "note TEXT", "client_reply TEXT", "replied_at TEXT", "change_requested INTEGER NOT NULL DEFAULT 0", "approval_reminders INTEGER NOT NULL DEFAULT 0", "approval_reminded_at TEXT"]) {
     try { await env.DB.prepare("ALTER TABLE documents ADD COLUMN " + col).run(); } catch (e) { /* already there */ }
   }
   docExtrasReady = true;

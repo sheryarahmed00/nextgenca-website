@@ -270,6 +270,14 @@
         x.client_reply ? el("div", { class: "letter", style: "white-space:pre-wrap;max-height:160px;margin-top:6px;font-size:.85rem" }, el("b", {}, "Client wrote (" + date(x.replied_at) + ")"), "\n" + x.client_reply) : null)],
       ["Date", x => date(x.created_at)],
       ["", x => el("span", { class: "row" }, el("a", { class: "btn line small", href: "/api/admin/documents/" + x.id + "/download" }, "Download"),
+        // waiting for the client's approval: email them a reminder (at most 3; the count shows on the button)
+        x.needs_approval && !x.approved_at && !x.change_requested ? ((x.approval_reminders || 0) >= 3
+          ? el("span", { class: "muted", style: "font-size:.8rem" }, "3 reminders sent – call or WhatsApp")
+          : el("button", { class: "btn gold small", type: "button", title: x.approval_reminded_at ? "Last reminder " + date(x.approval_reminded_at) : "No reminder sent yet", onclick: async ev => {
+              const b = ev.currentTarget; b.disabled = true;
+              try { await api("/api/admin/documents/" + x.id + "/remind-approval", { method: "POST", body: {} }); openClient(id, "docs"); }
+              catch (e) { alert(e.message); b.disabled = false; }
+            } }, "✉ Remind to approve" + (x.approval_reminders ? " (" + x.approval_reminders + "/3)" : ""))) : null,
         el("button", { class: "btn danger small", type: "button", onclick: async () => {
           if (!confirm("Delete " + x.filename + " for good?")) return;
           await api("/api/admin/documents/" + x.id, { method: "DELETE" }); openClient(id, "docs");

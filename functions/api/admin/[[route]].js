@@ -295,6 +295,23 @@ export async function onRequest(context) {
     if ((x = route.match(/^clients\/(\d+)\/documents$/)) && m === "POST") return await uploadDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^documents\/(\d+)$/)) && m === "DELETE") return await deleteDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^documents\/(\d+)\/download$/)) && m === "GET") return await downloadDoc(env, request, s, Number(x[1]));
+    // remind the client to look at a draft and approve it (email), at most 3 times
+    if ((x = route.match(/^documents\/(\d+)\/remind-approval$/)) && m === "POST") {
+      await ensureDocExtras(env);
+      const doc = await env.DB.prepare("SELECT d.*, c.name, c.email, c.active FROM documents d JOIN clients c ON c.id = d.client_id WHERE d.id = ?").bind(Number(x[1])).first();
+      if (!doc) return bad("Document not found.", 404);
+      if (!doc.needs_approval || doc.approved_at) return bad("This document is not waiting for approval.");
+      if (!doc.active) return bad("This client's portal is switched off.");
+      if ((doc.approval_reminders || 0) >= 3) return bad("3 reminders have already been sent. Please call or WhatsApp the client.");
+      const first = String(doc.name || "").trim().split(/\s+/)[0] || "there";
+      const site = env.SITE_URL || "https://nextgenca.co.uk";
+      const sent = new Date(doc.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+      await sendEmail(env, doc.email, `Reminder: please review and approve ${doc.title}`,
+        `Dear ${first},\n\nOn ${sent} we shared "${doc.title}" with you in your client portal for review. We cannot file it until you approve it.\n\nPlease log in, open Documents, read it, then press "Approve" – or "Request changes" and tell us what to change:\n${site}/portal\n\nIf you have any questions, just reply or send us a message in the portal.\n\nKind regards,\nNextGen Chartered Accountant`);
+      await env.DB.prepare("UPDATE documents SET approval_reminders = COALESCE(approval_reminders, 0) + 1, approval_reminded_at = ? WHERE id = ?").bind(nowIso(), doc.id).run();
+      await audit(env, request, s.email, "approval_reminder", `doc#${doc.id} ${doc.title}`);
+      return json({ ok: true, count: (doc.approval_reminders || 0) + 1 });
+    }
     // all of one client's files in one ZIP: ?group=client (uploaded by the client) or firm or all
     if ((x = route.match(/^clients\/(\d+)\/documents\/zip$/)) && m === "GET") {
       const c = await env.DB.prepare("SELECT id, name FROM clients WHERE id = ?").bind(Number(x[1])).first();
@@ -534,7 +551,7 @@ async function getClient(env, id, request) {
   const [c, sv, d, o, en, inv, cl] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(id),
     env.DB.prepare("SELECT * FROM services WHERE client_id = ? ORDER BY COALESCE(completed_date, start_date, created_at) DESC, id DESC").bind(id),
-    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at, ref, needs_approval, approved_at, approved_name, valid_until, note, client_reply, replied_at, change_requested FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
+    env.DB.prepare("SELECT id, service_id, title, category, filename, size, uploaded_by, created_at, ref, needs_approval, approved_at, approved_name, valid_until, note, client_reply, replied_at, change_requested , approval_reminders, approval_reminded_at FROM documents WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT * FROM orders WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT * FROM engagements WHERE client_id = ? ORDER BY id DESC").bind(id),
     env.DB.prepare("SELECT * FROM invoices WHERE client_id = ? ORDER BY id DESC").bind(id),

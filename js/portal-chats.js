@@ -32,8 +32,8 @@
     const box = $("chatsThread");
     let topics = [];
     try { topics = (await api("/api/admin/clients/" + cur.id + "/chat/topics")).items; } catch (e) { /* general only */ }
-    chat = window.P.chatBox("/api/admin/clients/" + cur.id + "/chat?topic=" + encodeURIComponent(topic), "firm",
-      { clientName: cur.name, placeholder: "Write to " + cur.name + (topic === "general" ? "…" : " about this order…"), empty: topic === "general" ? "No general messages yet." : "No messages about this order yet.", onNew: () => setTimeout(loadThreads, 300) });
+    chat = window.P.chatBox("/api/admin/clients/" + cur.id + "/chat?topic=" + encodeURIComponent(topic), "firm", Object.assign({ files: "/api/admin/clients/" + cur.id + "/chat/file/" },
+      { clientName: cur.name, placeholder: "Write to " + cur.name + (topic === "general" ? "…" : " about this order…"), empty: topic === "general" ? "No general messages yet." : "No messages about this order yet.", onNew: () => setTimeout(loadThreads, 300) }));
     box.replaceChildren(
       el("div", { class: "ct-head" },
         el("button", { type: "button", class: "btn small line ct-back", onclick: () => { $("chatsPane").classList.remove("open"); if (chat) chat.stop(); } }, "← Clients"),

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261204f">
+<link rel="stylesheet" href="/css/portal.css?v=20261205a">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261204b">
@@ -28,6 +28,7 @@
 <main>
   <div id="gate" class="card hide"><p>Please <a href="/staff-login">log in with your username</a>, or with a code sent to your staff email on the same page.</p></div>
   <section id="app" class="hide">
+    <div class="gsearch"><input id="gSearch" type="search" autocomplete="off" placeholder="Search everything: client, invoice, quote, enquiry" aria-label="Search everything"><div id="gResults" class="gresults hide" role="listbox"></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="tClients">Clients</button>
       <button role="tab" aria-selected="false" data-tab="tSignups">To do <span id="todoCount"></span></button>
@@ -187,6 +188,17 @@
         <h3 style="margin-top:18px">Who is waiting</h3>
         <div id="chaseList"><p class="muted">Loading…</p></div>
       </div>
+      <div class="card" id="autoCard">
+        <h2>Automation</h2>
+        <p class="muted" style="margin-top:-6px">Things the portal does by itself, so nobody has to press a button.</p>
+        <label class="row" style="gap:8px;font-weight:700"><input type="checkbox" id="autoQuote" style="width:auto"> Follow up quotes that are not accepted</label>
+        <label for="autoQuoteDays">Days after the quote was sent (at most 3 reminders)</label><input id="autoQuoteDays" placeholder="2, 5, 9" style="max-width:200px">
+        <label class="row" style="gap:8px;font-weight:700;margin-top:14px"><input type="checkbox" id="autoChecklist" style="width:auto"> When an invoice is paid, add the standard document list if the client has none</label>
+        <label class="row" style="gap:8px;font-weight:700;margin-top:14px"><input type="checkbox" id="digestOn" style="width:auto"> Morning summary on staff phones (after 8am: calls, replies, deadlines, unpaid)</label>
+        <label for="reviewUrl" style="margin-top:14px">Google review link (shown to clients after they rate finished work)</label><input id="reviewUrl" type="url" placeholder="https://g.page/r/…/review">
+        <p class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="autoSave">Save</button><button class="btn line" type="button" id="digestNow">Send today's summary now</button></p>
+        <div class="m" role="status" id="autoMsg"></div>
+      </div>
       <div class="card">
         <h2>Payment details</h2>
         <p class="muted">Shown to clients on unpaid invoices only. Stored in the private database, not on the public website code.</p>
@@ -291,17 +303,18 @@
     </div>
   </section>
 </main>
-<script src="/js/portal-common.js?v=20261203i"></script>
-<script src="/js/portal-admin.js?v=20261205a"></script>
+<script src="/js/portal-common.js?v=20261205a"></script>
+<script src="/js/portal-admin.js?v=20261205b"></script>
 <script src="/js/portal-today.js?v=20261202a"></script>
 <script src="/js/passkey-ui.js?v=1"></script>
 <script src="/js/portal-team.js?v=20261204a"></script>
+<script src="/js/portal-extras.js?v=20261205a"></script>
 <script src="/js/vendor/qrcode.js?v=1"></script>
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261203a"></script>
 <script src="/js/portal-jobs.js?v=20261204a"></script>
-<script src="/js/portal-chats.js?v=20261203c"></script>
+<script src="/js/portal-chats.js?v=20261205a"></script>
 <script src="/js/portal-admin-push.js?v=20261203a"></script>
 <script src="/js/portal-enquiries.js?v=20261204b"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>

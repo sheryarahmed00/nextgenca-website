@@ -17,7 +17,8 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 
 import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
 import { makeZip } from "../../_shared/zip.js";
-import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails } from "../../_shared/chat.js";
+import { daily, buildDigest, sendDigest, searchAll, ensureFeedback, autoChecklistOnPaid } from "../../_shared/extras.js";
+import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails, chatAttach, chatFile } from "../../_shared/chat.js";
 import { ensureLetters, newLetterId, newLetterKey, cleanLetter, nextLetterRef, letterRow } from "../../_shared/letters.js";
 import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } from "../../_shared/referrals.js";
 import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES, partnerChecklist } from "../../_shared/partners.js";
@@ -61,6 +62,11 @@ export async function onRequest(context) {
     if ((x = route.match(/^quotes\/(\d+)\/withdraw$/)) && m === "POST") return await withdrawQuote(env, request, s, Number(x[1]));
     if ((x = route.match(/^quotes\/(\d+)\/resend$/)) && m === "POST") return await resendQuote(env, request, s, Number(x[1]));
     if ((x = route.match(/^quotes\/(\d+)\/remind$/)) && m === "POST") return await remindQuote(env, request, s, Number(x[1]));
+    // search everything, today's summary, automation
+    if (route === "search" && m === "GET") return json({ items: await searchAll(env, new URL(request.url).searchParams.get("q")) });
+    if (route === "digest" && m === "GET") return json(await buildDigest(env));
+    if (route === "digest/send" && m === "POST") { const r = await sendDigest(env); return r.sent ? json({ ok: true, sent: r.sent }) : bad("No phone has notifications switched on. Turn them on in the Chat tab first."); }
+    if (route === "automation/run" && m === "POST") return json({ ok: true, quotes: await autoQuoteFollowUps(env, request) });
     if (route === "settings" && m === "GET") return json(await getSettings(env));
     if (route === "settings" && m === "PUT") return await saveSettings(env, request, s);
     if ((x = route.match(/^clients\/(\d+)\/approve$/)) && m === "POST") return await approve(env, request, s, Number(x[1]));
@@ -93,6 +99,15 @@ export async function onRequest(context) {
     }
     if (route === "chat/threads" && m === "GET") return json({ items: await chatThreads(env) });
     if ((x = route.match(/^clients\/(\d+)\/chat\/topics$/)) && m === "GET") return json({ items: await chatTopics(env, Number(x[1]), "firm") });
+    // a photo, PDF or voice note in the chat
+    if ((x = route.match(/^clients\/(\d+)\/chat\/attach$/)) && m === "POST") {
+      const form = await request.formData();
+      const r = await chatAttach(env, Number(x[1]), "firm", s.email, form.get("file"), form.get("text"), cleanTopic(new URL(request.url).searchParams.get("topic")));
+      if (r.error) return bad(r.error);
+      await audit(env, request, s.email, "chat_file", `client#${x[1]}`);
+      return json(r);
+    }
+    if ((x = route.match(/^clients\/(\d+)\/chat\/file\/(\d+)$/)) && m === "GET") return (await chatFile(env, Number(x[1]), Number(x[2]))) || bad("File not found.", 404);
     if ((x = route.match(/^clients\/(\d+)\/chat$/))) {
       const tp = cleanTopic(new URL(request.url).searchParams.get("topic"));
       if (m === "GET") { const messages = await chatList(env, Number(x[1]), new URL(request.url).searchParams.get("after"), "firm", tp); return json({ messages, ...(await chatMeta(env, Number(x[1]), "firm", tp)) }); }
@@ -632,6 +647,7 @@ async function getClient(env, id, request) {
   }
   let chatNew = 0;
   try { chatNew = (await env.DB.prepare("SELECT COUNT(*) AS n FROM client_messages WHERE client_id = ? AND side = 'client' AND read_at IS NULL").bind(id).first()).n || 0; } catch (e) {}
+  try { await ensureFeedback(env); for (const f of (await env.DB.prepare("SELECT f.stars, f.comment, f.created_at, s.service FROM feedback f JOIN services s ON s.id = f.service_id WHERE f.client_id = ?").bind(id).all()).results) add(f.created_at, "work", "Client", "Rated " + f.service + ": " + "★".repeat(f.stars) + "☆".repeat(5 - f.stars), f.comment); } catch (e) {}
   activity.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const refC = c.results[0];
   if (refC) { try { await ensureReferralSchema(env); const rr = await env.DB.prepare("SELECT c.referred_by, r.name FROM clients c LEFT JOIN clients r ON r.id = c.referred_by WHERE c.id = ?").bind(id).first(); if (rr && rr.referred_by) { refC.referred_by = rr.referred_by; refC.referrer_name = rr.name; } } catch (e) {} }
@@ -857,7 +873,7 @@ async function updateOrder(env, request, s, id) {
 
 async function saveSettings(env, request, s) {
   const b = await body(request);
-  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, chase_on: 1, chase_days: 20, invoice_auto_send: 1 };
+  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, chase_on: 1, chase_days: 20, invoice_auto_send: 1, auto_quote: 1, auto_quote_days: 20, auto_checklist: 1, digest_on: 1, google_review_url: 300 };
   const stmts = [];
   for (const [k, max] of Object.entries(keys)) {
     if (b[k] === undefined) continue;
@@ -868,7 +884,9 @@ async function saveSettings(env, request, s) {
     if (k === "account_number" && v && !/^\d{8}$/.test(v)) return bad("Account number should be 8 digits.");
     if (k === "biz_card_fee") { v = v.replace(/[%\s]/g, ""); if (v === "") v = "2.5"; if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 5) return bad("Business card fee should be a percentage from 0 to 5, e.g. 2.5 (0 switches it off)."); }
     if (k === "letter_template" && !v.trim()) v = DEFAULT_LETTER;
-    if (k === "chase_on" || k === "invoice_auto_send") v = v === "1" ? "1" : "0";
+    if (["chase_on", "invoice_auto_send", "auto_quote", "auto_checklist", "digest_on"].includes(k)) v = v === "1" ? "1" : "0";
+    if (k === "auto_quote_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 60); if (!d.length) return bad("Quote follow-up days should be numbers like 2, 5, 9."); v = [...new Set(d)].sort((a, b) => a - b).slice(0, 3).join(","); }
+    if (k === "google_review_url" && v && !/^https:\/\/[^\s<>"']+$/.test(v)) return bad("The Google review link must start with https://");
     if (k === "chase_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 90); if (!d.length) return bad("Chase days should be numbers like 3, 7, 14."); v = [...new Set(d)].sort((a, b) => a - b).join(","); }
     if (k === "referral_percent") { v = v.replace(/[%\s]/g, "") || "20"; if (!/^\d{1,2}$/.test(v) || Number(v) > 50) return bad("Referral cashback should be a whole percentage from 0 to 50, e.g. 20."); }
     stmts.push(env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, v));
@@ -929,7 +947,8 @@ async function updateInvoice(env, request, s, id) {
   await env.DB.prepare("UPDATE invoices SET status = ?, paid_at = ?, paid_method = ? WHERE id = ?").bind(status, status === "paid" ? nowIso() : null, method, id).run();
   await audit(env, request, s.email, "invoice_" + status, `${inv.number} ${gbp(inv.amount_pence)} ${method || ""}`);
   if (status === "paid" && inv.status !== "paid") {
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM checklist WHERE engagement_id = ?").bind(inv.engagement_id).first();
+    try { await autoChecklistOnPaid(env, inv); } catch (e) { console.log("auto checklist on payment", e && e.message); }
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM checklist WHERE client_id = ? AND done_at IS NULL AND (engagement_id = ? OR invoice_id = ?)").bind(inv.client_id, inv.engagement_id, inv.id).first();
     await sendEmail(env, inv.email, `Payment received: ${inv.number}`,
       `Dear ${inv.name},\n\nThank you, we have received your payment of ${gbp(inv.amount_pence)} for invoice ${inv.number}.${n && n.n ? "\n\nNext step: please upload the documents on your checklist so we can start: " : "\n\nWe will now start the work and keep you updated in your portal: "}${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
     await syncReferrals(env, request);
@@ -1088,6 +1107,30 @@ async function remindQuote(env, request, s, id) {
   await ensureQuoteTables(env); await expireQuotes(env);
   const q = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(id).first();
   if (!q) return bad("Quote not found.", 404);
+  const r = await quoteReminder(env, request, q, s.email);
+  return r.error ? bad(r.error) : json(r);
+}
+// Automation: quotes nobody accepted are followed up by themselves after the set days (Settings → Automation), same 3-reminder limit.
+async function autoQuoteFollowUps(env, request) {
+  const st = await getSettings(env);
+  if (st.auto_quote !== "1") return 0;
+  const days = String(st.auto_quote_days || "2,5,9").split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 60).sort((a, b) => a - b).slice(0, QUOTE_REMINDERS);
+  await ensureQuoteTables(env); await expireQuotes(env);
+  let sent = 0;
+  for (const q of (await env.DB.prepare("SELECT * FROM quotes WHERE status IN ('sent', 'viewed') AND COALESCE(kind, 'quote') <> 'invite'").all()).results) {
+    const ev = (await env.DB.prepare("SELECT at FROM quote_events WHERE quote_id = ? AND event = 'reminder' ORDER BY id").bind(q.id).all()).results;
+    if (ev.length >= days.length) continue;
+    if (Date.now() - Date.parse(q.created_at) < days[ev.length] * 864e5) continue;
+    if (ev.length && Date.now() - Date.parse(ev[ev.length - 1].at) < 20 * 3600000) continue; // never two on the same day
+    const r = await quoteReminder(env, request, q, "automatic");
+    if (r.ok) sent++;
+  }
+  return sent;
+}
+daily.push(autoQuoteFollowUps);
+async function quoteReminder(env, request, q, actor) {
+  const id = q.id, s = { email: actor };
+  const bad = msg => ({ error: msg }), json = x => x;
   if (!["sent", "viewed"].includes(q.status)) return bad("Only a quote the client has not accepted yet can be reminded.");
   const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM quote_events WHERE quote_id = ? AND event = 'reminder'").bind(id).first()).n;
   if (n >= QUOTE_REMINDERS) return bad(`${QUOTE_REMINDERS} reminders have already been sent for this quote. Please call or WhatsApp the client instead.`);

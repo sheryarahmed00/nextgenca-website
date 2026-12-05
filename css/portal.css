@@ -354,3 +354,20 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 /* admin clients on phones: tapping a name shows that client full screen; "← All clients" goes back */
 .cv-back{display:none;margin:0 0 10px}
 @media (max-width:860px){ .split.cv-open > div:first-child{display:none} .split.cv-open .cv-back{display:inline-flex} }
+
+/* chat: photos, files and voice notes */
+.chat-img{display:block;max-width:220px;max-height:220px;border-radius:10px;margin-bottom:4px}
+.chat-audio{display:block;width:230px;max-width:100%;height:40px;margin-bottom:4px}
+.chat-file{display:inline-block;font-weight:700;margin-bottom:4px;color:inherit}
+.chat-send .chat-tool{flex:none;padding:8px 10px;min-width:42px}.chat-send .chat-tool.rec{background:#b42318;color:#fff;border-color:#b42318}
+/* search everything */
+.gsearch{position:relative;margin:0 0 12px}.gsearch input{width:100%}
+.gresults{position:absolute;z-index:40;left:0;right:0;top:100%;margin-top:4px;background:#fff;border:1px solid var(--rule);border-radius:12px;box-shadow:0 12px 30px rgba(15,34,68,.16);max-height:60vh;overflow:auto}
+.gres{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--rule);padding:9px 12px;cursor:pointer;font:inherit;color:inherit}.gres:last-child{border-bottom:0}.gres:hover,.gres:focus{background:#f6f8fc}
+.gres b{display:block}.gres small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gres-kind{color:#b8923a;font-weight:700;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em}
+/* today */
+.today-list{list-style:none;margin:0;padding:0}.today-list li{border-bottom:1px solid var(--rule)}.today-list li:last-child{border-bottom:0}
+.today-line{display:block;width:100%;text-align:left;background:none;border:0;padding:10px 2px;font:inherit;color:inherit;cursor:pointer;font-weight:600}.today-line span{color:#b8923a}
+/* rating */
+.fb-card{border-top:3px solid #b8923a}.fb-stars{display:flex;gap:6px;margin:6px 0 10px}.fb-stars button{background:none;border:0;font-size:2.2rem;line-height:1;color:#c3c8d1;cursor:pointer;padding:0 2px}.fb-stars button.on{color:#e0a800}
+@media (max-width:600px){.chat-send{flex-wrap:wrap}.chat-send .chat-text{flex:1 1 100%;order:-1}.chat-send > .btn.gold{margin-left:auto}}

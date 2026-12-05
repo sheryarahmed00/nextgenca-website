@@ -1,6 +1,6 @@
 // Messages between a client (in the client portal) and NextGen staff (in the admin portal).
 // Both pages ask for new messages every few seconds while the chat is open, so it reads like a live chat.
-import { nowIso, cleanText, sendEmail } from "./portal.js";
+import { nowIso, cleanText, sendEmail, files, randomToken, sniffOk } from "./portal.js";
 import { pushToClient, pushToStaff } from "./push.js";
 
 let chatReady = false;
@@ -19,6 +19,8 @@ export async function ensureChat(env) {
       await env.DB.prepare("UPDATE client_messages SET email_at = at").run(); // older messages were emailed the old way
     } catch (e) { /* already there */ }
     try { await env.DB.prepare("ALTER TABLE client_messages ADD COLUMN reminded_at TEXT").run(); } catch (e) { /* already there */ }
+    // a photo, file or voice note sent in the chat
+    for (const col of ["att_key TEXT", "att_name TEXT", "att_type TEXT", "att_size INTEGER"]) { try { await env.DB.prepare("ALTER TABLE client_messages ADD COLUMN " + col).run(); } catch (e) { /* already there */ } }
     topicReady = true;
   }
   chatReady = true;
@@ -66,23 +68,60 @@ export async function topicLabel(env, clientId, topic) {
 export async function chatList(env, clientId, after, reader, topic) {
   await ensureChat(env);
   const [tq, tb] = topicSql(topic);
-  const r = await env.DB.prepare("SELECT id, side, author, body, at, read_at, topic FROM client_messages WHERE client_id = ? AND id > ?" + tq + " ORDER BY id LIMIT 500").bind(clientId, Number(after) || 0, ...tb).all();
+  const r = await env.DB.prepare("SELECT id, side, author, body, at, read_at, topic, att_name, att_type, att_size FROM client_messages WHERE client_id = ? AND id > ?" + tq + " ORDER BY id LIMIT 500").bind(clientId, Number(after) || 0, ...tb).all();
   const other = reader === "client" ? "firm" : "client";
   if (r.results.some(m => m.side === other && !m.read_at)) await env.DB.prepare("UPDATE client_messages SET read_at = ? WHERE client_id = ? AND side = ? AND read_at IS NULL" + tq).bind(nowIso(), clientId, other, ...tb).run();
   // staff names are not shown to the client, only "NextGen"
-  return r.results.map(m => ({ id: m.id, side: m.side, author: reader === "client" && m.side === "firm" ? "NextGen" : m.author, body: m.body, at: m.at, read: !!m.read_at, topic: m.topic || "general" }));
+  return r.results.map(m => ({ id: m.id, side: m.side, author: reader === "client" && m.side === "firm" ? "NextGen" : m.author, body: m.body, at: m.at, read: !!m.read_at, topic: m.topic || "general", att: m.att_name ? { name: m.att_name, type: m.att_type, size: m.att_size } : null }));
 }
-export async function chatPost(env, clientId, side, author, text, topic) {
+// What may be sent in the chat: photos, PDFs and voice notes (checked by their first bytes, never by name alone)
+const CHAT_TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf", webm: "audio/webm", m4a: "audio/mp4", mp4: "audio/mp4", ogg: "audio/ogg", mp3: "audio/mpeg" };
+export const CHAT_FILE_MAX = 10 * 1024 * 1024;
+async function chatFileOk(file, ext) {
+  const b = new Uint8Array(await file.slice(0, 16).arrayBuffer()), at = (i, ...v) => v.every((x, k) => b[i + k] === x);
+  if (ext === "webm") return at(0, 0x1a, 0x45, 0xdf, 0xa3);
+  if (ext === "m4a" || ext === "mp4") return at(4, 0x66, 0x74, 0x79, 0x70);
+  if (ext === "ogg") return at(0, 0x4f, 0x67, 0x67, 0x53);
+  if (ext === "mp3") return at(0, 0x49, 0x44, 0x33) || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0);
+  if (ext === "webp") return at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50);
+  return await sniffOk(file, ext);
+}
+// Stores the file and posts it as a chat message (with optional words).
+export async function chatAttach(env, clientId, side, author, file, text, topic) {
   await ensureChat(env);
-  const body = cleanText(text, 3000);
+  if (!file || typeof file === "string" || !file.size) return { error: "Choose a file first." };
+  if (file.size > CHAT_FILE_MAX) return { error: "Files in the chat must be 10 MB or smaller." };
+  const name = String(file.name || "file").replace(/[^\w.\- ()]+/g, "_").slice(-100);
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  const type = CHAT_TYPES[ext];
+  if (!type) return { error: "In the chat you can send photos (JPG, PNG), PDFs and voice notes." };
+  if (!(await chatFileOk(file, ext))) return { error: "This file does not look like a real " + ext.toUpperCase() + " file." };
+  const key = `chat/${clientId}/${randomToken(16)}.${ext}`;
+  await files(env).put(key, file, type);
+  return await chatPost(env, clientId, side, author, text, topic, { key, name, type, size: file.size });
+}
+// The stored file of one message, for whoever may read that client's chat.
+export async function chatFile(env, clientId, msgId) {
+  await ensureChat(env);
+  const m = await env.DB.prepare("SELECT att_key, att_name, att_type FROM client_messages WHERE id = ? AND client_id = ? AND att_key IS NOT NULL").bind(msgId, clientId).first();
+  if (!m) return null;
+  const body = await files(env).get(m.att_key);
+  if (!body) return null;
+  const inline = /^(image|audio)\//.test(m.att_type);
+  return new Response(body, { headers: { "content-type": m.att_type, "content-disposition": `${inline ? "inline" : "attachment"}; filename="${m.att_name.replace(/["\\]/g, "_")}"`, "x-content-type-options": "nosniff", "cache-control": "private, max-age=3600", "content-security-policy": "default-src 'none'; sandbox" } });
+}
+export async function chatPost(env, clientId, side, author, text, topic, att) {
+  await ensureChat(env);
+  const body = cleanText(text, 3000) || (att ? (att.type.startsWith("audio/") ? "Voice note" : att.type.startsWith("image/") ? "Photo" : att.name) : "");
   if (!body) return { error: "Write your message first." };
   const c = await env.DB.prepare("SELECT id, name, email, active FROM clients WHERE id = ?").bind(clientId).first();
   if (!c) return { error: "Client not found." };
   const now = nowIso();
   if (topic && !(await env.DB.prepare("SELECT id FROM invoices WHERE id = ? AND client_id = ?").bind(Number(topic.split(":")[1]), clientId).first())) topic = null;
-  const r = await env.DB.prepare("INSERT INTO client_messages (client_id, side, author, body, at, topic) VALUES (?, ?, ?, ?, ?, ?)").bind(clientId, side, author, body, now, topic || null).run();
+  const r = await env.DB.prepare("INSERT INTO client_messages (client_id, side, author, body, at, topic, att_key, att_name, att_type, att_size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(clientId, side, author, body, now, topic || null, att ? att.key : null, att ? att.name : null, att ? att.type : null, att ? att.size : null).run();
   const about = await topicLabel(env, clientId, topic || null);
-  const short = body.length > 140 ? body.slice(0, 137).replace(/\s+\S*$/, "") + "…" : body;
+  const short = (att ? (att.type.startsWith("audio/") ? "🎤 " : "📎 ") : "") + (body.length > 140 ? body.slice(0, 137).replace(/\s+\S*$/, "") + "…" : body);
   // phone notification straight away (app); the email only goes later if the message is still unread (runChatEmails)
   if (side === "client") await pushToStaff(env, { title: c.name + (topic ? " · " + about : ""), body: short, url: "/portal-admin?chat=" + clientId + (topic ? "&topic=" + topic : ""), tag: "chat-" + clientId });
   else if (c.active) await pushToClient(env, clientId, { title: "New message from NextGen", body: short, url: "/portal?chat=" + (topic || "general"), tag: "chat" });

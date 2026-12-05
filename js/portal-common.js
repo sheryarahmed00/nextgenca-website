@@ -66,7 +66,16 @@
       if (empty) { list.replaceChildren(); empty = false; }
       const meta = el("div", { class: "chat-meta" }, (x.side === mine ? "You" : x.side === "client" ? (opts.clientName || "Client") : x.author || "NextGen") + " · " + when(x.at));
       if (x.side === mine) { const t = el("span", {}); if (x.read) readUpTo = Math.max(readUpTo, x.id); setTick(x.id, t); ticks.set(x.id, t); meta.append(" · ", t); }
-      list.append(el("div", { class: "chat-msg " + (x.side === mine ? "mine" : "theirs") }, el("div", { class: "chat-body" }, x.body), meta));
+      // a photo, PDF or voice note sent with the message
+      let att = null, words = x.body;
+      if (x.att && opts.files) {
+        const src = opts.files + x.id;
+        if (x.att.type.startsWith("image/")) att = el("a", { href: src, target: "_blank", rel: "noopener" }, el("img", { class: "chat-img", src, alt: x.att.name, loading: "lazy" }));
+        else if (x.att.type.startsWith("audio/")) att = el("audio", { class: "chat-audio", controls: true, preload: "metadata", src });
+        else att = el("a", { class: "chat-file", href: src, target: "_blank", rel: "noopener" }, "📎 " + x.att.name);
+        if (words === "Voice note" || words === "Photo" || words === x.att.name) words = "";
+      }
+      list.append(el("div", { class: "chat-msg " + (x.side === mine ? "mine" : "theirs") }, att, words ? el("div", { class: "chat-body" }, words) : null, meta));
       last = Math.max(last, x.id);
     };
     function meta(r) {
@@ -95,11 +104,47 @@
       catch (e) { msg(m, e.message); }
       send.disabled = false; txt.focus();
     }
+    // ---- photos / PDFs (📎) and voice notes (🎤), where the chat allows files (opts.files)
+    const attachUrl = url.replace(/\/chat(\?|$)/, "/chat/attach$1");
+    async function sendFile(file) {
+      if (file.size > 10 * 1024 * 1024) { msg(m, "Files in the chat must be 10 MB or smaller."); return; }
+      const fd = new FormData(); fd.append("file", file, file.name); if (txt.value.trim()) fd.append("text", txt.value.trim());
+      send.disabled = true; msg(m, "Sending…", true);
+      try { await api(attachUrl, { method: "POST", body: fd }); txt.value = ""; msg(m, ""); await pull(); list.scrollTop = list.scrollHeight; }
+      catch (e) { msg(m, e.message); }
+      send.disabled = false;
+    }
+    const pick = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp,application/pdf,audio/*", class: "hide", "aria-label": "Attach a photo or file" });
+    pick.addEventListener("change", () => { if (pick.files[0]) sendFile(pick.files[0]); pick.value = ""; });
+    const clip = el("button", { class: "btn line chat-tool", type: "button", title: "Send a photo or PDF", "aria-label": "Send a photo or PDF", onclick: () => pick.click() }, "📎");
+    const canRec = !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    const mic = el("button", { class: "btn line chat-tool", type: "button", title: "Record a voice note", "aria-label": "Record a voice note" }, "🎤");
+    let rec = null, recTimer = null;
+    mic.addEventListener("click", async () => {
+      if (rec) { rec.stop(); return; }
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (e) { msg(m, "The microphone is not allowed. Allow it for this site in your phone or browser settings."); return; }
+      const type = ["audio/webm", "audio/mp4", "audio/ogg"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+      const chunks = []; let secs = 0;
+      rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      rec.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
+      rec.onstop = () => {
+        clearInterval(recTimer); stream.getTracks().forEach(t => t.stop());
+        mic.textContent = "🎤"; mic.classList.remove("rec"); const r = rec; rec = null;
+        const mt = (r.mimeType || type || "audio/webm").split(";")[0], ext = mt.includes("mp4") ? "m4a" : mt.includes("ogg") ? "ogg" : "webm";
+        const blob = new Blob(chunks, { type: mt });
+        if (blob.size < 800) { msg(m, "That was too short – press 🎤, speak, then press stop."); return; }
+        sendFile(new File([blob], "voice-note." + ext, { type: mt }));
+      };
+      rec.start(); mic.classList.add("rec"); mic.textContent = "■ 0:00"; msg(m, "Recording… press ■ to stop and send.", true);
+      recTimer = setInterval(() => { secs++; mic.textContent = "■ " + Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"); if (secs >= 180 && rec) rec.stop(); }, 1000);
+    });
     send.addEventListener("click", post);
     txt.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); post(); } });
     function start() { stop(); pull(); timer = setInterval(pull, 5000); }
-    function stop() { if (timer) clearInterval(timer); timer = null; }
-    return { node: el("div", { class: "chat" }, pres, list, el("div", { class: "chat-send" }, txt, send), m), start, stop };
+    function stop() { if (timer) clearInterval(timer); timer = null; if (rec) rec.stop(); }
+    return { node: el("div", { class: "chat" }, pres, list, el("div", { class: "chat-send" }, opts.files ? [pick, clip, canRec ? mic : null] : null, txt, send), m), start, stop };
   }
 
   // WhatsApp click-to-chat (free). Opens WhatsApp with the message already written; staff press Send themselves.

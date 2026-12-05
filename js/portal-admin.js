@@ -136,7 +136,7 @@
 
   let currentPaneClient = null;
   let clientChat = null;
-  window.ngOpenClient = id => { document.querySelector('[data-tab="tClients"]').click(); openClient(id); };
+  window.ngOpenClient = (id, pane) => { document.querySelector('[data-tab="tClients"]').click(); openClient(id, pane); };
   window.NGAdmin = { open: (id, pane) => { const t = document.querySelector('[data-tab="tClients"]'); if (t) t.click(); return openClient(id, pane); } };
   async function openClient(id, pane) {
     if (clientChat) { clientChat.stop(); clientChat = null; }
@@ -528,7 +528,7 @@
       billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), el("p", { class: "muted" }, "Total paid: " + gbp(d.invoices.filter(i => i.status === "paid").reduce((a, i) => a + i.amount_pence, 0))), invoices), monthlyCard(c), recordPay(c), c.stage === "active" ? onboard : null].filter(Boolean),
       orders: [el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email }))))],
       details: [el("div", { class: "card" }, el("h2", {}, "Client details"), details), chCard(c)],
-      chat: [el("div", { class: "card" }, el("h2", {}, "Chat with " + c.name), el("p", { class: "muted" }, "The client sees this under Messages in their portal. New messages appear here within a few seconds; the client is emailed when you write after a quiet spell."), (clientChat = window.P.chatBox("/api/admin/clients/" + id + "/chat", "firm", { clientName: c.name, placeholder: "Write to " + c.name + "…", onNew: () => loadClients() })).node)],
+      chat: [el("div", { class: "card" }, el("h2", {}, "Chat with " + c.name), el("p", { class: "muted" }, "The client sees this under Messages in their portal. New messages appear here within a few seconds; the client is emailed when you write after a quiet spell."), (clientChat = window.P.chatBox("/api/admin/clients/" + id + "/chat", "firm", { files: "/api/admin/clients/" + id + "/chat/file/", clientName: c.name, placeholder: "Write to " + c.name + "…", onNew: () => loadClients() })).node)],
     };
     const labels = { overview: "Overview", work: "Work", docs: "Documents" + (pendingApproval ? " (" + pendingApproval + ")" : ""), billing: "Billing" + (unpaid ? " (" + unpaid + ")" : ""), chat: "Chat" + (d.chatUnread ? " (" + d.chatUnread + " new)" : ""), orders: "Orders", details: "Details" };
     const body = el("div");

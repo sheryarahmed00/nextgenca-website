@@ -75,7 +75,8 @@ export async function markInvoicePaid(env, request, invoiceId, method, actor, re
   if (inv.status === "cancelled") return { ok: false, reason: "cancelled" };
   await env.DB.prepare("UPDATE invoices SET status = 'paid', paid_at = ?, paid_method = ? WHERE id = ? AND status = 'unpaid'").bind(nowIso(), method, invoiceId).run();
   await audit(env, request, actor, "invoice_paid", `${inv.number} ${gbp(inv.amount_pence)} ${method}${ref ? " " + ref : ""}`);
-  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM checklist WHERE engagement_id = ?").bind(inv.engagement_id).first();
+  try { const { autoChecklistOnPaid } = await import("./extras.js"); await autoChecklistOnPaid(env, inv); } catch (e) { console.log("auto checklist on payment", e && e.message); }
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM checklist WHERE client_id = ? AND done_at IS NULL AND (engagement_id = ? OR invoice_id = ?)").bind(inv.client_id, inv.engagement_id, inv.id).first();
   const site = env.SITE_URL || "https://nextgenca.co.uk";
   await sendEmail(env, inv.email, `Payment received: ${inv.number}`,
     `Dear ${inv.name},\n\nThank you, we have received your payment of ${gbp(inv.amount_pence)} for invoice ${inv.number}.${n && n.n ? "\n\nNext step: please upload the documents on your checklist so we can start: " : "\n\nWe will now start the work and keep you updated in your portal: "}${site}/portal\n\nKind regards,\nNextGen Chartered Accountant`);

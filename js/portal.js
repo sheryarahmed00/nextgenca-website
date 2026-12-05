@@ -447,7 +447,7 @@
     // one chat per order (plus General); the client picks which one. A notification link /portal?chat=<topic> opens it.
     const fromLink = new URLSearchParams(location.search).get("chat");
     let topic = fromLink && /^(general|inv:\d+)$/.test(fromLink) ? fromLink : "general";
-    const makeChat = () => window.P.chatBox("/api/portal/chat?topic=" + encodeURIComponent(topic), "client", { placeholder: "Write a message to NextGen…", empty: topic === "general" ? "No messages yet. Ask us anything about your work." : "No messages about this order yet. Write your question here." });
+    const makeChat = () => window.P.chatBox("/api/portal/chat?topic=" + encodeURIComponent(topic), "client", { files: "/api/portal/chat/file/", placeholder: "Write a message to NextGen…", empty: topic === "general" ? "No messages yet. Ask us anything about your work." : "No messages about this order yet. Write your question here." });
     chat = makeChat();
     $("chatBox").replaceChildren(chat.node);
     const drawTopics = async () => {

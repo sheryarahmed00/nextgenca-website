@@ -17,7 +17,7 @@ const GENERIC_SENT = { ok: true, message: "If this email is registered with Next
 import { partnerOfEmail } from "../../_shared/partners.js";
 import { associateOfEmail } from "../../_shared/associates.js";
 import { pushToStaff } from "../../_shared/push.js";
-import { chatList, chatPost, chatUnreadForClient, chatTopics, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails } from "../../_shared/chat.js";
+import { chatList, chatPost, chatUnreadForClient, chatTopics, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails, chatAttach, chatFile } from "../../_shared/chat.js";
 import { ensurePushSchema, vapid, pushToClient } from "../../_shared/push.js";
 import { linkReferral, referralSummary, savePayout, syncReferrals } from "../../_shared/referrals.js";
 export async function onRequest(context) {
@@ -54,6 +54,19 @@ export async function onRequest(context) {
     if (route === "chat/topics" && m === "GET") return json({ items: await chatTopics(env, s.client_id, "client") });
     if (route === "chat" && m === "GET") { const tp = cleanTopic(new URL(request.url).searchParams.get("topic")); const messages = await chatList(env, s.client_id, new URL(request.url).searchParams.get("after"), "client", tp); return json({ messages, ...(await chatMeta(env, s.client_id, "client", tp)) }); }
     if (route === "chat/unread" && m === "GET") { await touchPresence(env, "client:" + s.client_id); await maybeRunChatEmails(env, request); return json({ unread: await chatUnreadForClient(env, s.client_id) }); }
+    // rating after finished work
+    if (route === "feedback" && m === "GET") { const { feedbackFor } = await import("../../_shared/extras.js"); return json(await feedbackFor(env, s.client_id)); }
+    if (route === "feedback" && m === "POST") { const { saveFeedback } = await import("../../_shared/extras.js"); const r = await saveFeedback(env, request, s, (await body(request)) || {}); return r.error ? bad(r.error) : json(r); }
+    if (route === "chat/attach" && m === "POST") {
+      if (!(await rateLimit(env, "chatf:" + s.client_id, 40, 60 * 60 * 1000))) return bad("Too many files. Please wait a little.", 429);
+      const form = await request.formData();
+      const r = await chatAttach(env, s.client_id, "client", s.email, form.get("file"), form.get("text"), cleanTopic(new URL(request.url).searchParams.get("topic")));
+      if (r.error) return bad(r.error);
+      await audit(env, request, s.email, "chat_file", `client#${s.client_id}`);
+      return json(r);
+    }
+    const cf = route.match(/^chat\/file\/(\d+)$/);
+    if (cf && m === "GET") return (await chatFile(env, s.client_id, Number(cf[1]))) || bad("File not found.", 404);
     if (route === "chat" && m === "POST") {
       if (!(await rateLimit(env, "chat:" + s.client_id, 60, 60 * 60 * 1000))) return bad("Too many messages. Please wait a little.", 429);
       const r = await chatPost(env, s.client_id, "client", s.email, (await body(request)).text, cleanTopic(new URL(request.url).searchParams.get("topic")));

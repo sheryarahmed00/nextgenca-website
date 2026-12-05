@@ -17,6 +17,8 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 
 import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
 import { makeZip } from "../../_shared/zip.js";
+import { aiReady, suggestReply } from "../../_shared/ai.js";
+import { rateLimit } from "../../_shared/portal.js";
 import { daily, buildDigest, sendDigest, searchAll, ensureFeedback, autoChecklistOnPaid } from "../../_shared/extras.js";
 import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cleanTopic, chatMeta, touchPresence, maybeRunChatEmails, chatAttach, chatFile } from "../../_shared/chat.js";
 import { ensureLetters, newLetterId, newLetterKey, cleanLetter, nextLetterRef, letterRow } from "../../_shared/letters.js";
@@ -99,6 +101,27 @@ export async function onRequest(context) {
     }
     if (route === "chat/threads" && m === "GET") return json({ items: await chatThreads(env) });
     if ((x = route.match(/^clients\/(\d+)\/chat\/topics$/)) && m === "GET") return json({ items: await chatTopics(env, Number(x[1]), "firm") });
+    // AI draft for staff: a reply to read, edit and send yourself, plus suggested prices from the rate card. Never sent, never saved.
+    if (route === "ai/status" && m === "GET") return json({ on: aiReady(env) });
+    if ((x = route.match(/^clients\/(\d+)\/chat\/suggest$/)) && m === "POST") {
+      if (!aiReady(env)) return bad("AI is not switched on yet. In Cloudflare: Pages → nextgenca-website → Settings → Bindings → Add → Workers AI, name it AI, then redeploy.", 503);
+      if (!(await rateLimit(env, "ai:" + s.email, 60, 60 * 60 * 1000))) return bad("Too many AI drafts this hour. Please wait a little.", 429);
+      const c = await env.DB.prepare("SELECT id, name, company FROM clients WHERE id = ?").bind(Number(x[1])).first();
+      if (!c) return bad("Client not found.", 404);
+      await ensureChat(env);
+      const tp = cleanTopic(new URL(request.url).searchParams.get("topic"));
+      const msgs = (await env.DB.prepare("SELECT side, body FROM client_messages WHERE client_id = ? AND " + (tp ? "topic = ?" : "topic IS NULL") + " ORDER BY id DESC LIMIT 12").bind(...(tp ? [c.id, tp] : [c.id])).all()).results.reverse();
+      if (!msgs.some(v => v.side === "client")) return bad("The client has not written anything here yet.");
+      const sv = (await env.DB.prepare("SELECT service, period, status FROM services WHERE client_id = ? AND status NOT IN ('Completed') ORDER BY id DESC LIMIT 4").bind(c.id).all()).results;
+      const miss = (await env.DB.prepare("SELECT label FROM checklist WHERE client_id = ? AND done_at IS NULL LIMIT 8").bind(c.id).all()).results.map(v => v.label);
+      try {
+        const r = await suggestReply(env, { name: c.name, signature: "NextGen Chartered Accountant",
+          context: `Existing client${c.company ? " (" + c.company + ")" : ""}. Open work: ${sv.map(v => v.service + (v.period ? " " + v.period : "") + " – " + v.status).join("; ") || "none"}. Documents we are still waiting for: ${miss.join("; ") || "none"}.`,
+          conversation: msgs.map(v => ({ who: v.side === "client" ? "Client" : "NextGen", text: v.body })) });
+        await audit(env, request, s.email, "ai_draft", `chat client#${c.id}`);
+        return json(r);
+      } catch (e) { console.log("ai draft", e && e.message); return bad("The AI could not write a draft just now (the free daily allowance may be used up). Please write the reply yourself.", 503); }
+    }
     // a photo, PDF or voice note in the chat
     if ((x = route.match(/^clients\/(\d+)\/chat\/attach$/)) && m === "POST") {
       const form = await request.formData();

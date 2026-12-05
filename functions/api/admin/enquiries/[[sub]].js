@@ -40,6 +40,25 @@ export async function onRequest({ request, env, params }) {
       return json({ items: r.results, outbox: o.results, me: s.email });
     }
 
+    // AI draft for staff (never sent, never saved): a reply to edit and send yourself, plus suggested prices from the rate card
+    if (sub.length === 2 && /^\d+$/.test(sub[0]) && sub[1] === "suggest" && m === "POST") {
+      const { aiReady, suggestReply } = await import("../../../_shared/ai.js");
+      if (!aiReady(env)) return bad("AI is not switched on yet. In Cloudflare: Pages → nextgenca-website → Settings → Bindings → Add → Workers AI, name it AI, then redeploy.", 503);
+      let b = {}; try { b = await request.json(); } catch {}
+      const e = await env.DB.prepare("SELECT * FROM enquiries WHERE id = ?").bind(Number(sub[0])).first();
+      if (!e) return bad("Not found.", 404);
+      const mm = (await env.DB.prepare("SELECT side, body, at FROM enquiry_messages WHERE email = ? ORDER BY at DESC LIMIT 8").bind(e.email).all()).results.reverse();
+      const conversation = [];
+      if (e.query) conversation.push({ who: "Client", text: "(website form" + (e.service ? ", service: " + e.service : "") + ") " + e.query });
+      for (const v of mm) conversation.push({ who: v.side === "Client" ? "Client" : "NextGen", text: v.body });
+      if (!conversation.some(v => v.who === "Client")) return bad("There is no message from this client to answer yet.");
+      try {
+        const r = await suggestReply(env, { name: e.name, signature: b.mailbox === "Fiza" ? "Fiza Gillani ACCA\nPractice Manager\nNextGen Chartered Accountant" : "Sheryar Ahmed ACA FCCA\nNextGen Chartered Accountant",
+          context: `New enquiry, not a client yet. Service asked about: ${e.service || "not said"}. Stage: ${e.status}.${e.call_at ? " A call is booked for " + new Date(e.call_at).toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + "." : " No call booked yet; they can book a free call at https://nextgenca.co.uk/book."}`, conversation });
+        return json(r);
+      } catch (err) { console.log("ai draft", err && err.message); return bad("The AI could not write a draft just now (the free daily allowance may be used up). Please write the reply yourself.", 503); }
+    }
+
     // write a reply here; the Gmail program of the chosen mailbox sends it within about a minute, in the same email thread
     if (sub.length === 2 && /^\d+$/.test(sub[0]) && sub[1] === "reply" && m === "POST") {
       let b = {}; try { b = await request.json(); } catch {}

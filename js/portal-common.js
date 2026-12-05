@@ -49,6 +49,27 @@
   }
   // Chat box used by the client portal and the admin portal. Asks for new messages every few seconds while it is on screen.
   // url: where to read/post; mine: "client" or "firm" (which side this page is). Returns { node, start(), stop() }.
+  // Asks the server for an AI draft and shows it in `box` for the staff member only: the draft, suggested prices from the
+  // rate card (never part of the draft), and "Use this draft" which hands the text to use(text). Nothing is sent from here.
+  async function aiSuggest(btn, box, url, body, use) {
+    btn.disabled = true; const old = btn.textContent; btn.textContent = "Writing a draft…";
+    box.classList.remove("hide"); box.replaceChildren(el("p", { class: "muted" }, "The AI is reading the conversation…"));
+    try {
+      const r = await api(url, { method: "POST", body: body || {} });
+      const ta = el("textarea", { class: "ai-draft", rows: 7, "aria-label": "AI draft" }); ta.value = r.draft;
+      box.replaceChildren(
+        el("p", { class: "ai-head" }, "✨ AI draft – only you can see this. Nothing has been sent."),
+        ta,
+        r.removedPrice ? el("p", { class: "muted", style: "font-size:.8rem" }, "A sentence with a price was taken out of the draft.") : null,
+        el("p", { class: "row", style: "gap:8px;margin:8px 0" },
+          el("button", { class: "btn small gold", type: "button", onclick: () => { use(ta.value); box.classList.add("hide"); } }, "Use this draft"),
+          el("button", { class: "btn small line", type: "button", onclick: () => box.classList.add("hide") }, "Discard")),
+        r.prices && r.prices.length ? el("div", { class: "ai-prices" }, el("b", {}, "Suggested prices – for you only, not in the draft"),
+          el("ul", {}, r.prices.map(p => el("li", {}, p.label + ": quote ", el("b", {}, p.quote), " · lowest " + p.lowest + (p.monthly ? " · or " + p.monthly : ""))))) : null);
+    } catch (e) { box.replaceChildren(el("p", { class: "msg" }, e.message)); }
+    btn.disabled = false; btn.textContent = old;
+  }
+
   function chatBox(url, mine, opts) {
     opts = opts || {};
     const list = el("div", { class: "chat-list", role: "log", "aria-live": "polite" });
@@ -140,11 +161,15 @@
       rec.start(); mic.classList.add("rec"); mic.textContent = "■ 0:00"; msg(m, "Recording… press ■ to stop and send.", true);
       recTimer = setInterval(() => { secs++; mic.textContent = "■ " + Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"); if (secs >= 180 && rec) rec.stop(); }, 1000);
     });
+    // staff only: "Suggest reply" – an AI draft shown in its own panel; nothing is sent until the person presses Use, edits and Send
+    const aiBox = el("div", { class: "ai-box hide" });
+    const aiBtn = opts.suggest ? el("button", { class: "btn line small ai-btn", type: "button" }, "✨ Suggest reply") : null;
+    if (aiBtn) aiBtn.addEventListener("click", () => aiSuggest(aiBtn, aiBox, typeof opts.suggest === "function" ? opts.suggest() : opts.suggest, {}, d => { txt.value = d; txt.focus(); }));
     send.addEventListener("click", post);
     txt.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); post(); } });
     function start() { stop(); pull(); timer = setInterval(pull, 5000); }
     function stop() { if (timer) clearInterval(timer); timer = null; if (rec) rec.stop(); }
-    return { node: el("div", { class: "chat" }, pres, list, el("div", { class: "chat-send" }, opts.files ? [pick, clip, canRec ? mic : null] : null, txt, send), m), start, stop };
+    return { node: el("div", { class: "chat" }, pres, list, el("div", { class: "chat-send" }, opts.files ? [pick, clip, canRec ? mic : null] : null, txt, send), aiBtn ? el("p", { style: "margin:8px 0 0" }, aiBtn) : null, aiBox, m), start, stop };
   }
 
   // WhatsApp click-to-chat (free). Opens WhatsApp with the message already written; staff press Send themselves.
@@ -179,7 +204,7 @@
       el("p", { class: "muted", style: "font-size:.82rem;margin:6px 0" }, "Pick a message, change it if you want, then press the button. WhatsApp opens with it written, you press Send. Free, nothing is sent automatically."),
       sel, txt, go);
   }
-  window.P = { api, el, msg, date, size, pill, table, busy, tabs, chatBox, waNumber, waLink, waBox };
+  window.P = { api, el, msg, date, size, pill, table, busy, tabs, aiSuggest, chatBox, waNumber, waLink, waBox };
 
   // Log out after 5 minutes with no activity (mouse, keys, touch, scroll).
   // While someone is active, a light check every minute keeps their session alive on the server.

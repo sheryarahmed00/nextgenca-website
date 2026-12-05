@@ -247,6 +247,10 @@
         const box = el("textarea", { "aria-label": "Your reply", style: "min-height:170px" }); box.value = template(from.value);
         from.addEventListener("change", () => { if (box.value === template(from.value === "Fiza" ? "Sheryar" : "Fiza")) box.value = template(from.value); });
         const rm = el("div", { class: "m", role: "status" });
+        // AI draft in its own panel; "Use this draft" puts it in the reply box, and the person still presses Send reply
+        const aiBox = el("div", { class: "ai-box hide" });
+        const aiBtn = P.aiSuggest ? el("button", { class: "btn line small ai-btn", type: "button" }, "✨ Suggest reply") : null;
+        if (aiBtn) aiBtn.addEventListener("click", () => P.aiSuggest(aiBtn, aiBox, "/api/admin/enquiries/" + e.id + "/suggest", { mailbox: from.value }, d => { box.value = d; box.focus(); }));
         const send = el("button", { class: "btn gold", type: "button", onclick: async () => {
           if (box.value.trim() === template(from.value).trim() || box.value.trim().length < 5) { msg(rm, "Write your reply first."); box.focus(); return; }
           if (!confirm("Send this email to " + e.email + " from " + from.value + "'s Gmail?")) return;
@@ -262,7 +266,7 @@
           } }, "No reply needed"), " ", nm) : "";
         const replyBox = el("div", { class: "enq-reply" }, noNeed, el("h4", {}, "Reply to " + (e.name || e.email)),
           el("p", { class: "muted", style: "margin:0 0 8px;font-size:.85rem" }, "Sent as a normal email from the Gmail you choose, in the same thread" + (lastIn ? "" : " (first email to this client)") + ". It goes out within about a minute and then shows above."),
-          el("label", {}, "Send from"), from, el("label", {}, "Your reply"), box, el("p", { style: "margin-top:10px" }, send), rm);
+          el("label", {}, "Send from"), from, el("label", {}, "Your reply"), box, aiBtn ? el("p", { style: "margin:8px 0 0" }, aiBtn) : null, aiBox, el("p", { style: "margin-top:10px" }, send), rm);
 
         // ----- WhatsApp chat import
         const wm = el("div", { class: "m", role: "status" });

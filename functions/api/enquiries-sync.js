@@ -146,7 +146,9 @@ export async function onRequestPost({ request, env }) {
       for (let j = 0; j < gone.length; j += 40) await env.DB.batch(gone.slice(j, j + 40));
     }
     // when each mailbox last reported in: the "client is waiting" reminder only trusts fresh mailboxes
-    await env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind("mailbox_sync_" + mailbox, nowIso()).run();
+    // Only a post that follows a real read of the inbox counts: the every-minute outbox check also posts here, and it
+    // still arrives when Gmail refuses the script (daily limit), which made an unsynced inbox look up to date.
+    if (rows.length || b.read_ok === true) await env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind("mailbox_sync_" + mailbox, nowIso()).run();
     await maybeRunReminders(env, request);
     try { const { maybeRunChatEmails } = await import("../_shared/chat.js"); await maybeRunChatEmails(env, request); } catch (e) { console.log("chat emails failed", e && e.message); }
     await autoRefund(env); await maybeSendStatements(env); // partner portal housekeeping

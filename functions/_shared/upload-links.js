@@ -41,6 +41,30 @@ async function target(env, link) {
   };
 }
 
+// One folder per client: a quote that has no client yet gets its client file now (at the ID step, exactly as when the
+// quote is accepted), so files from the second person and from the client land in the same Documents.
+// Nothing is sent to the client; accepting the quote later uses this same client file.
+async function clientForLink(env, l) {
+  if (l.client_id) return l.client_id;
+  if (!l.quote_id) return null;
+  const q = await env.DB.prepare("SELECT * FROM quotes WHERE id = ?").bind(l.quote_id).first();
+  if (!q) return null;
+  let cid = q.client_id;
+  if (!cid) {
+    let c = await env.DB.prepare("SELECT id FROM clients WHERE email = ?").bind(q.email).first();
+    if (!c) {
+      await env.DB.prepare("INSERT INTO clients (email, name, company, phone, active, stage, wanted_service, signup_note, created_at) VALUES (?, ?, ?, ?, 1, 'kyc', ?, ?, ?)")
+        .bind(q.email, q.name, q.company, q.phone, q.service, `Client file opened for documents sent by ${l.name} (quote ${q.number}, not accepted yet)`, nowIso()).run();
+      c = await env.DB.prepare("SELECT id FROM clients WHERE email = ?").bind(q.email).first();
+    }
+    cid = c.id;
+  }
+  if (l.id) await env.DB.prepare("UPDATE upload_links SET client_id = ? WHERE id = ?").bind(cid, l.id).run();
+  l.client_id = cid;
+  await moveLinkUploads(env, q.id, cid);
+  return cid;
+}
+
 // Staff make a link for a quote or a client and email it to the person.
 export async function createUploadLink(env, request, actor, { quoteId, clientId, name, email, note, days, tellMain }) {
   await ensureUploadLinks(env);
@@ -88,6 +112,7 @@ If you did not expect this, please reply to this email and we will switch the li
 Kind regards,
 Team NextGen Chartered Accountant`);
   }
+  try { await clientForLink(env, { id: r.meta.last_row_id, quote_id: t.quoteId, client_id: t.quoteId ? null : t.clientId, name }); } catch (e) { console.log("client for link", e && e.message); }
   await audit(env, request, actor, "upload_link_created", `#${r.meta.last_row_id} ${name} <${email}> for ${t.quoteNumber || "client#" + t.clientId}${tellMain ? " (main contact told)" : ""}`);
   return { ok: true, id: r.meta.last_row_id, expires_at: exp };
 }
@@ -100,6 +125,7 @@ export async function listUploadLinks(env, { quoteId, clientId }) {
   }
   const links = (await env.DB.prepare(`SELECT id, quote_id, client_id, name, email, created_by, created_at, expires_at, revoked_at, last_used_at, uploads FROM upload_links WHERE ${where} ORDER BY id DESC`).bind(...v).all()).results;
   for (const l of links) {
+    if (!l.client_id && l.quote_id && !l.revoked_at) { try { await clientForLink(env, l); } catch (e) {} }
     l.files = (await env.DB.prepare("SELECT id, title, filename, size, document_id, created_at FROM link_uploads WHERE link_id = ? ORDER BY id").bind(l.id).all()).results;
     l.active = !l.revoked_at && l.expires_at > nowIso();
   }
@@ -158,6 +184,7 @@ export async function publicInfo(env, token) {
 }
 
 async function save(env, request, l, { name, ext, type, blob, title }) {
+  try { await clientForLink(env, l); } catch (e) { console.log("client for link", e && e.message); }
   const t = await target(env, l);
   const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, "0")).join("");
   const dupL = await env.DB.prepare("SELECT id FROM link_uploads WHERE sha256 = ? AND (link_id = ? OR (quote_id IS NOT NULL AND quote_id = ?) OR (client_id IS NOT NULL AND client_id = ?)) LIMIT 1")

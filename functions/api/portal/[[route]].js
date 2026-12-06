@@ -619,6 +619,9 @@ async function acceptQuote(env, request, token) {
     c = await env.DB.prepare("SELECT * FROM clients WHERE email = ?").bind(q.email).first();
     await audit(env, request, q.email, "signup_from_quote", q.number);
     if (b.ref) await linkReferral(env, request, c.id, b.ref, "quote " + q.number);
+  } else if (b.ref && /^Client file opened for documents/.test(c.signup_note || "")) {
+    // the client file was opened early for an upload link: still credit whoever referred them
+    try { await linkReferral(env, request, c.id, b.ref, "quote " + q.number); } catch (e) {}
   }
   if (q.status !== "accepted") {
     await env.DB.prepare("UPDATE quotes SET status = 'accepted', accepted_at = ?, accepted_ip = ?, client_id = ? WHERE id = ?").bind(nowIso(), ip, c.id, q.id).run();

@@ -234,10 +234,14 @@
     // progress tracker in place of the plain table
     if ($("servicesBox")) $("servicesBox").replaceChildren(...(data.services.length ? data.services.map(tracker) : [el("p", { class: "muted" }, "Nothing here yet. Once you submit your documents, your work shows here and you can follow every step.")]));
     // deadline countdown
-    const due = data.services.filter(s => s.due_date && !["Submitted", "Completed"].includes(s.status)).map(s => Object.assign({ left: daysTo(s.due_date) }, s)).sort((a, b) => a.left - b.left).slice(0, 4);
-    $("deadlineBox").replaceChildren(...(due.length ? [el("h2", { class: "sec-title" }, "Your deadlines"), el("div", { class: "dl-grid" }, due.map(s => el("div", { class: "dl-card " + (s.left < 0 ? "late" : s.left <= 14 ? "soon" : s.left <= 45 ? "mid" : "ok") },
-      window.P.dueRing(s.left, { size: 64 }),
-      el("div", {}, el("b", {}, s.due_label || s.service), el("span", {}, s.due_label ? s.service : ""), el("span", { class: "muted" }, "Due " + date(s.due_date))))))] : []));
+    const due = data.services.filter(s => s.due_date && !["Submitted", "Completed"].includes(s.status)).map(s => Object.assign({ left: daysTo(s.due_date) }, s)).sort((a, b) => a.left - b.left);
+    const short = s => { const t = String(s.service || "");
+      if (/^annual accounts|accounts filing/i.test(t)) return "Accounts"; if (/confirmation statement/i.test(t)) return "Confirmation statement";
+      if (/corporation tax payment/i.test(t)) return "Corporation tax payment"; if (/ct600|corporation tax return/i.test(t)) return "Corporation tax return";
+      return t.length > 28 ? t.slice(0, 27) + "…" : t; };
+    // all deadlines as round clocks side by side, soonest first
+    $("deadlineBox").replaceChildren(...(due.length ? [el("h2", { class: "sec-title" }, "Your deadlines"), el("div", { class: "dl-rings card" }, due.map(s => el("div", { class: "dl-ring-one", title: (s.due_label || s.service) + " · due " + date(s.due_date) },
+      window.P.dueRing(s.left, { size: 76 }), el("b", {}, short(s)), el("span", { class: "muted" }, date(s.due_date)))))] : []));
     // review request after finished work (once per device unless they ask to be reminded)
     const finished = data.services.some(s => ["Completed", "Submitted"].includes(s.status));
     const rv = store.get("ngReview");

@@ -8,6 +8,8 @@
 //   POST   /api/admin/partners/:id/topup           { amount, note }   money received (bank transfer); starts waiting cases
 //   GET    /api/admin/partners/docs/:docId         download a partner's verification document
 //   PUT    /api/admin/partners/cases/:id           { status, note, result }
+//   POST   /api/admin/partners/cases/:id/docs      multipart { title, file }  a document for the partner (they are emailed)
+//   DELETE /api/admin/partners/cases/docs/:docId   remove a document sent by mistake
 //   POST   /api/admin/partners/cases/:id/refund    fee back to the balance (once)
 import { json, bad, ensureSchema, sameOrigin, getSession, audit, cleanEmail, cleanText, nowIso, gbp, parsePence, sendEmail, files, downloadResponse, isAdminEmail, checkUpload, sniffOk, randomToken } from "../../../_shared/portal.js";
 import {
@@ -53,9 +55,12 @@ export async function onRequest({ request, env, params }) {
         FROM partners p ORDER BY p.id DESC`).all();
       const todo = await env.DB.prepare(`SELECT c.*, p.name AS partner_name FROM partner_cases c JOIN partners p ON p.id = c.partner_id
         WHERE c.status NOT IN ('Completed', 'Cancelled') ORDER BY CASE WHEN c.status = 'ID verified' OR (c.status = 'Submitted' AND c.applicant_email = '') THEN 0 WHEN c.status IN ('In progress', 'Ready for review', 'Registration submitted') THEN 1 WHEN c.status IN ('On hold', 'Query') THEN 2 ELSE 3 END, COALESCE(c.due_date, '9999'), c.id`).all();
+      // documents already sent on the open cases, so the case window lists them
+      const qids = todo.results.map(c => c.id);
+      const qdocs = qids.length ? (await env.DB.prepare(`SELECT id, case_id, title, filename, size, uploaded_at, uploaded_by FROM partner_case_docs WHERE case_id IN (${qids.map(() => "?").join(",")}) ORDER BY id`).bind(...qids).all()).results : [];
       return json({
         items: r.results.map(p => ({ plan: planOf(p), billing: billingOf(p), id: p.id, name: p.name, email: p.email, status: p.status, legal_name: p.legal_name, country: p.country, signed_at: p.signed_at, balance: p.balance, cases: p.cases, completed: p.completed, open_cases: p.open_cases, created_at: p.created_at })),
-        queue: todo.results.map(c => ({ ...publicCase(c), partner_id: c.partner_id, partner_name: c.partner_name })),
+        queue: todo.results.map(c => ({ ...publicCase(c), partner_id: c.partner_id, partner_name: c.partner_name, docs: qdocs.filter(d => d.case_id === c.id) })),
         services: PARTNER_SERVICES, caseStatuses: CASE_STATUSES, plans: PLANS, billings: BILLING,
       });
     }
@@ -140,6 +145,14 @@ export async function onRequest({ request, env, params }) {
       await caseEvent(env, c.id, c.status, "Document added: " + title, s.email);
       await tellPartner(env, c.partner_id, `${caseRef(c.id)}: new document`, `A document has been added to case ${caseRef(c.id)} (${c.applicant_name}): ${title}.\n\nDownload it in the partner portal: ${site(env)}/partner\n\nNextGen Chartered Accountant`);
       await audit(env, request, s.email, "partner_case_doc_uploaded", `${caseRef(c.id)} ${title}`);
+      return json({ ok: true });
+    }
+    if ((x = route.match(/^cases\/docs\/(\d+)$/)) && m === "DELETE") {
+      const d = await env.DB.prepare("SELECT * FROM partner_case_docs WHERE id = ?").bind(Number(x[1])).first();
+      if (!d) return bad("Not found.", 404);
+      await env.DB.prepare("DELETE FROM partner_case_docs WHERE id = ?").bind(d.id).run();
+      try { await files(env).del(d.storage_key); } catch {}
+      await audit(env, request, s.email, "partner_case_doc_deleted", `${caseRef(d.case_id)} ${d.title}`);
       return json({ ok: true });
     }
     if ((x = route.match(/^cases\/docs\/(\d+)$/)) && m === "GET") {

@@ -7,7 +7,7 @@
   const dt = v => v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
   const STATUS = { invited: "Invited", registering: "Registering", review: "Ready to review", active: "Active", suspended: "Paused" };
   const spill = s => el("span", { class: "pill ps-" + s }, STATUS[s] || s);
-  let loaded = false, meta = { caseStatuses: [] }, openId = null;
+  let loaded = false, meta = { caseStatuses: [] }, openId = null, reopen = null;
   // styles for the case window
   document.head.append(el("style", {}, `
     dialog.cx{border:0;border-radius:14px;padding:0;width:min(720px,94vw);max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgba(11,27,52,.35)}
@@ -52,7 +52,9 @@
       ], r.items, "No partners yet."));
       $("partnerQueue").replaceChildren(caseTable(r.queue, true));
     } catch (e) { msg($("partnersBox"), e.message); }
-    if (openId) open(openId);
+    if (openId) await open(openId);
+    // after sending or removing a document, show the same case again with the updated list
+    if (reopen) { const b = document.querySelector('button[data-case="' + reopen + '"]'); reopen = null; if (b) b.click(); }
   }
 
   function caseTable(list, showPartner) {
@@ -87,10 +89,14 @@
     const dbtn = el("button", { class: "btn small", type: "button", onclick: async () => {
       if (!dfile.files[0]) { msg(m, "Choose a file."); return; }
       dbtn.disabled = true;
-      try { const fd = new FormData(); fd.append("title", dtitle.value); fd.append("file", dfile.files[0]); await api("/api/admin/partners/cases/" + c.id + "/docs", { method: "POST", body: fd }); await load(); }
+      try { const fd = new FormData(); fd.append("title", dtitle.value); fd.append("file", dfile.files[0]); await api("/api/admin/partners/cases/" + c.id + "/docs", { method: "POST", body: fd }); reopen = c.id; await load(); window.alert("Sent. " + (c.partner_name || "The partner") + " has been emailed and can download it in their portal."); }
       catch (e) { msg(m, e.message); dbtn.disabled = false; }
     } }, "Send document to partner");
-    const docs = (c.docs || []).map(d => el("div", { class: "p-note" }, d.from_partner ? "From partner: " : "From us: ", el("a", { href: "/api/admin/partners/cases/docs/" + d.id }, "⬇ " + d.title)));
+    const docs = (c.docs || []).map(d => el("div", { class: "p-note" }, d.from_partner ? "From partner: " : "From us: ", el("a", { href: "/api/admin/partners/cases/docs/" + d.id }, "⬇ " + d.title), " · " + date(d.uploaded_at) + " ",
+      el("button", { class: "cx-del", type: "button", title: "Remove document", "aria-label": "Remove " + d.title, onclick: async () => {
+        if (!confirm("Remove \u201c" + d.title + "\u201d (" + date(d.uploaded_at) + ") from " + c.ref + "? The partner will no longer see it.")) return;
+        try { await api("/api/admin/partners/cases/docs/" + d.id, { method: "DELETE" }); reopen = c.id; await load(); } catch (e) { msg(m, e.message); }
+      } }, "✕")));
     const ck = el("div", {}, el("p", { class: "muted" }, "Loading…"));
     const sec = (title, sub, ...kids) => el("section", { class: "cx-sec" }, el("h3", {}, title), sub ? el("p", { class: "muted cx-sub" }, sub) : "", ...kids);
     const dlg = el("dialog", { class: "cx" },
@@ -261,6 +267,7 @@
     catch (e) { msg(m, e.message); }
     busy(f, false);
   });
-  document.addEventListener("admin-refresh", () => { if (loaded) load(); });
+  // the 60-second auto-refresh must not close a case window that is being worked on (a chosen file would be lost)
+  document.addEventListener("admin-refresh", () => { if (loaded && !document.querySelector("dialog.cx[open]")) load(); });
   document.querySelector('[data-tab="tPartners"]').addEventListener("click", () => { loaded = true; load(); });
 })();

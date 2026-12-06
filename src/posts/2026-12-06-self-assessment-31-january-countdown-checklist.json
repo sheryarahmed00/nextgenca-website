@@ -1,0 +1,30 @@
+{
+ "slug": "self-assessment-31-january-2027-countdown-checklist",
+ "date": "2026-12-06",
+ "sort": "2026-12-06",
+ "label": "Guide · December 2026",
+ "title": "Eight weeks to 31 January: a Self Assessment countdown checklist",
+ "summary": "The deadline to file your 2025 to 2026 tax return online and pay what you owe is 31 January 2027. Here is a simple week-by-week plan for December and January: what to gather, the 30 December date, how to pay, and what happens if you miss the deadline.",
+ "tags": [
+  "Self Assessment",
+  "Deadlines",
+  "Sole traders",
+  "Landlords",
+  "HMRC"
+ ],
+ "body": "<p>The deadline to file your 2025 to 2026 Self Assessment return online, and to pay any tax you owe, is <b>31 January 2027</b>. The same date is when your first payment on account for 2026 to 2027 is due, if one applies to you. That leaves about eight weeks, with Christmas in the middle. This checklist breaks the job into steps so it does not all land in the last few days.</p>\n<h2>Now to mid-December: gather your figures</h2>\n<ul><li><b>Employment and pensions:</b> your P60.</li><li><b>Savings and investments:</b> bank interest and dividend statements.</li><li><b>Property:</b> rent received and the costs you paid for each property.</li><li><b>Self-employment:</b> your sales, expenses and business records for the year.</li><li><b>Crypto and other disposals:</b> gains on cryptoassets above the £3,000 tax-free allowance are subject to Capital Gains Tax and must go on the return.</li><li><b>Your Unique Taxpayer Reference (UTR):</b> it is in the HMRC app and on HMRC letters.</li></ul>\n<p>Also check the pre-filled items. If you received the 2025 Winter Fuel Payment and your total income is over £35,000, it is paid back through your Self Assessment bill. HMRC pre-fills it where it can, but you should check it and add it if it is missing.</p>\n<h2>By 30 December: file if you want to pay through your tax code</h2>\n<p>If you owe less than £3,000 and already pay tax through PAYE, for example as an employee or through a company pension, HMRC may be able to collect the bill through your tax code instead of in one payment. For this option your online return must be filed by 11:59pm on 30 December 2026. Some conditions apply, so this will not suit everyone.</p>\n<h2>Early January: know the figure and plan the payment</h2>\n<p>Filing early does not mean paying early. You still do not have to pay until 31 January, but you will know the exact amount while there is time to plan for it.</p>\n<ul><li><b>Payment reference:</b> use your 11-character reference, which is your 10-digit UTR followed by the letter K.</li><li><b>Allow time for the money to arrive:</b> Faster Payments, CHAPS and debit or corporate credit card payments usually arrive the same or next day. Bacs takes 3 working days, and a new Direct Debit takes 5 working days.</li><li><b>No Post Office:</b> you can no longer pay Self Assessment at the Post Office.</li></ul>\n<h2>If you cannot pay it all</h2>\n<p>Do not ignore it. You may be able to agree a payment plan with HMRC to pay overdue tax in monthly instalments. You will need your UTR, UK bank details you can set up a Direct Debit on, and details of your monthly income and spending. Interest is still charged on tax paid late, including tax paid under a plan, so contacting HMRC early is better than waiting for reminder letters.</p>\n<h2>What happens if you miss 31 January</h2>\n<ul><li><b>Filing late:</b> an initial £100 penalty, then £10 a day after 3 months (up to £900), and further penalties of 5% of the tax due or £300, whichever is greater, after 6 and 12 months.</li><li><b>Paying late:</b> penalties of 5% of the tax still unpaid at 30 days, at 6 months and at 12 months, plus interest on the unpaid amount.</li></ul>\n<h2>Watch out for scams</h2>\n<p>January is when fraudsters expect people to be waiting to hear from HMRC. HMRC says it will never email, text or phone to tell you that you are due a refund, and will not ask for personal or financial information by email or text. If in doubt, log in to your HMRC online account or the HMRC app directly rather than clicking a link.</p>\n<h2>A short version to pin up</h2>\n<ul><li>This week: find your UTR and start gathering paperwork.</li><li>By 30 December: file online if you want a bill under £3,000 collected through your tax code.</li><li>Early January: file, check the figure and set the money aside.</li><li>Late January: pay with your UTR plus K, leaving time for the payment to clear.</li></ul>\n<p>If you would like us to prepare your return, check what you owe and help you plan the payment, get in touch for a fixed quote before the January rush.</p>",
+ "sources": [
+  {"title": "Self Assessment tax returns: deadlines (GOV.UK)", "url": "https://www.gov.uk/self-assessment-tax-returns/deadlines"},
+  {"title": "Stay on top of your finances, start your Self Assessment today (GOV.UK, 10 November 2026)", "url": "https://www.gov.uk/government/news/stay-on-top-of-your-finances-start-your-self-assessment-today"},
+  {"title": "Pay your Self Assessment tax bill: through your tax code (GOV.UK)", "url": "https://www.gov.uk/pay-self-assessment-tax-bill/through-your-tax-code"},
+  {"title": "Pay your Self Assessment tax bill (GOV.UK)", "url": "https://www.gov.uk/pay-self-assessment-tax-bill"},
+  {"title": "If you cannot pay your tax bill on time: setting up a payment plan (GOV.UK)", "url": "https://www.gov.uk/difficulties-paying-hmrc/pay-in-instalments"},
+  {"title": "Self Assessment tax returns: penalties (GOV.UK)", "url": "https://www.gov.uk/self-assessment-tax-returns/penalties"},
+  {"title": "Nearly 2,000 Self Assessment scams reported (GOV.UK, 17 November 2026)", "url": "https://www.gov.uk/government/news/nearly-2000-self-assessment-scams-reported"}
+ ],
+ "related": [
+  "self-assessment-tax-return",
+  "sole-trader-accounts",
+  "landlord-tax-return"
+ ]
+}

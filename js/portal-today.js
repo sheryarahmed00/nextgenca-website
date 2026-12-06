@@ -25,7 +25,7 @@
       group("💷", "Client says paid – check the bank", t.saysPaid, x => [x.name + " · " + x.number, gbp(x.amount_pence), x.client_id], "hot"),
       group("🪪", "ID to check", t.idCheck, x => [x.name, "Signed up " + ago(x.created_at), x.client_id], "hot"),
       group("💬", "Unread client messages", t.chats, x => [x.name, x.n + " new message" + (x.n > 1 ? "s" : ""), x.client_id], "hot"),
-      group("⏰", "Deadlines in the next 30 days", t.deadlines, x => { const d = days(x.due_date); return [x.name + " · " + (x.due_label || x.service), (d < 0 ? "OVERDUE " : d === 0 ? "Due today " : d + " days left · ") + date(x.due_date) + " · " + x.status, x.client_id]; }, t.deadlines.some(x => days(x.due_date) <= 14) ? "hot" : ""),
+      group("⏰", "Deadlines in the next 30 days", t.deadlines, x => { const d = days(x.due_date); return [x.name + " · " + (x.due_label || x.service), (d < 0 ? "OVERDUE " : d === 0 ? "Due today " : d + " days left · ") + date(x.due_date) + " · " + x.status, x.client_id, window.P.dueRing(d, { size: 46 })]; }, t.deadlines.some(x => days(x.due_date) <= 14) ? "hot" : ""),
       group("📂", "Documents in – start the work", t.toStart, x => [x.name + " · " + x.service, "Waiting " + ago(x.updated_at), x.client_id]),
       group("✏️", "Client asked for changes", t.changes, x => [x.name, x.title, x.client_id]),
       group("🛒", "New orders", t.orders, x => [x.name + " · " + x.service, "Placed " + ago(x.created_at), x.client_id]),

@@ -236,7 +236,7 @@
     // deadline countdown
     const due = data.services.filter(s => s.due_date && !["Submitted", "Completed"].includes(s.status)).map(s => Object.assign({ left: daysTo(s.due_date) }, s)).sort((a, b) => a.left - b.left).slice(0, 4);
     $("deadlineBox").replaceChildren(...(due.length ? [el("h2", { class: "sec-title" }, "Your deadlines"), el("div", { class: "dl-grid" }, due.map(s => el("div", { class: "dl-card " + (s.left < 0 ? "late" : s.left <= 14 ? "soon" : s.left <= 45 ? "mid" : "ok") },
-      el("div", { class: "dl-num" }, s.left < 0 ? "!" : String(s.left), el("small", {}, s.left < 0 ? "overdue" : s.left === 1 ? "day left" : "days left")),
+      window.P.dueRing(s.left, { size: 64 }),
       el("div", {}, el("b", {}, s.due_label || s.service), el("span", {}, s.due_label ? s.service : ""), el("span", { class: "muted" }, "Due " + date(s.due_date))))))] : []));
     // review request after finished work (once per device unless they ask to be reminded)
     const finished = data.services.some(s => ["Completed", "Submitted"].includes(s.status));

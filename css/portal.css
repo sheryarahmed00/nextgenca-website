@@ -380,3 +380,19 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 .rec-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fff8e8;border:1px solid #f0dfb5;border-radius:10px;padding:8px 10px;margin:8px 0 0;font-size:.88rem}.rec-bar span{flex:1 1 100%}
 .chat-del{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;opacity:.85}
 .refresh-btn.did{background:#e8f5ee;border-color:#1f7a4d;color:#1f7a4d;opacity:1}
+
+/* round countdown clock for deadlines */
+.due-ring{position:relative;display:inline-flex;flex:none;align-items:center;justify-content:center}
+.due-ring svg{position:absolute;inset:0}
+.due-ring .tr{stroke:#ece6d6}
+.due-ring .fg{transition:stroke-dashoffset .6s ease}
+.due-ring.ok .fg{stroke:#2f7d4f}.due-ring.mid .fg{stroke:#c8a24a}.due-ring.soon .fg{stroke:#e0631d}.due-ring.late .fg{stroke:#c0362c}.due-ring.done .fg{stroke:#2f7d4f}
+.due-ring .n{position:relative;display:flex;flex-direction:column;align-items:center;line-height:1}
+.due-ring .n b{font-size:.95rem;font-weight:700;color:#14213d}
+.due-ring .n small{font-size:.58rem;color:var(--muted,#6b6b6b);margin-top:2px;text-transform:uppercase;letter-spacing:.04em}
+.due-ring.late .n b,.due-ring.late .n small{color:#c0362c}
+.due-ring.soon .n b{color:#b4470f}
+.due-cell{display:flex;align-items:center;gap:10px}
+.td-item .due-ring{margin-left:auto}
+.dl-card .due-ring .n b{font-size:1.15rem}
+.dl-card .due-ring{display:inline-flex}.dl-card .due-ring .n{display:flex}

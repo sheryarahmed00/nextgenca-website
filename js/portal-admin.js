@@ -197,9 +197,9 @@
     const services = table([
       ["Service", s => el("span", {}, el("b", {}, s.service), s.period ? " · " + s.period : "", s.notes ? el("div", { class: "muted" }, s.notes) : null)],
       ["Status", s => pill(s.status)],
-      ["Deadline", s => !s.due_date ? el("span", { class: "muted" }, "None") : el("span", {}, el("b", {}, date(s.due_date)),
+      ["Deadline", s => !s.due_date ? el("span", { class: "muted" }, "None") : el("span", { class: "due-cell" }, window.P.dueRing(s.days_left, { done: ["Completed", "Submitted"].includes(s.status), size: 50 }), el("span", {}, el("b", {}, date(s.due_date)),
         ["Completed", "Submitted"].includes(s.status) ? el("div", { class: "muted" }, "Filed, reminders stopped") : el("div", { class: s.days_left < 0 ? "msg err" : "muted", style: s.days_left < 0 ? "padding:2px 6px;display:inline-block" : "" }, s.days_left < 0 ? "OVERDUE by " + (-s.days_left) + " days" : s.days_left + " days left"),
-        s.reminders && s.reminders.length ? el("div", { class: "muted" }, "Reminders sent: " + s.reminders.map(r => r.days + "-day (" + date(r.sent_at) + ")").join(", ")) : null)],
+        s.reminders && s.reminders.length ? el("div", { class: "muted" }, "Reminders sent: " + s.reminders.map(r => r.days + "-day (" + date(r.sent_at) + ")").join(", ")) : null))],
       ["Started", s => date(s.start_date)], ["Completed", s => date(s.completed_date)], ["Fee", s => s.fee || ""],
       ["", s => s.due_date && s.days_left >= 0 && !["Completed", "Submitted"].includes(s.status) ? el("button", { class: "btn line small", type: "button", onclick: async ev => {
         if (!confirm("Email " + c.name + " a deadline reminder now?")) return;

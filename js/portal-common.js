@@ -221,7 +221,30 @@
       el("p", { class: "muted", style: "font-size:.82rem;margin:6px 0" }, "Pick a message, change it if you want, then press the button. WhatsApp opens with it written, you press Send. Free, nothing is sent automatically."),
       sel, txt, go);
   }
-  window.P = { api, el, msg, date, size, pill, table, busy, tabs, aiSuggest, chatBox, waNumber, waLink, waBox };
+
+  // Round countdown clock for a deadline: the ring empties as the date gets close (full = 90+ days away).
+  // Green over 45 days, gold 15-45, orange 14 or less, red when overdue; a tick when filed.
+  function dueRing(days, opts) {
+    opts = opts || {};
+    const size = opts.size || 54, sw = Math.max(4, Math.round(size / 10)), r = (size - sw) / 2, C = 2 * Math.PI * r;
+    const done = !!opts.done, late = !done && days < 0;
+    const tone = done ? "done" : late ? "late" : days <= 14 ? "soon" : days <= 45 ? "mid" : "ok";
+    const frac = done ? 1 : late ? 1 : Math.max(0.03, Math.min(1, days / 90));
+    const big = done ? "\u2713" : late ? String(-days) : String(days);
+    const small = done ? "filed" : late ? "late" : days === 0 ? "today" : days === 1 ? "day" : "days";
+    const box = document.createElement("span");
+    box.className = "due-ring " + tone;
+    box.style.width = box.style.height = size + "px";
+    box.title = done ? "Filed" : late ? "Overdue by " + (-days) + " days" : days + " days left";
+    box.innerHTML = '<svg viewBox="0 0 ' + size + ' ' + size + '" width="' + size + '" height="' + size + '" aria-hidden="true">' +
+      '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke-width="' + sw + '" class="tr"/>' +
+      '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke-width="' + sw + '" stroke-linecap="round" class="fg"' +
+      ' stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + (C * (1 - frac)).toFixed(2) + '" transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')"/></svg>' +
+      '<span class="n"><b></b><small></small></span>';
+    box.querySelector("b").textContent = big; box.querySelector("small").textContent = small;
+    return box;
+  }
+  window.P = { api, el, msg, date, size, pill, table, busy, tabs, aiSuggest, chatBox, waNumber, waLink, waBox, dueRing };
 
   // Log out after 5 minutes with no activity (mouse, keys, touch, scroll).
   // While someone is active, a light check every minute keeps their session alive on the server.

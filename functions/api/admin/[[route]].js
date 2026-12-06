@@ -64,6 +64,20 @@ export async function onRequest(context) {
     if ((x = route.match(/^quotes\/(\d+)\/withdraw$/)) && m === "POST") return await withdrawQuote(env, request, s, Number(x[1]));
     if ((x = route.match(/^quotes\/(\d+)\/resend$/)) && m === "POST") return await resendQuote(env, request, s, Number(x[1]));
     if ((x = route.match(/^quotes\/(\d+)\/remind$/)) && m === "POST") return await remindQuote(env, request, s, Number(x[1]));
+    // upload links: a second person can send documents for a quote or a client (upload only)
+    if ((x = route.match(/^(quotes|clients)\/(\d+)\/upload-links$/))) {
+      const { createUploadLink, listUploadLinks } = await import("../../_shared/upload-links.js");
+      const key = x[1] === "quotes" ? "quoteId" : "clientId";
+      if (m === "GET") return json({ items: await listUploadLinks(env, { [key]: Number(x[2]) }) });
+      if (m === "POST") { const b = await request.json().catch(() => ({})); const r = await createUploadLink(env, request, s.email, Object.assign({}, b, { [key]: Number(x[2]) })); return r.error ? bad(r.error) : json(r); }
+    }
+    if ((x = route.match(/^upload-links\/(\d+)$/)) && m === "DELETE") { const { revokeUploadLink } = await import("../../_shared/upload-links.js"); const r = await revokeUploadLink(env, request, s.email, Number(x[1])); return r.error ? bad(r.error) : json(r); }
+    if ((x = route.match(/^link-uploads\/(\d+)\/file$/)) && m === "GET") {
+      const { linkUploadFile } = await import("../../_shared/upload-links.js");
+      const r = await linkUploadFile(env, Number(x[1])); if (!r) return bad("File not found.", 404);
+      await audit(env, request, s.email, "link_upload_downloaded", "#" + x[1]);
+      return downloadResponse(r.body, r.f.filename, r.f.content_type);
+    }
     // search everything, today's summary, automation
     if (route === "search" && m === "GET") return json({ items: await searchAll(env, new URL(request.url).searchParams.get("q")) });
     if (route === "digest" && m === "GET") return json(await buildDigest(env));

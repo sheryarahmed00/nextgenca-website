@@ -1,0 +1,14 @@
+.ul-wrap{max-width:760px;margin:28px auto 60px;padding:0 18px;display:grid;gap:18px}
+.ul-wrap .card{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:22px 24px}
+.ul-wrap h1{font-size:2rem}
+.ul-lock{display:flex;gap:10px;align-items:flex-start;background:var(--mist);border-radius:10px;padding:12px 14px;font-size:.9rem;color:var(--muted);margin-top:12px}
+.ul-drop{border:2px dashed var(--gold);border-radius:12px;padding:26px 16px;text-align:center;background:#fbf8f0;cursor:pointer}
+.ul-drop.on{background:#f3ead3}
+.ul-drop b{display:block;font-size:1.05rem;color:var(--navy)}
+.ul-row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--rule);font-size:.92rem}
+.ul-row:last-child{border-bottom:0}
+.ul-row .ok{color:var(--ok);font-weight:700}.ul-row .err{color:var(--err);font-weight:600}
+.ul-wrap label{display:block;font-weight:700;margin:12px 0 4px;font-size:.9rem}
+.ul-wrap input,.ul-wrap textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--rule);border-radius:8px}
+.ul-wrap textarea{min-height:90px}
+.ul-list{margin:6px 0 0;padding-left:20px}

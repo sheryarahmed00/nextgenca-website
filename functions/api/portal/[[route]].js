@@ -622,6 +622,8 @@ async function acceptQuote(env, request, token) {
   }
   if (q.status !== "accepted") {
     await env.DB.prepare("UPDATE quotes SET status = 'accepted', accepted_at = ?, accepted_ip = ?, client_id = ? WHERE id = ?").bind(nowIso(), ip, c.id, q.id).run();
+    // documents someone else already sent for this quote through an upload link join the client's documents
+    try { const { moveLinkUploads } = await import("../../_shared/upload-links.js"); await moveLinkUploads(env, q.id, c.id); } catch (e) { console.log("link uploads", e && e.message); }
     if (signedLetter) {
       await env.DB.prepare("UPDATE quotes SET letter_text = ?, letter_name = ?, letter_signed_at = ?, letter_ip = ?, letter_ua = ? WHERE id = ?").bind(signedLetter.text, signedLetter.name, nowIso(), ip, cleanText(request.headers.get("user-agent"), 200), q.id).run();
       await quoteEvent(env, q.id, "letter_signed", `"${signedLetter.name}" ${ip}`);

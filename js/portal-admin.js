@@ -529,7 +529,7 @@
       docs: [el("div", { class: "card" }, el("h2", {}, "Send a document to the client"), up), el("div", { class: "card" }, el("h2", {}, "All documents"), docs)],
       billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), el("p", { class: "muted" }, "Total paid: " + gbp(d.invoices.filter(i => i.status === "paid").reduce((a, i) => a + i.amount_pence, 0))), invoices), monthlyCard(c), recordPay(c), c.stage === "active" ? onboard : null].filter(Boolean),
       orders: [el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email }))))],
-      details: [el("div", { class: "card" }, el("h2", {}, "Client details"), details), chCard(c)],
+      details: [el("div", { class: "card" }, el("h2", {}, "Client details"), details), chCard(c), uploadLinksCard("clients", c.id, c.name)],
       chat: [el("div", { class: "card" }, el("h2", {}, "Chat with " + c.name), el("p", { class: "muted" }, "The client sees this under Messages in their portal. New messages appear here within a few seconds; the client is emailed when you write after a quiet spell."), (clientChat = window.P.chatBox("/api/admin/clients/" + id + "/chat", "firm", { files: "/api/admin/clients/" + id + "/chat/file/", del: "/api/admin/clients/" + id + "/chat/", suggest: "/api/admin/clients/" + id + "/chat/suggest", clientName: c.name, placeholder: "Write to " + c.name + "…", onNew: () => loadClients() })).node)],
     };
     const labels = { overview: "Overview", work: "Work", docs: "Documents" + (pendingApproval ? " (" + pendingApproval + ")" : ""), billing: "Billing" + (unpaid ? " (" + unpaid + ")" : ""), chat: "Chat" + (d.chatUnread ? " (" + d.chatUnread + " new)" : ""), orders: "Orders", details: "Details" };
@@ -728,6 +728,41 @@
       catch (e) { alert(e.message); b.disabled = false; }
     } }, "Send reminder (" + (q.reminders || 0) + "/3)");
   }
+
+  // Upload link: a second person (accountant, co-director, family) can send documents for a quote or a client. Upload only.
+  function uploadLinksCard(kind, id, mainName) {
+    const box = el("div", { class: "card" }, el("h2", {}, "Upload link for someone else"), el("p", { class: "muted" }, "Loading…"));
+    const base = "/api/admin/" + kind + "/" + id + "/upload-links";
+    const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+    async function draw() {
+      let items = [];
+      try { items = (await api(base)).items; } catch (e) { box.replaceChildren(el("h2", {}, "Upload link for someone else"), el("p", { class: "msg err" }, e.message)); return; }
+      const f = el("form", { novalidate: true },
+        el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" },
+          el("input", { name: "name", placeholder: "Their name", maxlength: 80, style: "flex:1 1 160px" }),
+          el("input", { name: "email", type: "email", placeholder: "Their email", maxlength: 200, style: "flex:1 1 220px" }),
+          el("select", { name: "days", style: "flex:0 0 130px" }, [7, 14, 30].map(d => el("option", { value: d, selected: d === 14 ? true : null }, d + " days")))),
+        el("label", { class: "row", style: "font-weight:600;gap:8px;margin:8px 0" }, el("input", { type: "checkbox", name: "tell", checked: true, style: "width:auto" }), "Also email " + (mainName || "the main contact") + " that this person can now send documents"),
+        el("button", { class: "btn small", type: "submit" }, "Create link and email it"), el("div", { class: "m" }));
+      f.addEventListener("submit", async ev => {
+        ev.preventDefault(); const fd = new FormData(f); const b = f.querySelector("button"); b.disabled = true;
+        try { const r = await api(base, { method: "POST", body: { name: fd.get("name"), email: fd.get("email"), days: fd.get("days"), tellMain: fd.get("tell") === "on" } });
+          msg(f.querySelector(".m"), "Link emailed to " + fd.get("email") + ". It works until " + date(r.expires_at) + ".", true); setTimeout(draw, 1200); }
+        catch (e) { msg(f.querySelector(".m"), e.message); b.disabled = false; }
+      });
+      box.replaceChildren(el("h2", {}, "Upload link for someone else"),
+        el("p", { class: "muted" }, "For an accountant, co-director or family member who has the documents. They can only upload files or type a secure note (e.g. UTR, authentication code). They never see the quote, documents, invoices or payments. Files sent before the quote is accepted move into the client's documents when it is accepted."),
+        items.map(l => el("div", { style: "border-top:1px solid var(--rule);padding:10px 0" },
+          el("div", { class: "row", style: "justify-content:space-between;gap:10px;flex-wrap:wrap" },
+            el("span", {}, el("b", {}, l.name), " <" + l.email + ">", el("div", { class: "muted" }, (l.active ? "Active until " + date(l.expires_at) : l.revoked_at ? "Switched off " + date(l.revoked_at) : "Expired " + date(l.expires_at)) + " · " + l.uploads + " sent" + (l.last_used_at ? " · last used " + date(l.last_used_at) : ""))),
+            l.active ? el("button", { class: "btn line small", type: "button", onclick: async () => { if (!confirm("Switch off " + l.name + "'s link? It stops working at once.")) return; try { await api("/api/admin/upload-links/" + l.id, { method: "DELETE" }); draw(); } catch (e) { alert(e.message); } } }, "Switch off") : null),
+          l.files.length ? el("ul", { style: "margin:6px 0 0" }, l.files.map(x => el("li", {}, x.title.replace(/^From [^:]+: /, ""), " · " + kb(x.size) + " · " + date(x.created_at) + " ",
+            x.document_id ? el("span", { class: "muted" }, "(in Documents)") : el("a", { href: "/api/admin/link-uploads/" + x.id + "/file" }, "Download")))) : null)),
+        f);
+    }
+    draw();
+    return box;
+  }
   async function openQuote(id) {
     const d = await api("/api/admin/quotes/" + id);
     const q = d.quote;
@@ -764,7 +799,8 @@
       ck.length ? el("div", {}, el("h3", {}, "Documents to upload after paying"), el("ul", {}, ck.map(x => el("li", {}, x)))) : null,
       el("h3", { style: "margin-top:14px" }, "History"),
       table([["When", e => new Date(e.at).toLocaleString("en-GB")], ["What", e => e.event.replace(/_/g, " ")], ["Detail", e => e.detail || ""]], d.events, "No events."),
-      actions));
+      actions),
+      ["sent", "viewed", "accepted", "invoiced"].includes(q.status) ? uploadLinksCard("quotes", id, q.name) : null);
     $("quoteView").scrollIntoView({ behavior: "smooth" });
   }
 

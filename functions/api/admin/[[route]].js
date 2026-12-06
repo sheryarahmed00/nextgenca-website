@@ -1219,8 +1219,11 @@ async function deleteClient(env, request, s, id) {
 async function today(env, request) {
   await ensureDueSchema(env); await ensureReferralSchema(env); await syncReferrals(env, request);
   const q = async (sql, ...v) => { try { return (await env.DB.prepare(sql).bind(...v).all()).results; } catch (e) { return []; } };
-  const deadlines = await q(`SELECT s.id, s.client_id, s.service, s.period, s.due_date, s.due_label, s.status, c.name FROM services s JOIN clients c ON c.id = s.client_id
-    WHERE s.due_date IS NOT NULL AND s.status NOT IN ('Submitted','Completed') AND c.active = 1 AND s.due_date <= date('now','+30 days') ORDER BY s.due_date LIMIT 50`);
+  // every open deadline of each client that has one in the next 30 days: shown as one line per client
+  const deadlines = await q(`SELECT s.id, s.client_id, s.service, s.period, s.due_date, s.due_label, s.status, s.ch_key, c.name FROM services s JOIN clients c ON c.id = s.client_id
+    WHERE s.due_date IS NOT NULL AND s.status NOT IN ('Submitted','Completed') AND c.active = 1
+      AND s.client_id IN (SELECT client_id FROM services WHERE due_date IS NOT NULL AND status NOT IN ('Submitted','Completed') AND due_date <= date('now','+30 days'))
+    ORDER BY s.due_date LIMIT 120`);
   const saysPaid = await q(`SELECT i.id, i.number, i.amount_pence, i.client_id, c.name FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL ORDER BY i.client_says_paid_at`);
   const overdue = await q(`SELECT i.id, i.number, i.amount_pence, i.client_id, i.created_at, c.name, c.phone FROM invoices i JOIN clients c ON c.id = i.client_id
     WHERE i.status = 'unpaid' AND i.client_says_paid_at IS NULL AND i.created_at < datetime('now','-3 days') ORDER BY i.created_at LIMIT 30`);

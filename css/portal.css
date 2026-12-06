@@ -396,3 +396,13 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 .td-item .due-ring{margin-left:auto}
 .dl-card .due-ring .n b{font-size:1.15rem}
 .dl-card .due-ring{display:inline-flex}.dl-card .due-ring .n{display:flex}
+
+/* To do: one line per client with all deadlines as round clocks */
+.td-item.td-dl{flex-wrap:wrap;align-items:center}
+.td-dl-who{min-width:160px;flex:1 1 180px}
+.td-dl-rings{display:flex;flex-wrap:wrap;gap:14px;justify-content:flex-end}
+.td-dl-one{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:64px;text-align:center}
+.td-dl-one b{font-size:.72rem!important;font-weight:700}
+.td-dl-one small{font-size:.66rem!important}
+.td-item .td-dl-one .due-ring{margin-left:0}
+@media (max-width:600px){.td-dl-rings{justify-content:flex-start;width:100%}}

@@ -17,6 +17,34 @@
       })));
   }
 
+  // short name for a deadline, so a client's deadlines fit side by side
+  const short = x => {
+    const k = String(x.ch_key || "").split(":")[0], s = String(x.service || "");
+    if (k === "accounts" || /^annual accounts/i.test(s)) return "Accounts";
+    if (k === "cs" || /confirmation statement/i.test(s)) return "Confirmation";
+    if (k === "ct_pay" || /corporation tax payment/i.test(s)) return "CT payment";
+    if (k === "ct600" || /ct600/i.test(s)) return "CT600";
+    if (/self assessment/i.test(s)) return "Self Assessment";
+    if (/vat/i.test(s)) return "VAT";
+    if (/payroll|rti/i.test(s)) return "Payroll";
+    return s.length > 16 ? s.slice(0, 15) + "…" : s;
+  };
+  // one line per client: every open deadline as a round clock, soonest first
+  function deadlineGroup(list) {
+    if (!list.length) return null;
+    const by = new Map();
+    for (const x of list) { if (!by.has(x.client_id)) by.set(x.client_id, { name: x.name, id: x.client_id, items: [] }); by.get(x.client_id).items.push(x); }
+    const rows = [...by.values()].map(c => (c.items.sort((a, b) => a.due_date < b.due_date ? -1 : 1), Object.assign(c, { next: days(c.items[0].due_date) }))).sort((a, b) => a.next - b.next);
+    const hot = rows.some(c => c.next <= 14);
+    return el("div", { class: "td-group " + (hot ? "hot" : "") },
+      el("h3", {}, el("span", {}, "⏰"), " Deadlines in the next 30 days", el("span", { class: "count" }, rows.length)),
+      el("div", { class: "td-list" }, rows.map(c => el("button", { class: "td-item td-dl", type: "button", onclick: () => open(c.id) },
+        el("span", { class: "td-dl-who" }, el("b", {}, c.name),
+          el("small", {}, (c.next < 0 ? "Overdue by " + (-c.next) + " days" : c.next === 0 ? "Next one due today" : "Next one in " + c.next + " day" + (c.next === 1 ? "" : "s")) + " · " + c.items.length + " deadline" + (c.items.length === 1 ? "" : "s"))),
+        el("span", { class: "td-dl-rings" }, c.items.map(x => el("span", { class: "td-dl-one", title: (x.due_label || x.service) + " · " + date(x.due_date) + " · " + x.status },
+          window.P.dueRing(days(x.due_date), { size: 48 }), el("b", {}, short(x)), el("small", {}, date(x.due_date)))))))));
+  }
+
   async function loadToday() {
     const box = $("todayBox"); if (!box) return;
     let t;
@@ -25,7 +53,7 @@
       group("💷", "Client says paid – check the bank", t.saysPaid, x => [x.name + " · " + x.number, gbp(x.amount_pence), x.client_id], "hot"),
       group("🪪", "ID to check", t.idCheck, x => [x.name, "Signed up " + ago(x.created_at), x.client_id], "hot"),
       group("💬", "Unread client messages", t.chats, x => [x.name, x.n + " new message" + (x.n > 1 ? "s" : ""), x.client_id], "hot"),
-      group("⏰", "Deadlines in the next 30 days", t.deadlines, x => { const d = days(x.due_date); return [x.name + " · " + (x.due_label || x.service), (d < 0 ? "OVERDUE " : d === 0 ? "Due today " : d + " days left · ") + date(x.due_date) + " · " + x.status, x.client_id, window.P.dueRing(d, { size: 46 })]; }, t.deadlines.some(x => days(x.due_date) <= 14) ? "hot" : ""),
+      deadlineGroup(t.deadlines),
       group("📂", "Documents in – start the work", t.toStart, x => [x.name + " · " + x.service, "Waiting " + ago(x.updated_at), x.client_id]),
       group("✏️", "Client asked for changes", t.changes, x => [x.name, x.title, x.client_id]),
       group("🛒", "New orders", t.orders, x => [x.name + " · " + x.service, "Placed " + ago(x.created_at), x.client_id]),

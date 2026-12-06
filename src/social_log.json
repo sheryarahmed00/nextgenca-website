@@ -164,5 +164,14 @@
   "link": "https://nextgenca.co.uk/insights/self-assessment-payment-plan-time-to-pay-31-january",
   "facebook": true,
   "instagram": true
+ },
+ {
+  "date": "2026-12-06",
+  "slug": "self-assessment-31-january-2027-countdown-checklist",
+  "link": "https://nextgenca.co.uk/insights/self-assessment-31-january-2027-countdown-checklist",
+  "facebook": false,
+  "instagram": false,
+  "linkedin": true,
+  "linkedin_scheduled": "2026-12-07 12:30 Europe/London"
  }
 ]

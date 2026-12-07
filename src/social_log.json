@@ -166,11 +166,11 @@
   "instagram": true
  },
  {
-  "date": "2026-12-06",
+  "date": "2026-12-07",
   "slug": "self-assessment-31-january-2027-countdown-checklist",
   "link": "https://nextgenca.co.uk/insights/self-assessment-31-january-2027-countdown-checklist",
-  "facebook": false,
-  "instagram": false,
+  "facebook": true,
+  "instagram": true,
   "linkedin": true,
   "linkedin_scheduled": "2026-12-07 12:30 Europe/London"
  }

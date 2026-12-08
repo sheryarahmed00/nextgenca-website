@@ -53,6 +53,15 @@ export async function planCheckout(env, request, s, subId, kind) {
     cancel_url: `${origin}/portal`,
   };
   if (fee) params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, recurring, product_data: { name: kind === "dd" ? "Direct Debit processing fee" : "Card processing fee" } } });
+  // Monthly fees are collected on the 1st of each month. The current month is charged once at set-up
+  // (one-off lines on the first invoice), then the plan renews on the 1st with no part-month proration.
+  const now = new Date();
+  const anchor = Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 6) / 1000);
+  params.subscription_data.billing_cycle_anchor = anchor;
+  params.subscription_data.proration_behavior = "none";
+  const firstMonth = now.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "Europe/London" });
+  params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: sub.amount_pence, product_data: { name: `${sub.service}: ${firstMonth}`.slice(0, 250) } } });
+  if (fee) params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, product_data: { name: (kind === "dd" ? "Direct Debit" : "Card") + ` processing fee: ${firstMonth}` } } });
   const session = await stripePost(env, "checkout/sessions", params);
   await env.DB.prepare("UPDATE subscriptions SET method = ?, fee_pence = ? WHERE id = ?").bind(kind === "dd" ? "Direct Debit" : "Card", fee, sub.id).run();
   return { url: session.url };

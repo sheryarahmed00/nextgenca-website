@@ -48,12 +48,12 @@ export async function onRequest(context) {
         (SELECT COUNT(*) FROM orders o WHERE o.client_id = c.id AND o.status = 'New') AS new_orders,
         (SELECT d.title FROM documents d WHERE d.client_id = c.id AND d.change_requested = 1 ORDER BY d.id DESC LIMIT 1) AS draft_changes,
         (SELECT d.title FROM documents d WHERE d.client_id = c.id AND d.category = 'draft' AND d.approved_at IS NOT NULL AND d.approved_at > datetime('now','-30 days')
-           AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed')) ORDER BY d.id DESC LIMIT 1) AS draft_approved,
+           AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')) ORDER BY d.id DESC LIMIT 1) AS draft_approved,
         (SELECT i.number FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid' AND i.paid_at > datetime('now','-7 days') ORDER BY i.paid_at DESC LIMIT 1) AS paid_recent
         FROM clients c WHERE c.stage IN ('kyc','review') OR EXISTS (SELECT 1 FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid')
           OR EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status = 'Under review')
           OR EXISTS (SELECT 1 FROM orders o WHERE o.client_id = c.id AND o.status = 'New')
-          OR EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND (d.change_requested = 1 OR (d.category = 'draft' AND d.approved_at > datetime('now','-30 days') AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed')))))
+          OR EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND (d.change_requested = 1 OR (d.category = 'draft' AND d.approved_at > datetime('now','-30 days') AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')))))
         ORDER BY COALESCE((SELECT MAX(s.updated_at) FROM services s WHERE s.client_id = c.id AND s.status = 'Under review'), c.created_at) DESC LIMIT 200`).all();
       return json({ items: r.results });
     }

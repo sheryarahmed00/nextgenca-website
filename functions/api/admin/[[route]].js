@@ -1,6 +1,6 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
 import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice, remindPayment } from "../../_shared/invoice-doc.js";
-import { listJobs, ensureJobMeta } from "../../_shared/jobs.js";
+import { listJobs, ensureJobMeta, ensureJobTasks } from "../../_shared/jobs.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
 import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
 import { linkCompany, refreshCompany, unlinkCompany, companyFor, chSearch, TRACK } from "../../_shared/companies-house.js";
@@ -275,11 +275,40 @@ export async function onRequest(context) {
         const any = await env.DB.prepare("SELECT COUNT(*) AS n FROM services WHERE invoice_id = ?").bind(inv.id).first();
         if (!any.n) await env.DB.prepare("INSERT INTO services (client_id, service, period, status, start_date, completed_date, fee, invoice_id, created_at, updated_at) VALUES (?, ?, ?, 'Completed', ?, ?, ?, ?, ?, ?)")
           .bind(inv.client_id, inv.e_service || inv.description.split(" · ")[0].split(" — ")[0], inv.e_period || null, today, today, gbp(inv.amount_pence), inv.id, now, now).run();
+        await ensureJobTasks(env);
+        await env.DB.prepare("UPDATE job_tasks SET done_at = ?, done_by = ? WHERE invoice_id = ? AND done_at IS NULL").bind(now, s.email, inv.id).run();
         await audit(env, request, s.email, "job_completed", `${inv.number} client#${inv.client_id} (${r.meta.changes || 0} work line(s) closed)`);
       } else {
         await env.DB.prepare("UPDATE services SET status = 'In progress', completed_date = NULL, updated_at = ? WHERE invoice_id = ?").bind(now, inv.id).run();
         await audit(env, request, s.email, "job_reopened", `${inv.number} client#${inv.client_id}`);
       }
+      return json({ ok: true });
+    }
+    // the job's tasks (one per line item of the order): add, tick / untick, remove
+    if ((x = route.match(/^jobs\/(\d+)\/tasks$/)) && m === "POST") {
+      await ensureJobTasks(env);
+      const inv = await env.DB.prepare("SELECT id, number, client_id FROM invoices WHERE id = ?").bind(Number(x[1])).first();
+      if (!inv) return bad("Job not found.", 404);
+      const label = cleanText((await body(request)).label, 150);
+      if (!label) return bad("Type the task first.");
+      const mx = await env.DB.prepare("SELECT COALESCE(MAX(sort), -1) AS n FROM job_tasks WHERE invoice_id = ?").bind(inv.id).first();
+      await env.DB.prepare("INSERT INTO job_tasks (invoice_id, label, sort, created_at) VALUES (?, ?, ?, ?)").bind(inv.id, label, (mx.n || 0) + 1, nowIso()).run();
+      await env.DB.prepare("INSERT INTO job_meta (invoice_id, tasks_seeded, updated_by, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT(invoice_id) DO UPDATE SET tasks_seeded = 1").bind(inv.id, s.email, nowIso()).run();
+      await audit(env, request, s.email, "job_task_added", `${inv.number}: ${label}`);
+      return json({ ok: true });
+    }
+    if ((x = route.match(/^jobs\/tasks\/(\d+)$/)) && (m === "PUT" || m === "DELETE")) {
+      await ensureJobTasks(env);
+      const t = await env.DB.prepare("SELECT t.*, i.number FROM job_tasks t JOIN invoices i ON i.id = t.invoice_id WHERE t.id = ?").bind(Number(x[1])).first();
+      if (!t) return bad("Task not found.", 404);
+      if (m === "DELETE") {
+        await env.DB.prepare("DELETE FROM job_tasks WHERE id = ?").bind(t.id).run();
+        await audit(env, request, s.email, "job_task_removed", `${t.number}: ${t.label}`);
+        return json({ ok: true });
+      }
+      const done = !!(await body(request)).done;
+      await env.DB.prepare("UPDATE job_tasks SET done_at = ?, done_by = ? WHERE id = ?").bind(done ? nowIso() : null, done ? s.email : null, t.id).run();
+      await audit(env, request, s.email, done ? "job_task_done" : "job_task_reopened", `${t.number}: ${t.label}`);
       return json({ ok: true });
     }
     // the job's own checklist: add items by hand, or the standard list for its service

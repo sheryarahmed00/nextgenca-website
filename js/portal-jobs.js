@@ -77,6 +77,22 @@
         : el("p", { class: "muted" }, (j.client_uploads ? j.client_uploads + " file(s) uploaded by the client. " : "") + "No list for this job yet: press \u201cFill standard list\u201d or add items."),
       el("div", { class: "row jb-ck-add" }, addIn, addBtn),
       el("button", { class: "btn small line", type: "button", onclick: ev => run(() => api("/api/admin/jobs/" + j.id + "/checklist/standard", { method: "POST", body: {} }), ev.currentTarget) }, "Fill standard list"));
+    // the order's line items as separate tasks: tick each one when it is finished
+    const tks = j.tasks || [], tDone = tks.filter(t => t.done_at).length;
+    const tIn = el("input", { type: "text", maxlength: 150, placeholder: "Add a task, e.g. EORI registration", "aria-label": "New task" });
+    const tBtn = el("button", { class: "btn small", type: "button" }, "+ Add task");
+    const tAdd = () => { if (!tIn.value.trim()) { tIn.focus(); return; } run(() => api("/api/admin/jobs/" + j.id + "/tasks", { method: "POST", body: { label: tIn.value } }), tBtn); };
+    tBtn.addEventListener("click", tAdd);
+    tIn.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); tAdd(); } });
+    const tasksBox = el("div", { class: "jb-ck" },
+      tks.length ? el("div", { class: "jb-ck-top" }, el("b", {}, tDone + " of " + tks.length + " done"),
+        el("span", { class: "jb-ck-bar" }, el("i", { style: "width:" + Math.round(100 * tDone / tks.length) + "%" }))) : "",
+      tks.length ? el("ul", { class: "cx-list" }, tks.map(t => el("li", { class: t.done_at ? "done" : "" },
+        el("label", { class: "cx-item" }, el("input", { type: "checkbox", checked: !!t.done_at, onchange: ev => run(() => api("/api/admin/jobs/tasks/" + t.id, { method: "PUT", body: { done: !t.done_at } }), ev.target) }), el("span", {}, t.label)),
+        el("span", { class: "muted cx-when" }, t.done_at ? "Done " + date(t.done_at) : "To do"),
+        el("button", { class: "cx-del", type: "button", title: "Remove task", "aria-label": "Remove " + t.label, onclick: ev => { if (confirm("Remove the task \u201c" + t.label + "\u201d?")) run(() => api("/api/admin/jobs/tasks/" + t.id, { method: "DELETE" }), ev.currentTarget); } }, "✕"))))
+        : el("p", { class: "muted" }, "No separate tasks for this job. Add one if the order has more than one piece of work."),
+      el("div", { class: "row jb-ck-add" }, tIn, tBtn));
     const work = j.work.length ? j.work.map(w => el("div", { class: "jb-work" },
       el("span", {}, el("b", {}, w.service), w.period ? " · " + w.period : "", w.due_date ? el("span", { class: "muted" }, " · due " + date(w.due_date)) : ""),
       el("select", { "aria-label": "Status of " + w.service, onchange: async ev => {
@@ -112,7 +128,7 @@
     const summary = el("button", { type: "button", class: "jb-sum", "aria-expanded": isOpen ? "true" : "false", onclick: () => { if (openIds.has(j.id)) openIds.delete(j.id); else openIds.add(j.id); show(); } },
       el("span", { class: "jb-sum-main" },
         el("b", {}, j.client + (j.company ? " · " + j.company : "")),
-        el("span", { class: "muted" }, j.service + (j.period ? " · " + j.period : "") + " · " + j.amount + " · paid " + date(j.paid_at))),
+        el("span", { class: "muted" }, j.service + (j.period ? " · " + j.period : "") + " · " + j.amount + " · paid " + date(j.paid_at) + ((j.tasks || []).length ? " · tasks " + (j.tasks.length - j.tasks_open) + "/" + j.tasks.length + " done" : ""))),
       el("span", { class: "jb-sum-prog" }, mini, el("small", {}, j.stage)),
       el("span", { class: "jb-sum-tags" },
         j.promise_date && j.stage !== "Done" ? el("span", { class: "jb-due " + (j.promise_left < 0 ? "jb-late" : j.promise_left <= 3 ? "jb-soon" : "jb-ok"), title: "Promised to client" }, j.promise_left < 0 ? "Promise late" : "Promised " + date(j.promise_date)) : "",
@@ -130,7 +146,8 @@
       el("div", { class: "jb-grid" },
         el("div", {}, el("small", {}, "ORDERED"), el("p", {}, el("b", {}, j.service), j.period ? " · " + j.period : ""),
           el("small", {}, "WHAT WE DELIVER"), el("p", { class: "jb-scope" }, j.scope || j.description),
-          j.letter ? el("p", { class: "muted" }, "Engagement letter " + (j.letter === "signed" ? "signed " + date(j.signed_at) : j.letter)) : ""),
+          j.letter ? el("p", { class: "muted" }, "Engagement letter " + (j.letter === "signed" ? "signed " + date(j.signed_at) : j.letter)) : "",
+          el("small", { style: "display:block;margin-top:10px" }, "TASKS"), tasksBox),
         el("div", {}, el("small", {}, "DOCUMENTS FROM THE CLIENT"), docs, remind,
           el("small", { style: "display:block;margin-top:10px" }, "DRAFT FOR APPROVAL"),
           el("p", {}, j.draft ? (j.draft.approved_at ? "✓ Approved " + date(j.draft.approved_at) : j.draft.changes ? "Client asked for changes" : "Sent " + date(j.draft.sent) + ", waiting") + " – " + j.draft.title : el("span", { class: "muted" }, "Not sent yet")),
@@ -138,7 +155,7 @@
       el("details", { class: "jb-dates", open: true }, el("summary", {}, "Dates"), timeline),
       el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-top:10px" },
         j.stage !== "Done" ? el("button", { class: "btn small gold", type: "button", onclick: async ev => {
-          if (!confirm("Mark the whole job " + j.invoice + " (" + j.service + ") as complete?\n\nAll its work lines become Completed and the client sees it as done in their portal.")) return;
+          if (!confirm("Mark the whole job " + j.invoice + " (" + j.service + ") as complete?\n\nAll its tasks are ticked, its work lines become Completed and the client sees it as done in their portal.")) return;
           const b = ev.currentTarget; b.disabled = true;
           try { await api("/api/admin/jobs/" + j.id + "/complete", { method: "POST", body: {} }); await load(); } catch (e) { alert(e.message); b.disabled = false; }
         } }, "✓ Mark job complete") : el("button", { class: "btn small line", type: "button", onclick: async () => {

@@ -12,6 +12,19 @@ export async function ensureJobMeta(env) {
 export function cleanScope(scope) {
   return String(scope || "").split(/\n+/).map(x => x.trim()).filter(x => x && !/^(after|once|then|scope is|total|registration work|work (begins|starts)|we will|please|payment|note)/i.test(x) && !/no vat (is )?charged/i.test(x)).join("\n");
 }
+// Each order's line items ("What we deliver") are tracked as separate tasks that are ticked off one by one.
+// The job only counts as Done when every task (and every work line) is finished.
+export async function ensureJobTasks(env) {
+  try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS job_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_id INTEGER NOT NULL, label TEXT NOT NULL, done_at TEXT, done_by TEXT, sort INTEGER NOT NULL DEFAULT 0, created_at TEXT)").run(); } catch (e) {}
+  try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS job_tasks_inv ON job_tasks (invoice_id)").run(); } catch (e) {}
+  try { await env.DB.prepare("ALTER TABLE job_meta ADD COLUMN tasks_seeded INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* already there */ }
+}
+// one task per line of the order's scope; prices and bullets are dropped ("VAT registration: £100" -> "VAT registration")
+export function scopeTasks(scope) {
+  return cleanScope(scope).split("\n")
+    .map(x => x.replace(/^[-•*\d.)\s]+/, "").replace(/\s*[:–—-]?\s*£\s?[\d,]+(\.\d{2})?\s*(\+\s*VAT|inc(l\.?|luding)? VAT)?\.?$/i, "").trim())
+    .filter(x => x && x.length <= 150 && !/^(total|subtotal)\b/i.test(x) && !/^replaces? /i.test(x) && !/^this quotation/i.test(x));
+}
 export const JOB_STAGES = ["Waiting for documents", "Working on it", "Draft with client", "Approved – to file", "Done"];
 
 let ready = false;
@@ -47,6 +60,9 @@ export async function listJobs(env) {
   const eBy = new Map(enqs.map(x => [String(x.email).toLowerCase(), x]));
   await ensureJobMeta(env);
   const meta = new Map((await q("SELECT * FROM job_meta")).map(m => [m.invoice_id, m]));
+  await ensureJobTasks(env);
+  const iph = invs.map(() => "?").join(",");
+  let tasks = await q(`SELECT * FROM job_tasks WHERE invoice_id IN (${iph}) ORDER BY sort, id`, ...invs.map(i => i.id));
 
   // tie older work lines to their invoice: same client, same service name, closest in time, not taken yet
   const taken = new Set(services.filter(s => s.invoice_id).map(s => s.id));
@@ -63,6 +79,26 @@ export async function listJobs(env) {
   }
   if (links.length) { try { await env.DB.batch(links); } catch (e) { console.log("jobs link", e && e.message); } }
 
+  // first time we see an order with two or more line items, make one task per item.
+  // Orders that were already finished get their tasks ticked straight away, so nothing reopens.
+  const seed = [], seededIds = [], now = new Date().toISOString();
+  for (const i of invs) {
+    const m = meta.get(i.id);
+    if ((m && m.tasks_seeded) || tasks.some(t => t.invoice_id === i.id)) continue;
+    const labels = scopeTasks(i.scope);
+    seededIds.push(i.id);
+    if (labels.length < 2) continue;
+    const work = services.filter(s => s.invoice_id === i.id);
+    const finished = work.length > 0 && work.every(s => ["Completed", "Submitted"].includes(s.status));
+    const at = finished ? (work.map(s => s.completed_date || s.updated_at).filter(Boolean).sort().pop() || now) : null;
+    labels.forEach((l, n) => seed.push(env.DB.prepare("INSERT INTO job_tasks (invoice_id, label, done_at, done_by, sort, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(i.id, l, at, at ? "auto (job was already done)" : null, n, now)));
+  }
+  if (seededIds.length) {
+    for (const id of seededIds) seed.push(env.DB.prepare("INSERT INTO job_meta (invoice_id, tasks_seeded, updated_at) VALUES (?, 1, ?) ON CONFLICT(invoice_id) DO UPDATE SET tasks_seeded = 1").bind(id, now));
+    try { await env.DB.batch(seed); } catch (e) { console.log("jobs tasks seed", e && e.message); }
+    tasks = await q(`SELECT * FROM job_tasks WHERE invoice_id IN (${iph}) ORDER BY sort, id`, ...invs.map(i => i.id));
+  }
+
   const items = invs.map(i => {
     const work = services.filter(s => s.invoice_id === i.id);
     const docs = checklist.filter(c => c.invoice_id === i.id || (i.engagement_id && !c.invoice_id ? c.engagement_id === i.engagement_id : false));
@@ -70,7 +106,10 @@ export async function listJobs(env) {
     const since = i.paid_at || i.created_at;
     const myDrafts = drafts.filter(d => d.client_id === i.client_id && d.created_at >= since.slice(0, 10));
     const draft = myDrafts[myDrafts.length - 1] || null;
-    const allDone = work.length > 0 && work.every(s => ["Completed", "Submitted"].includes(s.status));
+    const myTasks = tasks.filter(t => t.invoice_id === i.id);
+    const openTasks = myTasks.filter(t => !t.done_at);
+    const workDone = work.length > 0 && work.every(s => ["Completed", "Submitted"].includes(s.status));
+    const allDone = myTasks.length ? !openTasks.length && (!work.length || workDone) : workDone;
     let stage;
     if (allDone) stage = "Done";
     else if (draft && draft.approved_at) stage = "Approved – to file";
@@ -78,12 +117,13 @@ export async function listJobs(env) {
     else if (missing.length) stage = "Waiting for documents";
     else stage = "Working on it";
     const due = work.map(s => s.due_date).filter(Boolean).sort()[0] || null;
-    const doneAt = allDone ? work.map(s => s.completed_date || s.updated_at).filter(Boolean).sort().pop() : null;
+    const doneAt = allDone ? work.map(s => s.completed_date || s.updated_at).concat(myTasks.map(t => t.done_at)).filter(Boolean).sort().pop() : null;
     const next = stage === "Done" ? "Nothing – finished" + (doneAt ? " on " + String(doneAt).slice(0, 10) : "")
       : stage === "Approved – to file" ? `Client approved the draft${draft.approved_name ? " (" + draft.approved_name + ")" : ""}: file it and mark the work Submitted`
       : stage === "Draft with client" ? (draft.change_requested ? "Client asked for changes: " + String(draft.client_reply || "see their message").slice(0, 140) : `Waiting for the client to approve "${draft.title}" (sent ${days(draft.created_at)} days ago)`)
       : stage === "Waiting for documents" ? "Waiting for the client to upload: " + missing.join(", ")
-      : work.length ? "Prepare the work and send the draft for approval" : "Add a work line for this job (Work tab) so it can be tracked";
+      : openTasks.length && (workDone || myTasks.length > openTasks.length) ? "Still to do (" + openTasks.length + " of " + myTasks.length + "): " + openTasks.map(t => t.label).join(", ")
+      : work.length || myTasks.length ? "Prepare the work and send the draft for approval" : "Add a work line for this job (Work tab) so it can be tracked";
     // dates: from the first enquiry to done
     const qt = qBy.get(i.number) || null, en = eBy.get(String(i.email).toLowerCase()) || null;
     const docsIn = docs.length && !missing.length ? docs.map(c => c.done_at).sort().pop() : null;
@@ -119,6 +159,7 @@ export async function listJobs(env) {
       letter: i.letter || null, signed_at: i.signed_at || null, days_since_paid: days(since),
       docs_needed: docs.length, docs_missing: missing, docs_received: got, docs_items: docs.map(c => ({ id: c.id, label: c.label, done_at: c.done_at, answer: c.answer || null, document_id: c.document_id || null })), client_uploads: (upBy.get(i.client_id) || {}).n || 0,
       draft: draft ? { title: draft.title, sent: draft.created_at, approved_at: draft.approved_at, changes: !!draft.change_requested } : null,
+      tasks: myTasks.map(t => ({ id: t.id, label: t.label, done_at: t.done_at, done_by: t.done_by })), tasks_open: openTasks.length,
       work: work.map(s => ({ id: s.id, service: s.service, period: s.period, status: s.status, due_date: s.due_date, due_label: s.due_label, completed_date: s.completed_date })),
       due_date: due, days_left: due ? -days(due + "T23:59:59Z") : null, done_at: doneAt,
       stage, step: JOB_STAGES.indexOf(stage), next,

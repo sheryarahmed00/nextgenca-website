@@ -1,0 +1,38 @@
+{
+ "slug": "companies-house-remove-personal-details-home-address-sr01",
+ "date": "2026-12-08",
+ "sort": "2026-12-02",
+ "label": "Companies House update · 2 December 2026",
+ "title": "Companies House did not fully remove some personal details: how directors can protect their home address and other information",
+ "summary": "Companies House says some personal information it had agreed to remove from public view was not fully removed, and it is contacting the people affected. Here is what happened, and how directors and people with significant control can ask for their home address, signature and other details to be removed or protected.",
+ "tags": [
+  "Companies House",
+  "Directors",
+  "Limited companies",
+  "Privacy"
+ ],
+ "body": "<p>On 2 December 2026 Companies House published an update about requests from customers to remove information from public view. It says that on 16 November 2026 it found some information had not been fully removed in line with some of those requests, and that it acted straight away.</p>\n<h2>What Companies House has said</h2>\n<ul><li><b>Who is affected:</b> people whose information stayed accessible after Companies House had agreed to remove it. Companies House describes this as a very small proportion of its customers.</li><li><b>What was not affected:</b> the data was not available on the publicly searchable company register, passwords were not compromised, no identity verification data such as passport information was accessed, and it was not a cyber incident.</li><li><b>What has been done:</b> the data has been removed from access, the Information Commissioner's Office has been told, an investigation has started and extra safeguards are in place. Companies House says it has no evidence of misuse.</li></ul>\n<p>Companies House is contacting affected people where it holds reliable contact details. If you receive a letter or email from Companies House about this, read it carefully: it explains what happened and how to get in touch with questions.</p>\n<h2>What you can ask Companies House to remove</h2>\n<p>GOV.UK guidance says you can apply to remove the following from the public register and from publicly available documents:</p>\n<ul><li><b>Your home address</b>, where it was used as a correspondence (service) address or as the registered office address.</li><li><b>Your signature</b> from certain documents.</li><li><b>The day of your date of birth</b>, but only on documents filed before 10 October 2015. For a director, only the month and year of birth are shown on the public register.</li><li><b>Your occupation</b>, where giving one was a requirement, for example on a director appointment.</li></ul>\n<h2>Conditions for removing a home address</h2>\n<ul><li>If your home address is the correspondence address for a role you still hold, you must give a replacement address.</li><li>If your home address is the registered office of an active company, you must change the registered office first (form AD01) before you can apply.</li><li>If it was the registered office of a dissolved company, you must wait 6 months before applying.</li></ul>\n<h2>How to apply and what it costs</h2>\n<p>An individual applies on form <b>SR01</b>. The fee is <b>£34 for each document</b> you list. The guidance gives a postal route only: send the form with the fee and any supporting evidence to the Registrar of Companies, PO Box 4082, Cardiff, CF14 3WE. An application without the correct fee or evidence will be rejected. Companies House will let you know once it has been processed.</p>\n<p>Once accepted, part of the address stays visible: for a UK address only the first half of the postcode is shown.</p>\n<h2>Extra protection if you are at risk</h2>\n<p>Directors, LLP members and people with significant control can apply for further protection if they, or someone they live with, are at serious risk of violence or intimidation because of the company's activities.</p>\n<ul><li>Protection of your home address from credit reference agencies costs <b>£100</b>.</li><li>A person with significant control can apply to have all of their information kept off the public register, also for <b>£100</b>.</li><li>Applications are made by post on a paper form you request from Companies House, with evidence such as a police incident number. Payment is by cheque or postal order.</li><li>Decisions take at least 30 days and can take up to a year for complex cases. Your information is protected while the application is considered.</li></ul>\n<p>A home address that is the company's registered office cannot be protected this way, so many directors start by moving the registered office to a separate address.</p>\n<h2>What to do now</h2>\n<ul><li>Search your name on the Companies House register and check every company you are or were linked to.</li><li>If your home address is the registered office, consider changing it before applying to remove it from older filings.</li><li>Keep your contact details with Companies House up to date so you receive any letters about this issue.</li></ul>\n<p>We help directors with registered office changes and Companies House filings. Get in touch if you would like us to check what the register shows about you.</p>",
+ "sources": [
+  {
+   "title": "Update on customer requests to remove information (GOV.UK, Companies House, 2 December 2026)",
+   "url": "https://www.gov.uk/government/news/update-on-customer-requests-to-remove-information"
+  },
+  {
+   "title": "Removing your personal details from the Companies House register (GOV.UK)",
+   "url": "https://www.gov.uk/guidance/removing-your-home-address-from-the-companies-house-register"
+  },
+  {
+   "title": "Stop Companies House from providing your personal details (GOV.UK)",
+   "url": "https://www.gov.uk/stop-companies-house-from-publishing-personal-details"
+  },
+  {
+   "title": "Apply to protect your details on the Companies House register (GOV.UK)",
+   "url": "https://www.gov.uk/guidance/applying-to-protect-your-personal-information-on-the-companies-house-register"
+  }
+ ],
+ "related": [
+  "companies-house-filing",
+  "director-and-shareholder-changes",
+  "company-formation"
+ ]
+}

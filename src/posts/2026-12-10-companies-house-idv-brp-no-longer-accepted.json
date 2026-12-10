@@ -1,0 +1,38 @@
+{
+ "slug": "companies-house-identity-verification-brp-no-longer-accepted",
+ "date": "2026-12-10",
+ "sort": "2026-12-07",
+ "label": "Companies House update · 7 December 2026",
+ "title": "Companies House identity verification: biometric residence permits can no longer be used to verify online",
+ "summary": "From 7 December 2026, GOV.UK One Login no longer accepts a biometric residence permit, biometric residence card or Frontier Worker permit when you verify your identity for Companies House. Here is which ID still works, the other routes available, and what new directors and people with significant control need to do.",
+ "tags": [
+  "Companies House",
+  "Identity verification",
+  "Directors",
+  "Limited companies"
+ ],
+ "body": "<p>On 7 December 2026 Companies House updated its guidance on verifying your identity. The change is short but it matters for some directors and people with significant control (PSCs): <b>GOV.UK One Login no longer supports a UK biometric residence permit (BRP), biometric residence card (BRC) or Frontier Worker permit (FWP)</b> as a form of ID.</p>\n<p>Identity verification has been a legal requirement since 18 November 2025, and the 12-month transition period for existing directors and PSCs ended on 18 November 2026. So anyone being appointed as a director, setting up a new company or becoming a PSC now has to verify, and needs ID that the service accepts.</p>\n<h2>Which ID you can use to verify online</h2>\n<p>To verify yourself online through GOV.UK One Login, the guidance says you need one of these:</p>\n<ul><li>a biometric passport from any country</li><li>a UK photo driving licence, full or provisional</li></ul>\n<p>You will also need your current address and the year you moved in, and a GOV.UK One Login account.</p>\n<h2>Expired documents</h2>\n<ul><li>An expired passport cannot be used with the GOV.UK One Login app.</li><li>An expired driving licence can only be used if it was issued by the DVLA and expired within the last 90 days.</li></ul>\n<h2>If you do not have a passport or UK driving licence</h2>\n<p>If you were relying on a BRP, BRC or Frontier Worker permit, or you do not have either of the accepted documents, GOV.UK sets out other routes:</p>\n<ul><li><b>Bank or building society details:</b> you answer security questions and give your National Insurance number.</li><li><b>In person at a Post Office.</b></li></ul>\n<p>For both of these you first need to enter details of your photo ID on the GOV.UK service, and expired documents cannot be used.</p>\n<h2>Verifying through an authorised agent</h2>\n<p>You can also be verified by an Authorised Corporate Service Provider (ACSP), such as an accountant or solicitor registered with Companies House. Companies House publishes a list of ACSPs, and updates it regularly, together with a list of ACSPs that have ceased or been suspended. If you use an agent, check they appear on the current list.</p>\n<h2>People with significant control: the 14-day window</h2>\n<p>A PSC who has verified gets a Companies House personal code and must give it to Companies House through the PSC verification service, along with a statement confirming their identity is verified. Companies House guidance, last updated 23 November 2026, says:</p>\n<ul><li>you can give your personal code when you are first added to the register, or within 14 days of being added</li><li>you can ask for a 14-day extension, but only before your verification deadline has passed</li><li>if you do not comply, you may be committing an offence and could face a financial penalty or fine, and a note will be shown against your name on the public register</li></ul>\n<p>The service cannot be used if your personal information is protected at Companies House, or if you are waiting for the result of an application to protect it.</p>\n<h2>What to do now</h2>\n<ul><li>If you are about to become a director or PSC and planned to use a BRP, BRC or Frontier Worker permit, check now whether you have a valid passport or UK photo driving licence instead.</li><li>If you do not, allow time for the bank details or Post Office route, or arrange verification through an ACSP.</li><li>Keep your personal code safe. You will need it for new appointments and for the company's filings.</li><li>Do not share your identity details with anyone you do not trust. Companies House warns against selling or giving away your identity so that others can set up or run a company.</li></ul>\n<p>We help directors and PSCs with Companies House identity verification and appointment filings. Get in touch if you would like us to check what you need before a new appointment.</p>",
+ "sources": [
+  {
+   "title": "Verify your identity for Companies House (GOV.UK, last updated 7 December 2026)",
+   "url": "https://www.gov.uk/guidance/verify-your-identity-for-companies-house"
+  },
+  {
+   "title": "Provide identity verification details for a person with significant control (GOV.UK, last updated 23 November 2026)",
+   "url": "https://www.gov.uk/guidance/provide-psc-verification"
+  },
+  {
+   "title": "List of authorised corporate service providers (GOV.UK, Companies House)",
+   "url": "https://www.gov.uk/government/publications/list-of-authorised-corporate-service-providers-acsps"
+  },
+  {
+   "title": "Ceased or suspended authorised corporate service providers (GOV.UK, Companies House)",
+   "url": "https://www.gov.uk/government/publications/ceased-or-suspended-authorised-corporate-service-providers-acsps"
+  }
+ ],
+ "related": [
+  "companies-house-filing",
+  "director-and-shareholder-changes",
+  "uk-company-non-resident-director-guide"
+ ]
+}

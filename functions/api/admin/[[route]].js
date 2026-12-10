@@ -1114,8 +1114,9 @@ async function createQuote(env, request, s) {
   const withLetter = !invite && (b.with_letter === true || b.with_letter === "on" || b.with_letter === "1") ? 1 : 0;
   const days = Math.min(90, Math.max(1, Number(b.valid_days) || 30));
   const checklist = (Array.isArray(b.checklist) ? b.checklist : []).map(x => cleanText(x, 150)).filter(Boolean).slice(0, 30);
-  // an open quote for the same email is replaced by the new one
-  const old = await env.DB.prepare("SELECT id, number FROM quotes WHERE email = ? AND status IN ('sent','viewed','accepted')").bind(email).all();
+  // an open quote for the same email AND the same service is replaced by the new one; a quote for a different
+  // service (e.g. an annual return plus a separate review) stays open alongside it
+  const old = await env.DB.prepare("SELECT id, number FROM quotes WHERE email = ? AND lower(service) = lower(?) AND status IN ('sent','viewed','accepted')").bind(email, service).all();
   const token = randomToken(32);
   const number = await nextQuoteNumber(env, invite ? "NGCA-INVITE" : "NGCA-Q");
   const now = nowIso();

@@ -1,0 +1,35 @@
+{
+ "slug": "employment-allowance-check-your-claim-director-only-companies",
+ "date": "2026-12-11",
+ "sort": "2026-12-09",
+ "label": "HMRC update · 9 December 2026",
+ "title": "Employment Allowance: HMRC is checking claims, especially where the only employee is a director",
+ "summary": "HMRC's December 2026 Employer Bulletin says it will contact employers whose records suggest they were not eligible for Employment Allowance. The typical case is a company whose only employee paying secondary Class 1 National Insurance is a director. Here is what the letter means and what to do.",
+ "tags": [
+  "HMRC",
+  "Employment Allowance",
+  "Payroll",
+  "Directors",
+  "Limited companies"
+ ],
+ "body": "<p>In its December 2026 Employer Bulletin, published on 9 December 2026, HMRC says it will contact employers whose records suggest they were <b>not eligible for the Employment Allowance</b> they claimed. If you run a small limited company and pay yourself through payroll, this is worth checking now rather than waiting for a letter.</p>\n<h2>What Employment Allowance is</h2>\n<p>Employment Allowance reduces the employer (secondary Class 1) National Insurance a business pays. It is claimed through payroll software using an Employer Payment Summary (EPS). Because it is claimed by the employer, HMRC relies on the business to confirm it is eligible.</p>\n<h2>The case HMRC is focusing on</h2>\n<p>The bulletin gives a typical example of an incorrect claim: a company where <b>the only employee liable for secondary Class 1 National Insurance contributions was a director</b>. In that situation, HMRC says, the company usually cannot claim Employment Allowance.</p>\n<p>This catches many one-person companies. A director who takes a salary above the secondary threshold through a company payroll, with no other staff paid above that level, may have had Employment Allowance switched on in their software by default or by mistake.</p>\n<h2>If you receive a letter and the claim was wrong</h2>\n<p>HMRC says you should submit an Employer Payment Summary (EPS) to <b>remove the Employment Allowance claim for each tax year shown in the letter</b>. Removing the claim means the employer National Insurance that the allowance covered becomes payable, so plan for the extra amount owed.</p>\n<p>GOV.UK has guidance on fixing payroll errors if you need to correct earlier submissions.</p>\n<h2>If you receive a letter and the claim was correct</h2>\n<p>Some companies with a director will still be eligible, for example where another employee is also liable for secondary Class 1 National Insurance. If you believe your claim was right, HMRC asks you to:</p>\n<ul><li>follow the instructions in the letter</li><li>send evidence that the company had other employees liable for secondary Class 1 National Insurance contributions</li><li>make sure HMRC <b>receives your response by the date given in the letter</b></li></ul>\n<p>HMRC warns that if it does not hear from you by that date, it may take further action.</p>\n<h2>What to check now, before any letter arrives</h2>\n<ul><li>Open your payroll software and see whether Employment Allowance is being claimed for the current tax year and earlier years.</li><li>List who was on the payroll in each year and whether each person's pay was high enough for the company to pay employer National Insurance on it.</li><li>If the director was the only person in that position, read the eligibility rules on GOV.UK and consider removing the claim through an EPS.</li><li>If you use a payroll bureau or agent, ask them to confirm how the claim was set up.</li><li>Keep your evidence (payroll records showing other employees) in one place in case HMRC asks for it.</li></ul>\n<h2>Watch out for other payroll messages from HMRC</h2>\n<p>The same bulletin also covers a small number of employers being contacted about employee tax codes, and new guidance to help prevent payroll errors and disputed PAYE charges. Treat any contact carefully and check it is genuine before you reply.</p>\n<p>We run director-only payrolls and check Employment Allowance claims as part of the service. If you have had a letter from HMRC, or are unsure whether your company qualifies, get in touch and we will review your payroll records with you.</p>",
+ "sources": [
+  {
+   "title": "December 2026 issue of the Employer Bulletin (GOV.UK, HMRC, published 9 December 2026)",
+   "url": "https://www.gov.uk/government/publications/employer-bulletin-december-2026/december-2026-issue-of-the-employer-bulletin"
+  },
+  {
+   "title": "Claim Employment Allowance (GOV.UK)",
+   "url": "https://www.gov.uk/claim-employment-allowance"
+  },
+  {
+   "title": "Payroll errors (GOV.UK)",
+   "url": "https://www.gov.uk/payroll-errors"
+  }
+ ],
+ "related": [
+  "director-only-payroll",
+  "payroll",
+  "hmrc-letters-and-penalties"
+ ]
+}

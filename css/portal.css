@@ -432,3 +432,10 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
   ::-webkit-scrollbar-button:single-button:horizontal:increment{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path d='M6.5 4 2 .5v7z' fill='%2314213d'/></svg>")}
 }
 @supports (-moz-appearance:none){ @media (pointer:fine){ html{scrollbar-color:#c8a24a #eef1f6;scrollbar-width:auto} } }
+
+/* Big screens (desktop monitors, remote desktop): use the width instead of a narrow column in the middle */
+@media (min-width:1400px){
+  main,.top .in,body .p-wrap,body .p-wrap.ph-wide{max-width:min(1700px,94vw)}
+}
+@media (min-width:1700px){ html{font-size:17px} body{font-size:17px} }
+@media (min-width:2200px){ html{font-size:18px} body{font-size:18px} }

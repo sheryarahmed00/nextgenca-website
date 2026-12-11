@@ -186,6 +186,15 @@ export async function onRequest({ request, env, params }) {
 
     if (route === "setup/start" && m === "POST") {
       if (row && row.enabled) return bad("Your login is already set up.");
+      const label0 = encodeURIComponent("NextGen Chartered Accountant:" + s.email);
+      // Keep the same key for 24 hours, so logging in again or reloading does not invalidate a key already added to the app.
+      if (row && row.pending_sealed && row.updated_at && Date.now() - Date.parse(row.updated_at) < 24 * 3600 * 1000) {
+        try {
+          const b32k = base32Encode(await openSecret(env, row.pending_sealed));
+          return json({ secret: b32k.replace(/(.{4})/g, "$1 ").trim(),
+            uri: `otpauth://totp/${label0}?secret=${b32k}&issuer=${encodeURIComponent("NextGen Chartered Accountant")}&algorithm=SHA1&digits=6&period=30` });
+        } catch (e) { /* fall through and make a new key */ }
+      }
       const secret = crypto.getRandomValues(new Uint8Array(20));
       const sealed = await sealSecret(env, secret);
       const now = nowIso();

@@ -179,6 +179,8 @@
     } catch (e) { msg($("secureMsg"), e.message); }
   }
 
+  if ($("skipSecure")) $("skipSecure").addEventListener("click", ev => { ev.preventDefault(); msg($("secureMsg"), ""); loadDash(); });
+
   $("secureForm").addEventListener("submit", async ev => {
     ev.preventDefault();
     const f = ev.target; msg($("secureMsg"), "");

@@ -169,6 +169,7 @@
     try { st = await api("/api/portal-auth/status"); } catch (e) { return loadDash(); }
     if (st.enabled) return loadDash();
     show("stepSecure");
+    if ($("skipSecureBox")) $("skipSecureBox").classList.toggle("hide", !st.canSkip);
     $("who").classList.remove("hide"); $("whoEmail").textContent = currentEmail;
     try {
       const r = await api("/api/portal-auth/setup/start", { method: "POST", body: {} });

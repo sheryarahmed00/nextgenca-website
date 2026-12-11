@@ -152,7 +152,12 @@ export async function onRequest({ request, env, params }) {
     if (s.role !== "client") return bad("Not allowed.", 403);
     const row = await env.DB.prepare("SELECT * FROM client_auth WHERE client_id = ?").bind(s.client_id).first();
 
-    if (route === "status" && m === "GET") return json({ enabled: !!(row && row.enabled) });
+    if (route === "status" && m === "GET") {
+      // Clients may postpone the authenticator only until their first payment (so they can sign, do the ID check and pay).
+      let paid = null;
+      try { paid = await env.DB.prepare("SELECT 1 FROM invoices WHERE client_id = ? AND status = 'paid' LIMIT 1").bind(s.client_id).first(); } catch (e) {}
+      return json({ enabled: !!(row && row.enabled), canSkip: !paid });
+    }
 
     // ----- passkeys: add, list, remove (logged-in client) -----
     if (route.startsWith("passkey/")) {

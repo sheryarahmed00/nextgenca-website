@@ -20,10 +20,22 @@ export async function ensureJobTasks(env) {
   try { await env.DB.prepare("ALTER TABLE job_meta ADD COLUMN tasks_seeded INTEGER NOT NULL DEFAULT 0").run(); } catch (e) { /* already there */ }
 }
 // one task per line of the order's scope; prices and bullets are dropped ("VAT registration: £100" -> "VAT registration")
+// Lines of a quote's scope that are notes, headings, prices or payment terms rather than work to do
+const NOT_A_TASK = [
+  /:$/,                                             // headings such as "Included:" or "...covering:"
+  /^(total|subtotal)\b/i, /^replaces? /i, /^this quotation/i, /quotation covers/i,
+  /^not included\b/i, /^excluded\b/i, /^client:/i, /^fees? (are|is)\b/i, /\bnot vat registered\b/i, /\bno vat is added\b/i,
+  /\bdirect debit\b/i, /^£/, /\bdue on \d/i, /\b(government|filing) fee\b/i, /\bat cost\b/i, /professional fee$/i,
+  /^one-off engagement\b/i, /no ongoing (accountancy )?(service|work)/i, /have already been prepared/i,
+  /^(from|until|to)\b.*\d{4}/i, /^(\d{1,2} )?[a-z]+ \d{4} (to|onwards)\b/i, /^[A-Z0-9 &'.,()-]+\(company number \d+\)\.?$/,
+  /handled only through the secure/i, /are covered for one financial year/i,
+];
 export function scopeTasks(scope) {
+  const seen = new Set();
   return cleanScope(scope).split("\n")
     .map(x => x.replace(/^[-•*\d.)\s]+/, "").replace(/\s*[:–—-]?\s*£\s?[\d,]+(\.\d{2})?\s*(\+\s*VAT|inc(l\.?|luding)? VAT)?\.?$/i, "").trim())
-    .filter(x => x && x.length <= 150 && !/^(total|subtotal)\b/i.test(x) && !/^replaces? /i.test(x) && !/^this quotation/i.test(x));
+    .filter(x => x && x.length <= 150 && !NOT_A_TASK.some(r => r.test(x)))
+    .filter(x => { const k = x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 export const JOB_STAGES = ["Waiting for documents", "Working on it", "Draft with client", "Approved – to file", "Submitted", "Done"];
 

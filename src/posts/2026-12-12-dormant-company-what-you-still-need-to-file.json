@@ -1,0 +1,35 @@
+{
+ "slug": "dormant-company-what-you-still-need-to-file",
+ "date": "2026-12-12",
+ "sort": "2026-12-12",
+ "label": "Guide · December 2026",
+ "title": "Dormant company: what you still have to file with Companies House and HMRC",
+ "summary": "A company that is not trading still has filing duties. Here is what dormant means for Companies House and for Corporation Tax, what you must keep sending, what to do about VAT and PAYE, and the steps to take if the company starts trading again.",
+ "tags": [
+  "Companies House",
+  "HMRC",
+  "Dormant companies",
+  "Corporation Tax",
+  "Limited companies"
+ ],
+ "body": "<p>Many people set up a limited company and then do not use it straight away, or stop trading but keep the company for later. A common mistake is to assume that a company with no activity has nothing to file. A dormant company still has duties to Companies House, and it may still have duties to HMRC, and the two bodies each have their own test for dormancy.</p>\n<h2>Dormant for Companies House</h2>\n<p>For Companies House, a company is dormant if it had <b>no significant transactions</b> in the financial year. GOV.UK says the following do not count as significant:</p>\n<ul><li>filing fees paid to Companies House</li><li>penalties for filing accounts late</li><li>money paid for shares when the company was incorporated</li></ul>\n<p>Even when a company is dormant, it must still file its <b>confirmation statement</b> and its <b>annual accounts</b> with Companies House. If the company is dormant under Companies House rules and also qualifies as small, it can file simpler <b>dormant accounts</b> and does not need an auditor's report.</p>\n<h2>Dormant for Corporation Tax</h2>\n<p>HMRC says a company is usually dormant for Corporation Tax if, for example, it has stopped trading and has no other income such as investments, or it is a new limited company that has not yet started trading. Flat management companies and some small clubs and associations can also be dormant.</p>\n<p>Be careful with what counts as trading. GOV.UK gives examples including buying, selling, renting property, advertising, employing someone and <b>getting interest</b>. A company that earns interest on a bank account may not be dormant for Corporation Tax.</p>\n<p>HMRC may write to tell you it treats the company as dormant, which means there is no Corporation Tax to pay and no Company Tax Returns to file. If HMRC has not written to you and you believe the company is dormant, you can tell HMRC yourself.</p>\n<p>There is one important catch. If the company has already filed a Company Tax Return, or has received a <b>notice to deliver a Company Tax Return</b>, it must still file a return online for that period to show it was dormant. After you have told HMRC, you do not need to file further returns unless you receive another notice.</p>\n<p>Telling HMRC does not change anything at Companies House: the annual accounts and confirmation statement are still due.</p>\n<h2>VAT and PAYE</h2>\n<ul><li><b>VAT:</b> if the company does not intend to trade again, GOV.UK says to deregister for VAT within 30 days of becoming dormant. If you plan to restart, you send nil VAT returns while dormant.</li><li><b>PAYE:</b> if the company will not restart trading in the current tax year, close the PAYE scheme so HMRC does not expect payroll submissions.</li></ul>\n<h2>If the company starts trading again</h2>\n<p>You must tell HMRC when a dormant company starts trading again. You will need the company's Government Gateway user ID and password. The steps GOV.UK sets out are:</p>\n<ul><li>register for Corporation Tax again through the company's business tax account</li><li>send accounts to Companies House within 9 months of the year end</li><li>pay any Corporation Tax due within 9 months and 1 day of the year end</li><li>send a Company Tax Return, including full statutory accounts, to HMRC within 12 months of the year end</li></ul>\n<p>You do not need to tell Companies House that trading has restarted. The next set of non-dormant accounts will show it. The Corporation Tax accounting period starts on the day business activity restarts, and you can keep your existing Companies House accounting reference date so that both line up after the first period.</p>\n<h2>A quick checklist</h2>\n<ul><li>Check your next accounts and confirmation statement dates on the Companies House register.</li><li>Look at the bank account: has the company received interest or paid anything other than Companies House fees?</li><li>Check whether HMRC has sent a notice to deliver a Company Tax Return.</li><li>Deal with any VAT registration and PAYE scheme that are no longer needed.</li></ul>\n<p>We prepare and file dormant company accounts and confirmation statements, and can help you tell HMRC or restart trading. If you are unsure whether your company counts as dormant, get in touch and we will check it with you.</p>",
+ "sources": [
+  {
+   "title": "Dormant companies and associations: Dormant for Companies House (GOV.UK)",
+   "url": "https://www.gov.uk/dormant-company/dormant-for-companies-house"
+  },
+  {
+   "title": "Dormant companies and associations: Dormant for Corporation Tax (GOV.UK)",
+   "url": "https://www.gov.uk/dormant-company/dormant-for-corporation-tax"
+  },
+  {
+   "title": "Restarting a non-trading or dormant company (GOV.UK)",
+   "url": "https://www.gov.uk/restart-a-non-trading-or-dormant-company"
+  }
+ ],
+ "related": [
+  "dormant-company-accounts",
+  "companies-house-filing",
+  "closing-a-company"
+ ]
+}

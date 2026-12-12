@@ -46,7 +46,7 @@
     if (m < 48 * 60) return Math.floor(m / 60) + "h " + (m % 60) + "m";
     return Math.round(m / 1440) + " days";
   };
-  const WON = ["Paid", "Draft shared", "Draft approved", "Completed"];
+  const WON = ["Paid", "Draft shared", "Draft approved", "Submitted", "Completed"];
   const completed = e => e.status === "Completed";
   const won = e => WON.includes(e.status) && !completed(e);
   // Our turn: the client wrote last (or filled the form and nobody answered). These never move on by themselves -
@@ -93,6 +93,7 @@
     if (e.status === "Paid") return ["ok", "Paid – start the work"];
     if (e.status === "Draft shared") return ["calm", "Draft shared – waiting for the client to approve"];
     if (e.status === "Draft approved") return ["ok", "Draft approved – file it"];
+    if (e.status === "Submitted") return ["ok", "Submitted to HMRC / Companies House – mark Completed when everything is finished"];
     if (e.status === "Quote sent" || e.status === "Engagement sent") return ["calm", e.status + " – waiting for client"];
     if (m) return ["calm", "We replied " + ago(m.at)];
     if (e.form_at) return ["warn", "New enquiry – not answered yet"];
@@ -323,7 +324,7 @@
       el("div", { class: "enq-tabs", role: "tablist" }, tabBtns),
       panes);
 
-    // won clients: progress Paid → Draft shared → Draft approved → Completed. Tap a step to set it by hand.
+    // won clients: progress Paid → Draft shared → Draft approved → Submitted → Completed. Tap a step to set it by hand.
     let prog = "";
     if (won(e) || completed(e)) {
       const at = WON.indexOf(e.status);

@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   if (!$("jobsBox")) return;
   const STATUSES = ["Not started", "Waiting for client", "Under review", "In progress", "Submitted", "Completed"];
-  const STEPS = ["Paid", "Documents", "Working", "Draft sent", "Approved", "Done"];
+  const STEPS = ["Paid", "Documents", "Working", "Draft sent", "Approved", "Submitted", "Done"];
   const openIds = new Set();
   let data = { items: [], stages: [], counts: {} }, tab = "active", sort = "due", loaded = false, span = "month";
   const money = p => "£" + Math.round(p / 100).toLocaleString("en-GB");
@@ -55,7 +55,7 @@
   }
 
   function card(j) {
-    const step = j.stage === "Done" ? 5 : j.step + 1; // Paid is always done
+    const step = j.stage === "Done" ? STEPS.length - 1 : j.step + 1; // Paid is always done
     const bar = el("ol", { class: "jb-steps" }, STEPS.map((s, i) => el("li", { class: i < step ? "done" : i === step ? "now" : "" }, el("span", {}, i < step ? "✓" : String(i + 1)), s)));
     // the job's checklist, like a partner case: tick as items arrive, add items, fill the standard list
     const run = async (fn, btn) => { if (btn) btn.disabled = true; try { await fn(); await load(); } catch (e) { alert(e.message); if (btn) btn.disabled = false; } };

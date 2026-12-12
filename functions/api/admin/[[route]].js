@@ -459,7 +459,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 
 // Anyone who has paid us shows as a client: an enquiry marked Paid, Draft shared, Draft approved, Completed or Monthly client
 // becomes a client record (no email is sent, no portal invite) if there is none yet for that email.
-const PAID_ENQUIRY = ["Paid", "Draft shared", "Draft approved", "Completed", "Monthly client"];
+const PAID_ENQUIRY = ["Paid", "Draft shared", "Draft approved", "Submitted", "Completed", "Monthly client"];
 async function clientsFromPaidEnquiries(env, request) {
   let rows = [];
   try {

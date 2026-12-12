@@ -25,7 +25,7 @@ export function scopeTasks(scope) {
     .map(x => x.replace(/^[-•*\d.)\s]+/, "").replace(/\s*[:–—-]?\s*£\s?[\d,]+(\.\d{2})?\s*(\+\s*VAT|inc(l\.?|luding)? VAT)?\.?$/i, "").trim())
     .filter(x => x && x.length <= 150 && !/^(total|subtotal)\b/i.test(x) && !/^replaces? /i.test(x) && !/^this quotation/i.test(x));
 }
-export const JOB_STAGES = ["Waiting for documents", "Working on it", "Draft with client", "Approved – to file", "Done"];
+export const JOB_STAGES = ["Waiting for documents", "Working on it", "Draft with client", "Approved – to file", "Submitted", "Done"];
 
 let ready = false;
 async function ensure(env) {
@@ -111,7 +111,10 @@ export async function listJobs(env) {
     const workDone = work.length > 0 && work.every(s => ["Completed", "Submitted"].includes(s.status));
     const allDone = myTasks.length ? !openTasks.length && (!work.length || workDone) : workDone;
     let stage;
+    const filed = work.filter(s => ["Completed", "Submitted"].includes(s.status));
     if (allDone) stage = "Done";
+    // filed with HMRC / Companies House (work marked Submitted) but tasks of the job are still open
+    else if (filed.length) stage = "Submitted";
     else if (draft && draft.approved_at) stage = "Approved – to file";
     else if (draft) stage = "Draft with client";
     else if (missing.length) stage = "Waiting for documents";
@@ -119,6 +122,7 @@ export async function listJobs(env) {
     const due = work.map(s => s.due_date).filter(Boolean).sort()[0] || null;
     const doneAt = allDone ? work.map(s => s.completed_date || s.updated_at).concat(myTasks.map(t => t.done_at)).filter(Boolean).sort().pop() : null;
     const next = stage === "Done" ? "Nothing – finished" + (doneAt ? " on " + String(doneAt).slice(0, 10) : "")
+      : stage === "Submitted" ? "Filed" + (filed.length < work.length ? " (" + filed.length + " of " + work.length + " work lines)" : "") + (openTasks.length ? " – still to do (" + openTasks.length + " of " + myTasks.length + "): " + openTasks.map(t => t.label).join(", ") : " – mark the remaining work Completed")
       : stage === "Approved – to file" ? `Client approved the draft${draft.approved_name ? " (" + draft.approved_name + ")" : ""}: file it and mark the work Submitted`
       : stage === "Draft with client" ? (draft.change_requested ? "Client asked for changes: " + String(draft.client_reply || "see their message").slice(0, 140) : `Waiting for the client to approve "${draft.title}" (sent ${days(draft.created_at)} days ago)`)
       : stage === "Waiting for documents" ? "Waiting for the client to upload: " + missing.join(", ")

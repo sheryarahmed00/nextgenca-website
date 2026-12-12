@@ -5,7 +5,7 @@
 
 import { sendEmail } from "./portal.js";
 
-export const ENQ_STATUSES = ["New", "Call booked", "Quote sent", "Engagement sent", "Paid", "Draft shared", "Draft approved", "Completed", "Monthly client", "Lost", "Not a lead"]; // "Monthly client" is set by hand and sits after Completed, so the automatic portal link never moves it
+export const ENQ_STATUSES = ["New", "Call booked", "Quote sent", "Engagement sent", "Paid", "Draft shared", "Draft approved", "Submitted", "Completed", "Monthly client", "Lost", "Not a lead"]; // "Monthly client" is set by hand and sits after Completed, so the automatic portal link never moves it
 export const MAILBOXES = { Sheryar: "sheryar", Fiza: "fiza" };
 
 let ready = false;
@@ -81,11 +81,14 @@ export async function linkPortalToEnquiries(env) {
       (SELECT COUNT(*) FROM services s WHERE s.client_id = c.id AND s.status IN ('Submitted','Completed')) AS done,
       (SELECT COUNT(*) FROM documents d WHERE d.client_id = c.id AND d.category = 'draft') AS drafts,
       (SELECT COUNT(*) FROM documents d WHERE d.client_id = c.id AND d.category = 'draft' AND d.approved_at IS NOT NULL) AS approved,
-      (SELECT COUNT(*) FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed')) AS open
+      (SELECT COUNT(*) FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed')) AS open,
+      (SELECT COUNT(*) FROM services s WHERE s.client_id = c.id AND s.status = 'Submitted') AS filed
     FROM clients c WHERE c.stage != 'rejected'`).all();
   for (const r of c.results) {
     const service = r.eng || r.wanted_service;
-    if (r.done && !r.open) put(r.email, "Completed", r.name, service);
+    // filed with HMRC / Companies House: Submitted; Completed once every work line is marked Completed
+    if (r.done && !r.open && !r.filed) put(r.email, "Completed", r.name, service);
+    else if (r.filed) put(r.email, "Submitted", r.name, service);
     else if (r.approved) put(r.email, "Draft approved", r.name, service);
     else if (r.drafts) put(r.email, "Draft shared", r.name, service);
     else if (r.paid) put(r.email, "Paid", r.name, service);

@@ -1,0 +1,39 @@
+{
+ "slug": "directors-loan-account-year-end-s455-tax",
+ "date": "2026-12-13",
+ "sort": "2026-12-13",
+ "label": "Guide · December 2026",
+ "title": "Director's loan account at year end: the 9-month rule, 33.75% tax and what to report",
+ "summary": "If you have taken money out of your limited company that is not salary, dividends or expenses, it sits in your director's loan account. Here is what happens to an overdrawn balance at the year end, when the company pays extra Corporation Tax, how it gets that tax back, and what you report personally.",
+ "tags": [
+  "Limited companies",
+  "Directors",
+  "Corporation Tax",
+  "HMRC",
+  "Year end"
+ ],
+ "body": "<p>Directors often pay personal costs from the business account or take money out and sort it out later. GOV.UK calls this a <b>director's loan</b>. Before your company's year end, check the balance: an overdrawn loan account can mean extra tax for the company and for you.</p>\n<h2>What counts as a director's loan</h2>\n<p>GOV.UK says a director's loan is when you, or other close family members, get money from your company that is not:</p>\n<ul><li>a salary, dividend or expense repayment</li><li>money you have previously paid into or lent the company</li></ul>\n<p>The company must keep a record of this, known as a <b>director's loan account</b>, and the balance is shown on the balance sheet in the annual accounts. The Insolvency Service adds that money borrowed still belongs to the company and has to be paid back, even after insolvency.</p>\n<h2>The 9-month rule and 33.75% Corporation Tax</h2>\n<p>If you owe the company money at the end of its Corporation Tax accounting period, the key date is <b>9 months after that period ends</b>. GOV.UK says that if the loan is not repaid within 9 months, the company must pay Corporation Tax at <b>33.75%</b> of the outstanding amount (32.5% if the loan was made before 6 April 2022). Interest runs on it until the tax is paid or the loan is repaid.</p>\n<p>Repaying the loan and then borrowing again straight away does not get round this. GOV.UK says the 33.75% charge still applies if the loan was more than £5,000 and you took another loan of £5,000 or more up to 30 days before or after you repaid it, or if the loan was more than £15,000 and you arranged another loan when you repaid it.</p>\n<p>The amount owed at the end of the period is shown on form <b>CT600A</b> when the company prepares its Company Tax Return.</p>\n<h2>Getting the tax back</h2>\n<p>The 33.75% is not a permanent cost if the loan is later repaid, written off or released. GOV.UK says the company can reclaim it, but the relief is only due <b>9 months and 1 day</b> after the end of the accounting period in which the loan was repaid, written off or released. The company must claim within 4 years, and it cannot reclaim the interest it paid on the tax.</p>\n<p>Within 2 years of the end of the period when the loan was taken, the claim is usually made on CT600A with the Company Tax Return. After 2 years, or in some other cases, the company uses form <b>L2P</b>.</p>\n<h2>Your own tax if the loan is over £10,000</h2>\n<p>If you owe the company more than <b>£10,000</b> at any time in the year, GOV.UK says the company must treat the loan as a benefit in kind and deduct Class 1 National Insurance, and you must report the loan on your personal Self Assessment tax return. You may have to pay tax on it at the official rate of interest.</p>\n<p>If the loan is written off or released, for example when the company is liquidated, Class 1 National Insurance is deducted through payroll and you pay Income Tax on it through Self Assessment.</p>\n<h2>If the company owes you money</h2>\n<p>A loan account in credit works differently. GOV.UK says the company does not pay Corporation Tax on money you lend it. If you charge interest, it is a business expense for the company and personal income for you, which you report on Self Assessment. The company pays you the interest less Income Tax at the basic rate of 20%, and reports and pays that tax to HMRC quarterly on form CT61.</p>\n<h2>A year end checklist</h2>\n<ul><li>Record every withdrawal and every personal cost paid by the company.</li><li>Check the balance on the last day of the accounting period and whether it went over £10,000 at any point in the year.</li><li>If it is overdrawn, decide how and when it will be cleared, bearing in mind the 9-month date and the rules on re-borrowing.</li><li>Include the balance on CT600A and, where needed, on your Self Assessment return.</li></ul>\n<p>If you would like us to review your director's loan account before your year end, or prepare the accounts and Company Tax Return, get in touch.</p>",
+ "sources": [
+  {
+   "title": "Director's loans: overview (GOV.UK)",
+   "url": "https://www.gov.uk/directors-loans"
+  },
+  {
+   "title": "Director's loans: if you owe your company money (GOV.UK)",
+   "url": "https://www.gov.uk/directors-loans/you-owe-your-company-money"
+  },
+  {
+   "title": "Director's loans: if you lend your company money (GOV.UK)",
+   "url": "https://www.gov.uk/directors-loans/you-lend-your-company-money"
+  },
+  {
+   "title": "Fact sheet: Director's loan accounts (The Insolvency Service, GOV.UK)",
+   "url": "https://www.gov.uk/government/publications/fact-sheet-directors-loan-accounts/fact-sheet-directors-loan-accounts"
+  }
+ ],
+ "related": [
+  "director-salary-and-dividends",
+  "limited-company-accounts",
+  "self-assessment-tax-return"
+ ]
+}

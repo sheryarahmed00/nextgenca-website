@@ -1,0 +1,35 @@
+{
+ "slug": "self-assessment-payments-on-account-explained",
+ "date": "2026-12-14",
+ "sort": "2026-12-14",
+ "label": "Guide · December 2026",
+ "title": "Payments on account: why your 31 January Self Assessment bill can be 50% bigger, and how to reduce it",
+ "summary": "Many people are surprised that their 31 January bill includes tax for a year that has not finished yet. Here is how HMRC's payments on account work, who has to make them, how they are worked out, and when you can ask to pay less.",
+ "tags": [
+  "Self Assessment",
+  "Sole traders",
+  "Landlords",
+  "HMRC",
+  "31 January"
+ ],
+ "body": "<p>If your first Self Assessment bill looked much higher than the tax on your return, payments on account are usually the reason. With 31 January 2027 coming up, it is worth understanding what you are being asked to pay and whether all of it is really due.</p>\n<h2>What payments on account are</h2>\n<p>GOV.UK describes payments on account as advance payments towards your next tax bill, including Class 4 National Insurance if you are self-employed. They spread the cost of your tax over two instalments, and each instalment is normally <b>half of the tax you owed for the previous year</b>.</p>\n<p>The two payments are due by midnight on:</p>\n<ul><li><b>31 January</b> (the first payment on account, during the tax year)</li><li><b>31 July</b> (the second payment on account, after the tax year has ended)</li></ul>\n<p>Whatever is still owed once the return is done is the <b>balancing payment</b>, due by midnight on 31 January following the end of the tax year. GOV.UK notes the balancing payment also covers things such as Capital Gains Tax and, if you are self-employed, student loan repayments.</p>\n<h2>Who does not have to make them</h2>\n<p>GOV.UK says you have to make both payments on account unless:</p>\n<ul><li>your last Self Assessment tax bill was <b>less than £1,000</b>, or</li><li>you have already paid <b>more than 80%</b> of all the tax you owe in other ways, for example through your tax code or because your bank has deducted interest on savings</li></ul>\n<h2>Why the first year feels so expensive</h2>\n<p>GOV.UK gives the example of someone with a £3,000 bill who made no payments on account the year before. By 31 January they must pay the full £3,000 for the year just gone <b>plus</b> a first payment on account of £1,500 towards the current year: £4,500 in total. A further £1,500 is then due by 31 July.</p>\n<p>In later years it usually evens out. Using the same GOV.UK example, someone who had already paid £1,800 in payments on account towards a £3,000 bill pays a £1,200 balancing payment plus a £1,500 first payment on account by 31 January (£2,700), and then the second £1,500 by 31 July.</p>\n<p>If you are filing for the first time this January, plan your cash for both the 31 January and 31 July payments, not just the figure on the return.</p>\n<h2>When you can ask to pay less</h2>\n<p>Payments on account are based on last year's figures. If you know this year's tax will be lower, GOV.UK says you can ask HMRC to reduce them. HMRC's guidance lists three situations where a claim may be appropriate:</p>\n<ul><li>your business profits or other income has gone down</li><li>the tax relief you are entitled to has gone up</li><li>more tax is being deducted at source than in the previous tax year</li></ul>\n<p>You can claim online through your HMRC sign-in, or by printing and posting form <b>SA303</b>. HMRC notes the online form cannot be saved part-way through, so have your Unique Taxpayer Reference and figures ready before you start. The claim must be made <b>by 31 January after the end of the tax year</b> it relates to.</p>\n<h2>Be careful not to reduce too far</h2>\n<p>Reducing payments on account is not a way to delay tax. GOV.UK warns that if the tax you end up owing is higher than the reduced amount, <b>you will be charged interest on the difference</b>. Only reduce if you have a sound estimate of this year's profit or income.</p>\n<h2>What to do now</h2>\n<ul><li>Check your online account or statement to see whether a payment on account is included in your 31 January figure.</li><li>If your income has dropped this year, estimate your tax before deciding whether to claim a reduction.</li><li>Put money aside for the 31 July payment as well.</li><li>If you cannot pay in full, look at HMRC's payment plan options before the deadline rather than after it.</li></ul>\n<p>If you would like us to prepare your return, check your payments on account or estimate this year's tax before you claim a reduction, get in touch with NextGen Chartered Accountant.</p>",
+ "sources": [
+  {
+   "title": "Understand your Self Assessment tax bill: payments on account (GOV.UK)",
+   "url": "https://www.gov.uk/understand-self-assessment-bill/payments-on-account"
+  },
+  {
+   "title": "Claim to reduce payments on account (HMRC, GOV.UK)",
+   "url": "https://www.gov.uk/guidance/claim-to-reduce-payments-on-account"
+  },
+  {
+   "title": "Self Assessment: claim to reduce payments on account (SA303) (GOV.UK)",
+   "url": "https://www.gov.uk/government/publications/self-assessment-claim-to-reduce-payments-on-account-sa303"
+  }
+ ],
+ "related": [
+  "self-assessment-tax-return",
+  "sole-trader-accounts",
+  "landlord-tax-return"
+ ]
+}

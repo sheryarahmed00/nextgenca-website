@@ -1,0 +1,39 @@
+{
+ "slug": "unclaimed-tax-refund-how-to-claim-p800-hmrc-app",
+ "date": "2026-12-15",
+ "sort": "2026-12-09",
+ "label": "HMRC update · 9 December 2026",
+ "title": "Over 730,000 tax refunds went unclaimed last year: how to check whether HMRC owes you money",
+ "summary": "HMRC says more than 730,000 tax refunds, worth £855 on average, went unclaimed last year. For most PAYE customers a refund cheque no longer arrives automatically. Here is how to check, how to claim and what employers can tell their staff.",
+ "tags": [
+  "PAYE",
+  "Tax refunds",
+  "Employees",
+  "Employers",
+  "HMRC"
+ ],
+ "body": "<p>In its December 2026 Employer Bulletin, published on 9 December, HMRC says that <b>more than 730,000 tax refunds went unclaimed last year, averaging £855 each</b>. One reason to check now: for most PAYE customers, refunds are no longer issued automatically by cheque. If you are owed money, you will usually need to claim it.</p>\n<h2>Who this affects</h2>\n<p>This is mainly about people taxed through PAYE, which means employees and people receiving a pension. If you have paid too much or too little tax by the end of the tax year on 5 April, HMRC sends either a tax calculation letter, known as a <b>P800</b>, or a Simple Assessment letter. GOV.UK says these letters go out between June and the end of November.</p>\n<p>GOV.UK lists common reasons for getting a P800, including:</p>\n<ul><li>you were on the wrong tax code</li><li>you finished one job, started another and were paid by both in the same month</li><li>you started receiving a pension at work</li><li>you received Employment and Support Allowance or Jobseeker's Allowance</li></ul>\n<p>If you are registered for Self Assessment you will not get one of these letters. Your Self Assessment bill is adjusted automatically instead.</p>\n<h2>How to claim</h2>\n<p>HMRC sets out these steps for the HMRC app or your personal tax account:</p>\n<ul><li>sign in and go to \"Pay As You Earn (PAYE)\"</li><li>select the green \"Claim\" button, which appears if a refund is due</li><li>make sure your personal details are up to date</li></ul>\n<p>You need a UK bank account to claim this way. If your P800 says you can claim online, you can also use the claim service on GOV.UK with the reference number on the letter and your National Insurance number. GOV.UK says money claimed online is paid <b>within 5 working days</b>.</p>\n<p>If you cannot use the online services, you can ask HMRC for a cheque. This is slower: GOV.UK gives a time of within 6 weeks. If your P800 says that a cheque will be sent to you, you do not need to claim.</p>\n<h2>No letter, but you think you overpaid?</h2>\n<p>You can check the Income Tax you paid for 6 April 2025 to 5 April 2026 through GOV.UK by signing in. That service cannot be used if you paid any part of last year's Income Tax through Self Assessment. If you believe you have overpaid and have not had a letter, GOV.UK has a separate service for claiming a refund.</p>\n<p>Check the figures before you accept them. If you think the calculation is wrong, GOV.UK says to contact HMRC, explain which amounts you think are incorrect and say what they should be.</p>\n<h2>Watch out for fake refund messages</h2>\n<p>Do not follow a link in an unexpected text or email about a refund. Open the HMRC app yourself, or type the GOV.UK address into your browser, and see whether a refund is shown there.</p>\n<h2>What employers can do</h2>\n<p>You do not claim refunds on behalf of your staff, but a short note with the December or January payslip could help them. Suggest that they:</p>\n<ul><li>check the HMRC app or their personal tax account for a refund</li><li>keep their address and contact details current</li><li>look at their tax code, especially if they changed jobs during the year</li></ul>\n<p>Getting starter details right also helps to avoid the problem. Use the new employee's P45 or HMRC's starter checklist to work out the correct tax code before the first payday.</p>\n<p>If you would like help understanding a P800, checking a tax code or running your payroll accurately, get in touch with NextGen Chartered Accountant.</p>",
+ "sources": [
+  {
+   "title": "December 2026 issue of the Employer Bulletin (HMRC, GOV.UK)",
+   "url": "https://www.gov.uk/government/publications/employer-bulletin-december-2026/december-2026-issue-of-the-employer-bulletin"
+  },
+  {
+   "title": "Tax overpayments and underpayments (GOV.UK)",
+   "url": "https://www.gov.uk/tax-overpayments-and-underpayments"
+  },
+  {
+   "title": "If your tax calculation letter (P800) says you're due a refund (GOV.UK)",
+   "url": "https://www.gov.uk/tax-overpayments-and-underpayments/if-youre-due-a-refund"
+  },
+  {
+   "title": "Check how much Income Tax you paid last year (GOV.UK)",
+   "url": "https://www.gov.uk/check-income-tax-last-year"
+  }
+ ],
+ "related": [
+  "payroll",
+  "hmrc-letters-and-penalties",
+  "self-assessment-tax-return"
+ ]
+}

@@ -1,0 +1,43 @@
+{
+ "slug": "self-employed-mileage-rate-45p-or-55p-2025-26-tax-return",
+ "date": "2026-12-15",
+ "sort": "2026-12-15",
+ "label": "Guide · December 2026",
+ "title": "Self-employed mileage: use 45p, not 55p, on the tax return due by 31 January",
+ "summary": "The flat mileage rate for cars and vans rose to 55p a mile from 6 April 2026, but the return due by 31 January 2027 covers the year before. Here is which rate to use, who can use it and what records to keep.",
+ "tags": [
+  "Self Assessment",
+  "Sole traders",
+  "Expenses",
+  "Mileage",
+  "31 January"
+ ],
+ "body": "<p>If you are self-employed and use your own car or van for work, there is an easy mistake to make this January. The flat mileage rate went up to <b>55p a mile</b> from 6 April 2026, but the tax return due online by 31 January 2027 covers <b>6 April 2025 to 5 April 2026</b>. For that year the rate is still <b>45p</b>.</p>\n<h2>The rates</h2>\n<p>GOV.UK gives these flat rates for each business mile:</p>\n<ul><li><b>Cars and goods vehicles, first 10,000 miles:</b> 45p before 6 April 2026, 55p for 2026 to 2027</li><li><b>Cars and goods vehicles, after 10,000 miles:</b> 25p in both periods</li><li><b>Motorcycles:</b> 24p in both periods</li></ul>\n<p>Take 11,000 business miles in a car. For 2026 to 2027, GOV.UK's own example gives £5,750 (10,000 miles at 55p plus 1,000 at 25p). The same mileage on the 2025 to 2026 return comes to £4,750 (10,000 at 45p plus 1,000 at 25p). Using the new rate too early would overstate your expenses by £1,000.</p>\n<h2>Who can use the flat rate</h2>\n<p>The flat rates are part of \"simplified expenses\". They are for sole traders and for partnerships that have no company as a partner. Limited companies cannot use simplified expenses.</p>\n<p>They cover cars, goods vehicles such as vans, and motorcycles. They do not cover cars designed for commercial use, such as black cabs or dual control driving instructors' cars.</p>\n<p>You also cannot use the flat rate for a vehicle if you have already claimed capital allowances for it, or have already included it as an expense when working out your business profits.</p>\n<h2>Flat rate or actual costs?</h2>\n<p>You do not have to use the flat rate. The alternative is to claim the business share of your actual costs, such as fuel, insurance, repairs and servicing, vehicle tax and breakdown cover. You do not have to use the same method for every vehicle.</p>\n<p>Think before you choose, because GOV.UK says that once you use the flat rates for a vehicle, <b>you must continue to do so</b> for as long as you use that vehicle for your business. GOV.UK has a simplified expenses checker that compares the two methods.</p>\n<h2>What you can claim on top, and what you cannot</h2>\n<p>You can claim parking on business journeys and other travel, such as train fares, in addition to the flat rate. GOV.UK says you cannot claim for:</p>\n<ul><li>travel between home and work</li><li>non-business driving or travel costs</li><li>fines or penalty charges</li></ul>\n<p>If you use the £1,000 tax-free trading allowance, you cannot claim expenses as well, and that includes mileage.</p>\n<h2>Keep a mileage record</h2>\n<p>You do not send records with your return, but HMRC can ask to see them. A simple log with the date, start and end points, reason for the trip and miles driven is a sensible habit. Records must be kept for at least 5 years after the 31 January submission deadline for the tax year. For a 2025 to 2026 return sent on time, that means until at least the end of January 2032.</p>\n<h2>What to do now</h2>\n<ul><li>Add up your business miles for 6 April 2025 to 5 April 2026 and apply the 45p and 25p rates.</li><li>Check which method you used for the same vehicle in earlier years.</li><li>Take out any trips between home and your normal place of work.</li><li>Record miles from 6 April 2026 separately, ready for the 55p rate.</li></ul>\n<p>If you would like us to check your expenses or prepare your return before 31 January, get in touch with NextGen Chartered Accountant.</p>",
+ "sources": [
+  {
+   "title": "Simplified expenses if you're self-employed: vehicles (GOV.UK)",
+   "url": "https://www.gov.uk/simpler-income-tax-simplified-expenses/vehicles"
+  },
+  {
+   "title": "Simplified expenses if you're self-employed: overview (GOV.UK)",
+   "url": "https://www.gov.uk/simpler-income-tax-simplified-expenses"
+  },
+  {
+   "title": "Expenses if you're self-employed: car, van and travel expenses (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/travel"
+  },
+  {
+   "title": "Expenses if you're self-employed: overview (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed"
+  },
+  {
+   "title": "How long to keep your records (GOV.UK)",
+   "url": "https://www.gov.uk/self-employed-records/how-long-to-keep-your-records"
+  }
+ ],
+ "related": [
+  "self-assessment-tax-return",
+  "sole-trader-accounts",
+  "contractor-and-self-employed-accounting"
+ ]
+}

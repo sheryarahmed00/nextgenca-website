@@ -316,6 +316,29 @@ export async function partnerCcFor(env, to) {
     return r.results.map(x => x.email).filter(Boolean);
   } catch (e) { return []; }
 }
+// A plain, readable HTML copy of a text email. Mail providers trust a proper text + HTML email from a named firm
+// more than a bare text one; links keep their own nextgenca.co.uk address as the visible text (no hidden targets).
+const escHtml = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export function htmlFromText(text) {
+  const linkify = line => escHtml(line).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => {
+    const raw = u.replace(/&amp;/g, "&");
+    let label = raw;
+    try { const x = new URL(raw); label = x.host + (x.pathname === "/" ? "" : x.pathname); } catch (e) {}
+    return `<a href="${escHtml(raw)}" style="color:#14213d">${escHtml(label)}</a>`;
+  });
+  const blocks = String(text || "").replace(/\r/g, "").split(/\n{2,}/).map(b => {
+    const lines = b.split("\n");
+    if (lines.every(l => /^\s*[-•]\s+/.test(l))) return "<ul style=\"margin:0 0 14px;padding-left:20px\">" + lines.map(l => "<li>" + linkify(l.replace(/^\s*[-•]\s+/, "")) + "</li>").join("") + "</ul>";
+    return "<p style=\"margin:0 0 14px\">" + lines.map(linkify).join("<br>") + "</p>";
+  }).join("");
+  return `<!doctype html><html><body style="margin:0;padding:0;background:#f5f6f8"><div style="max-width:600px;margin:0 auto;padding:24px 20px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1f2933;background:#ffffff">${blocks}<hr style="border:0;border-top:1px solid #e4e7eb;margin:22px 0 12px"><p style="margin:0;font-size:12px;color:#6b7280">NextGen Chartered Accountant is the trading name of S. Ahmed ACA, a member firm of the Institute of Chartered Accountants in England and Wales (ICAEW). <a href="https://nextgenca.co.uk" style="color:#6b7280">nextgenca.co.uk</a></p></div></body></html>`;
+}
+// The sender shown to clients is the firm's name, at the address set in MAIL_FROM (default portal@nextgenca.co.uk).
+function senderOf(env) {
+  const m = String(env.MAIL_FROM || "").match(/<([^>]+)>/) || String(env.MAIL_FROM || "").match(/([^\s<>]+@[^\s<>]+)/);
+  return `NextGen Chartered Accountant <${m ? m[1] : "portal@nextgenca.co.uk"}>`;
+}
+
 // Client emails are copied to NOTIFY_EMAIL (Sheryar) so staff see what clients receive.
 // Emails that carry a login or reset code are never copied (opts.noCc), so nobody else can use the code.
 export async function sendEmail(env, to, subject, text, opts = {}) {
@@ -336,7 +359,9 @@ export async function sendEmail(env, to, subject, text, opts = {}) {
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, "content-type": "application/json" },
-    body: JSON.stringify(Object.assign({ from: env.MAIL_FROM || "NextGen Client Portal <portal@nextgenca.co.uk>", to: [to], cc, subject, text }, opts.html ? { html: opts.html } : {})),
+    // replies from clients go to a real mailbox that we read (and that the enquiries sync picks up)
+    body: JSON.stringify(Object.assign({ from: senderOf(env), to: [to], cc, subject, text, html: opts.html || htmlFromText(text) },
+      toStaff ? {} : { reply_to: [String(env.REPLY_TO || "info@nextgenca.co.uk").trim()] })),
   });
   if (!r.ok) console.log("email failed", r.status, await r.text());
   return r.ok;

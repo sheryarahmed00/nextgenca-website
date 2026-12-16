@@ -1,0 +1,65 @@
+{
+ "slug": "self-employed-allowable-expenses-what-you-can-claim",
+ "date": "2026-12-16",
+ "sort": "2026-12-16",
+ "label": "Guide · December 2026",
+ "title": "Self-employed expenses: what you can and cannot claim on your tax return",
+ "summary": "Claiming the right expenses lowers the profit you pay tax on. Here is what GOV.UK allows sole traders to claim, the costs that are often claimed by mistake, and how to split bills that are part personal.",
+ "tags": [
+  "Self Assessment",
+  "Sole traders",
+  "Expenses",
+  "HMRC"
+ ],
+ "body": "<p>If you are a sole trader or in a business partnership, allowable expenses come off your turnover before your taxable profit is worked out. GOV.UK gives a simple example: turnover of £40,000 with £10,000 of allowable expenses leaves a taxable profit of £30,000. With the 31 January deadline ahead, this is a good time to go through your costs for the year.</p>\n<h2>First, check the trading allowance</h2>\n<p>You cannot claim expenses if you use the £1,000 tax-free trading allowance. It is one or the other, so compare the two. If your actual costs are more than £1,000, claiming them will usually give you the lower profit.</p>\n<h2>What you can usually claim</h2>\n<ul><li><b>Office costs:</b> stationery, postage, printing, phone and internet bills.</li><li><b>Premises:</b> rent, business rates, water, power, insurance, security, repairs and maintenance.</li><li><b>Travel:</b> fuel, parking, vehicle insurance, repairs, train, bus, air and taxi fares, hotel rooms, and meals on overnight business trips.</li><li><b>Stock and materials:</b> goods for resale, raw materials and the direct costs of producing goods.</li><li><b>Staff:</b> salaries, bonuses, pensions, agency fees, subcontractors and employer's National Insurance.</li><li><b>Clothing:</b> uniforms, protective clothing and costumes for entertainers.</li><li><b>Professional and finance costs:</b> accountants and solicitors hired for business reasons, professional indemnity insurance, bank charges and interest on business loans.</li><li><b>Marketing:</b> advertising, mailshots and website costs.</li><li><b>Subscriptions and training:</b> trade journals, professional memberships related to your business, and courses that improve skills you use in it.</li></ul>\n<h2>What is often claimed by mistake</h2>\n<ul><li>Travel between home and work, and any parking or speeding fines.</li><li>Everyday clothes, even if you only wear them for work. A suit does not count.</li><li>Entertaining clients, suppliers or customers, including lunch during a work meeting.</li><li>The cost of preparing and submitting your own Self Assessment tax return.</li><li>The repayments on a loan or overdraft. The interest can be claimed, the amount you borrowed cannot.</li><li>Gym membership, charity donations and payments to political parties.</li><li>Training to start a new business, or to move into an area not directly related to your industry.</li><li>Money you take out of the business for yourself.</li></ul>\n<h2>Bills that are part business, part personal</h2>\n<p>You can claim only the business share. GOV.UK's example is a £200 mobile bill for the year, with £130 of personal calls and £70 of business calls: you claim £70. If you work from home, you need a reasonable way to divide the costs, such as the number of rooms you use or the hours you spend working there.</p>\n<h2>Equipment, vans and cars</h2>\n<p>How you claim for larger items depends on how you keep your accounts. Under the cash basis, things such as computers and printers are claimed as ordinary expenses. Under traditional accounting, they are claimed as capital allowances.</p>\n<p>Cars are the exception. Under the cash basis a car is claimed through capital allowances, and only if you are not using the flat rate for mileage (simplified expenses) instead.</p>\n<h2>Customers who never paid</h2>\n<p>With traditional accounting you can claim a bad debt if the amount was included in your turnover and you are sure it will not be recovered. With the cash basis there is nothing to claim, because you only record money you actually received.</p>\n<h2>Keep the proof</h2>\n<p>You do not send receipts with your tax return, but you must keep accurate records and show them to HMRC if asked. Before you file:</p>\n<ul><li>Go through your bank and card statements for the tax year and match each business cost to a receipt or invoice.</li><li>Take out anything personal, and note how you worked out any split.</li><li>Check that the same cost is not claimed twice, such as fuel on top of flat rate mileage.</li></ul>\n<p>These rules are for the self-employed. Limited companies follow different rules. If you would like us to review your expenses and prepare your tax return, get in touch.</p>",
+ "sources": [
+  {
+   "title": "Expenses if you're self-employed: overview (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed"
+  },
+  {
+   "title": "Office, property and equipment (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/office-property"
+  },
+  {
+   "title": "Car, van and travel expenses (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/travel"
+  },
+  {
+   "title": "Clothing expenses (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/clothing"
+  },
+  {
+   "title": "Staff expenses (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/staff"
+  },
+  {
+   "title": "Reselling goods (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/reselling-goods"
+  },
+  {
+   "title": "Legal and financial costs (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/legal-financial"
+  },
+  {
+   "title": "Marketing, entertainment and subscriptions (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/marketing-entertainment-subscriptions"
+  },
+  {
+   "title": "Subscriptions (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/subscriptions"
+  },
+  {
+   "title": "Training courses (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/training-courses"
+  },
+  {
+   "title": "How to claim (GOV.UK)",
+   "url": "https://www.gov.uk/expenses-if-youre-self-employed/how-to-claim"
+  }
+ ],
+ "related": [
+  "self-assessment-tax-return",
+  "bookkeeping-and-vat"
+ ]
+}

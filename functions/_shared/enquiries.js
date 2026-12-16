@@ -120,6 +120,50 @@ export function waitingSince(e) {
   const m = s >= f ? { at: e.sheryar_last_at, from: e.sheryar_last_from, mailbox: "Sheryar" } : { at: e.fiza_last_at, from: e.fiza_last_from, mailbox: "Fiza" };
   return m.from === "Client" ? m : null;
 }
+// Does this inbound email still need an answer from us? Automated mail and plain acknowledgements do not.
+const AUTO_SENDER = /^(no-?reply|do-?not-?reply|notifications?|notify|mailer-daemon|postmaster|bounces?|alerts?|automated|system)@/i;
+const AUTO_TEXT = /\b(verify your|verification (code|link|email)|confirm your (email|account|address)|activate your account|one[- ]time (code|password|passcode)|password reset|reset your password|unsubscribe|do not reply|please don't reply|this is an automated|automatically generated|order confirmation|payment receipt|receipt for your|has been merged|merge has been|account(s)? (have|has) been merged|your (ticket|case|request) (number|reference|id)|we have received your (request|enquiry|message))\b/i;
+const ASKS = /\?|\b(please (send|confirm|advise|let|call|ring|provide|share|update|check|review|reply|respond|explain|clarify|arrange|book|tell|help|issue|prepare|amend|correct|resend|chase)|could you|can you|would you|will you|are you able|let me know|let us know|kindly|i need|we need|i would like|i'd like|we would like|we'd like|is it possible|is there any|when (can|will|do|would)|how (do|can|much|long|would)|what (is|are|do|does|should|would)|which (one|option)|do you|does this|did you)\b/i;
+const ACK = /\b(thank|thanks|cheers|noted|great|perfect|lovely|brilliant|sounds good|will do|i('|’)ll|we('|’)ll|i will|we will|look(ing)? forward|on the (google )?meet|on the call|joined|got it|received|appreciate|no problem|no worries|all good|that's fine|that is fine|have a (good|great|lovely|nice)|merry christmas|happy (christmas|holidays|new year)|in the meantime|waiting (for|on)|i('|’)m waiting|we('|’)re waiting|will wait|bear with)\b/i;
+export function needsReply(subject, body, sender) {
+  const text = String(body || "").replace(/\s+/g, " ").trim();
+  const all = String(subject || "") + " " + text;
+  if (AUTO_SENDER.test(String(sender || ""))) return false;
+  if (AUTO_TEXT.test(all)) return false;
+  if (ASKS.test(text)) return true;               // a question or a request
+  if (ACK.test(text)) return false;               // thanks / noted / we'll come back to you / waiting on someone
+  return text.length > 0;                         // anything else written to us: treat as needing an answer
+}
+
+// The client's emails after our last reply (Gmail in either mailbox, a reply written in the portal, or a portal chat
+// message), and whether any of them still needs an answer. null = nothing to remind about.
+export async function pendingReply(env, e) {
+  const base = waitingSince(e);
+  if (!base) return null;
+  if (!base.mailbox) return Object.assign({ first: base.at }, base);       // website form never answered
+  const msgs = (await env.DB.prepare("SELECT at, side, sender, subject, body FROM enquiry_messages WHERE email = ? ORDER BY at DESC LIMIT 40").bind(e.email).all()).results;
+  if (!msgs.length) return Object.assign({ first: base.at }, base);
+  let ours = msgs.filter(m => m.side !== "Client").reduce((a, m) => (m.at > a ? m.at : a), "");
+  try { const o = await env.DB.prepare("SELECT MAX(created_at) AS t FROM enquiry_outbox WHERE email = ? AND status != 'failed'").bind(e.email).first(); if (o && o.t > ours) ours = o.t; } catch (x) {}
+  try {
+    const c = await env.DB.prepare("SELECT MAX(m.at) AS t FROM client_messages m JOIN clients c ON c.id = m.client_id WHERE lower(c.email) = lower(?) AND m.side = 'firm'").bind(e.email).first();
+    if (c && c.t > ours) ours = c.t;
+  } catch (x) {}
+  const after = msgs.filter(m => m.side === "Client" && m.at > ours);
+  if (!after.length) return null;
+  // emails already covered by "No reply needed" never count again; a newer one on the same thread does
+  const real = after.filter(m => !(e.nag_off && m.at <= e.nag_off)).filter(m => needsReply(m.subject, m.body, m.sender && /@/.test(m.sender) ? m.sender : e.email));
+  if (!real.length || AUTO_SENDER.test(e.email)) return null;
+  return { at: after[0].at, first: real[real.length - 1].at, mailbox: base.mailbox };
+}
+// The latest client email, used by "No reply needed" so every email up to now is covered.
+export async function latestClientAt(env, e) {
+  const w = waitingSince(e);
+  let at = w ? w.at : null;
+  try { const r = await env.DB.prepare("SELECT MAX(at) AS t FROM enquiry_messages WHERE email = ? AND side = 'Client'").bind(e.email).first(); if (r && r.t && (!at || r.t > at)) at = r.t; } catch (x) {}
+  return at;
+}
+
 export async function maybeNagWaiting(env, { force } = {}) {
   try {
     await ensureEnquirySchema(env);
@@ -139,12 +183,12 @@ export async function maybeNagWaiting(env, { force } = {}) {
     const stale = Object.keys(seen).filter(n => !(now - seen[n] < FRESH));
     const due = [];
     for (const e of r.results) {
-      const w = waitingSince(e); if (!w) continue;
+      const w = await pendingReply(env, e); if (!w) continue;
       // website form not answered: every mailbox must be up to date; an email: every mailbox too, as the reply may come from the other one
       if (stale.length) continue;
-      const age = now - Date.parse(w.at);
+      const age = now - Date.parse(w.first || w.at);
       if (!(age > NAG_HOURS * 3600000) || age > 7 * 864e5) continue;
-      if (e.nag_off === w.at) continue;
+      if (e.nag_off && e.nag_off >= w.at) continue;   // "No reply needed" covers every email up to that one
       if (e.nag_for === w.at && e.nag_sent_at && now - Date.parse(e.nag_sent_at) < NAG_HOURS * 3600000 - 5 * 60000) continue;
       due.push({ e, w, hours: Math.floor(age / 3600000) });
     }

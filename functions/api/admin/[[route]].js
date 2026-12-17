@@ -593,7 +593,7 @@ async function listClients(env, request) {
       (SELECT service FROM services sv WHERE sv.client_id = c.id ORDER BY sv.id DESC LIMIT 1) AS last_service,
       (SELECT p.name FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id WHERE pc.applicant_email = c.email ORDER BY pc.id DESC LIMIT 1) AS partner_name
     FROM clients c WHERE (? = '%%' OR lower(c.name) LIKE ? OR lower(c.email) LIKE ? OR lower(COALESCE(c.company,'')) LIKE ? OR CAST(c.client_no AS TEXT) = ?)
-    ORDER BY n_chat > 0 DESC, c.name COLLATE NOCASE LIMIT 500`).bind(like, like, like, like, q.replace(/^#|^no\.?\s*/i, "")).all();
+    ORDER BY c.client_no DESC, c.id DESC LIMIT 500`).bind(like, like, like, like, q.replace(/^#|^no\.?\s*/i, "")).all();
   return json({ items: r.results });
 }
 

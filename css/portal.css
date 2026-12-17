@@ -439,3 +439,6 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 }
 @media (min-width:1700px){ html{font-size:17px} body{font-size:17px} }
 @media (min-width:2200px){ html{font-size:18px} body{font-size:18px} }
+
+/* client number badge (#1 = our first client) */
+.cno{display:inline-block;min-width:2.2em;margin-right:7px;padding:1px 7px;border-radius:999px;background:#14213d;color:#fff;font-size:.72rem;font-weight:700;text-align:center;vertical-align:1px;letter-spacing:.02em}

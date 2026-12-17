@@ -85,7 +85,7 @@
     const r = await api("/api/admin/clients?q=" + encodeURIComponent($("search").value));
     $("clientList").replaceChildren(...(r.items.length ? r.items.map(c => el("button", {
       type: "button", "data-id": c.id, "aria-current": c.id === currentId ? "true" : "false", onclick: () => openClient(c.id),
-    }, el("b", {}, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), el("small", {}, c.email), el("small", {},
+    }, el("b", {}, c.client_no ? el("span", { class: "cno" }, "#" + c.client_no) : null, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), el("small", {}, c.email), el("small", {},
       (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : "")),
       c.paid_pence || c.last_service || c.wanted_service ? el("small", { class: "paid-line" }, (c.paid_pence ? "Paid " + gbp(c.paid_pence) : "Nothing recorded as paid") + " · " + (c.last_service || c.wanted_service || "")) : "", c.n_chat ? el("small", { class: "chat-new" }, "● " + c.n_chat + " new message" + (c.n_chat > 1 ? "s" : "")) : "", c.partner_name ? el("small", { class: "via-partner" }, "Partner: " + c.partner_name) : ""))
       : [el("p", { class: "muted", style: "padding:12px" }, "No clients yet.")]));
@@ -375,7 +375,7 @@
     const unpaid = d.invoices.filter(i => i.status === "unpaid").length;
     const head = el("div", { class: "card clienthead" },
       el("div", { class: "row", style: "justify-content:space-between;align-items:flex-start" },
-        el("div", {}, el("h2", { style: "margin:0" }, c.name), el("p", { class: "muted", style: "margin:4px 0 0" }, [c.company, c.email, c.phone].filter(Boolean).join(" · "))),
+        el("div", {}, el("h2", { style: "margin:0" }, c.client_no ? el("span", { class: "cno", style: "font-size:.8rem;vertical-align:3px" }, "#" + c.client_no) : null, c.name), el("p", { class: "muted", style: "margin:4px 0 0" }, [c.company, c.email, c.phone].filter(Boolean).join(" · "))),
         el("span", { class: "pill stage-" + c.stage }, STAGE[c.stage] || c.stage)),
       el("div", { class: "kpis" },
         el("div", {}, el("b", {}, d.services.filter(x => !["Completed", "Submitted"].includes(x.status)).length), el("span", {}, "Open work")),
@@ -386,7 +386,7 @@
       (d.partnerCases || []).length ? el("p", { class: "via-partner-box" }, el("b", {}, "Partner client: " + d.partnerCases[0].partner_name), " · ",
         d.partnerCases.map(x => x.ref + " " + x.service + " (" + x.status + ")").join(" · "),
         el("br"), el("small", {}, "Sent to us by this partner firm. Every order, with the partner's notes and messages, is listed under \"Partner orders\" below.")) : "",
-      el("p", { class: "muted", style: "margin:10px 0 0;font-size:.82rem" }, "Client since " + date(c.created_at),
+      el("p", { class: "muted", style: "margin:10px 0 0;font-size:.82rem" }, (c.client_no ? "Client #" + c.client_no + " · " : "") + "Client since " + date(c.created_at),
         c.referrer_name ? [" · 🎁 Referred by ", el("a", { href: "#", onclick: ev => { ev.preventDefault(); openClient(c.referred_by); } }, c.referrer_name)] : [" · ", el("button", { class: "linkbtn", type: "button", onclick: async () => {
           const em = prompt("Who recommended " + c.name + "? Enter that client's email.\n\nThey will earn the referral cashback when " + c.name + " pays their first invoice.");
           if (!em) return;

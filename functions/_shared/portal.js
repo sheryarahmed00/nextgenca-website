@@ -515,3 +515,29 @@ export async function nextCertRef(env) {
   const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM documents WHERE ref LIKE ?").bind(`NGCA-CERT-${year}-%`).first();
   return `NGCA-CERT-${year}-${String((r.n || 0) + 1).padStart(4, "0")}`;
 }
+
+// Client number: every client gets a permanent number in the order they first came to us (the first client is 1).
+// It belongs to the client record, which is one per email, so a client who comes back with the same email keeps
+// the same number. Numbers are never reused. New clients get theirs the next time a list is opened.
+let clientNoReady = false;
+export async function ensureClientNumbers(env) {
+  try {
+    if (!clientNoReady) {
+      try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN client_no INTEGER").run(); } catch (e) {}
+      await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS i_clients_no ON clients(client_no)").run();
+      clientNoReady = true;
+    }
+    // order: when we first heard from them (first quote or enquiry for that email, if earlier than the client record)
+    let todo;
+    try {
+      todo = (await env.DB.prepare(`SELECT c.id, MIN(c.created_at,
+          COALESCE((SELECT MIN(q.created_at) FROM quotes q WHERE lower(q.email) = lower(c.email)), c.created_at),
+          COALESCE((SELECT MIN(COALESCE(e.form_at, e.created_at)) FROM enquiries e WHERE lower(e.email) = lower(c.email)), c.created_at)) AS first_seen
+        FROM clients c WHERE c.client_no IS NULL ORDER BY first_seen, c.id`).all()).results;
+    } catch (e) { todo = (await env.DB.prepare("SELECT id FROM clients WHERE client_no IS NULL ORDER BY created_at, id").all()).results; }
+    for (const c of todo) {
+      await env.DB.prepare("UPDATE clients SET client_no = (SELECT COALESCE(MAX(client_no), 0) + 1 FROM clients) WHERE id = ? AND client_no IS NULL").bind(c.id).run();
+    }
+  } catch (e) { console.log("client numbers", e && e.message); }
+}
+

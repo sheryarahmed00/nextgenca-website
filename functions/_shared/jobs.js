@@ -52,8 +52,9 @@ const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim
 
 export async function listJobs(env) {
   await ensure(env);
+  try { const { ensureClientNumbers } = await import("./portal.js"); await ensureClientNumbers(env); } catch (e) {}
   const q = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results; } catch (e) { console.log("jobs", e && e.message); return []; } };
-  const invs = await q(`SELECT i.*, c.name, c.company, c.email, c.phone, e.service AS e_service, e.period AS e_period, e.scope, e.status AS letter, e.signed_at
+  const invs = await q(`SELECT i.*, c.name, c.client_no, c.company, c.email, c.phone, e.service AS e_service, e.period AS e_period, e.scope, e.status AS letter, e.signed_at
     FROM invoices i JOIN clients c ON c.id = i.client_id LEFT JOIN engagements e ON e.id = i.engagement_id
     WHERE i.status = 'paid' ORDER BY i.paid_at DESC LIMIT 400`);
   if (!invs.length) return { items: [], stages: JOB_STAGES, counts: {}, pipeline: await pipeline(env, []) };
@@ -168,7 +169,7 @@ export async function listJobs(env) {
     return {
       timeline: tl, deliver_days: qt ? qt.deliver_days : null, promise_date: promise, promise_how: promiseHow, promise_left: promiseLeft,
       took_days: doneAt ? days(since, Date.parse(doneAt)) : null,
-      id: i.id, invoice: i.number, client_id: i.client_id, client: i.name, company: i.company, email: i.email, phone: i.phone,
+      id: i.id, invoice: i.number, client_id: i.client_id, client_no: i.client_no, client: i.name, company: i.company, email: i.email, phone: i.phone,
       service: i.e_service || i.description.split(" · ")[0].split(" — ")[0], period: i.e_period || (work[0] && work[0].period) || null,
       description: i.description, scope: cleanScope(i.scope) || null,
       docs_reminded_at: m && m.docs_reminded_at || null, docs_reminded_n: m && m.docs_reminded_n || 0, amount_pence: i.amount_pence, amount: gbp(i.amount_pence), paid_at: since, paid_method: i.paid_method,

@@ -10,8 +10,7 @@ import {
   checkUpload, sniffOk, downloadResponse, nowIso, sendEmail, storeUpload,
   getSettings, renderLetter, sha256, nextInvoiceNumber, parsePence, gbp,
   SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, smartChecklist, addChecklist, DEFAULT_LETTER, files, randomToken, hmac, FIRM_DOC_TYPES, ensureDocExtras, nextCertRef,
-  isAdminEmail,
-} from "../../_shared/portal.js";
+  isAdminEmail, ensureClientNumbers } from "../../_shared/portal.js";
 import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
 
 
@@ -582,6 +581,7 @@ async function deleteContact(env, request, s, id) {
 async function listClients(env, request) {
   await ensurePartnerSchema(env); await ensureChat(env);
   await clientsFromPaidEnquiries(env, request);
+  await ensureClientNumbers(env);
   const q = cleanText(new URL(request.url).searchParams.get("q"), 100).toLowerCase();
   const like = "%" + q.replace(/[%_]/g, "") + "%";
   const r = await env.DB.prepare(`SELECT c.*,
@@ -592,8 +592,8 @@ async function listClients(env, request) {
       (SELECT COALESCE(SUM(amount_pence),0) FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid') AS paid_pence,
       (SELECT service FROM services sv WHERE sv.client_id = c.id ORDER BY sv.id DESC LIMIT 1) AS last_service,
       (SELECT p.name FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id WHERE pc.applicant_email = c.email ORDER BY pc.id DESC LIMIT 1) AS partner_name
-    FROM clients c WHERE (? = '%%' OR lower(c.name) LIKE ? OR lower(c.email) LIKE ? OR lower(COALESCE(c.company,'')) LIKE ?)
-    ORDER BY n_chat > 0 DESC, c.name COLLATE NOCASE LIMIT 500`).bind(like, like, like, like).all();
+    FROM clients c WHERE (? = '%%' OR lower(c.name) LIKE ? OR lower(c.email) LIKE ? OR lower(COALESCE(c.company,'')) LIKE ? OR CAST(c.client_no AS TEXT) = ?)
+    ORDER BY n_chat > 0 DESC, c.name COLLATE NOCASE LIMIT 500`).bind(like, like, like, like, q.replace(/^#|^no\.?\s*/i, "")).all();
   return json({ items: r.results });
 }
 
@@ -616,6 +616,7 @@ async function createClient(env, request, s) {
 }
 
 async function getClient(env, id, request) {
+  await ensureClientNumbers(env);
   await ensureDocExtras(env);
   try { await backfillKyc(env, request, id); } catch (e) { console.log("kyc backfill failed", e && e.message); }
   await ensureDueSchema(env);

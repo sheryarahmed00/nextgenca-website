@@ -46,7 +46,7 @@
     $("jobsTabs").replaceChildren(...tabs.map(([k, l, n]) => el("button", { type: "button", class: "btn small" + (k === tab ? "" : " line"), style: "margin:0 6px 6px 0", onclick: () => { tab = k; show(); } }, l + " (" + n + ")")));
     const q = $("jobsSearch").value.trim().toLowerCase();
     let rows = data.items.filter(j => (tab === "active" ? j.stage !== "Done" : j.stage === tab) &&
-      (!q || [j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
+      (!q || ["#" + j.client_no, j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
     const key = { promise: j => j.promise_date || "9999", due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
     rows = rows.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
     const total = rows.reduce((t, j) => t + j.amount_pence, 0);
@@ -127,7 +127,7 @@
     const nextShort = j.next.length > 110 ? j.next.slice(0, 107) + "…" : j.next;
     const summary = el("button", { type: "button", class: "jb-sum", "aria-expanded": isOpen ? "true" : "false", onclick: () => { if (openIds.has(j.id)) openIds.delete(j.id); else openIds.add(j.id); show(); } },
       el("span", { class: "jb-sum-main" },
-        el("b", {}, j.client + (j.company ? " · " + j.company : "")),
+        el("b", {}, j.client_no ? el("span", { class: "cno", title: "Client number " + j.client_no + " (the order clients first came to us)" }, "#" + j.client_no) : null, j.client + (j.company ? " · " + j.company : "")),
         el("span", { class: "muted" }, j.service + (j.period ? " · " + j.period : "") + " · " + j.amount + " · paid " + date(j.paid_at) + ((j.tasks || []).length ? " · tasks " + (j.tasks.length - j.tasks_open) + "/" + j.tasks.length + " done" : ""))),
       el("span", { class: "jb-sum-prog" }, mini, el("small", {}, j.stage)),
       el("span", { class: "jb-sum-tags" },

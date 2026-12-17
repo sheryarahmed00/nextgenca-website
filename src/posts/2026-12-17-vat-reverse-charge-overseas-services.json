@@ -1,0 +1,30 @@
+{
+ "slug": "vat-reverse-charge-overseas-services-april-2027",
+ "date": "2026-12-17",
+ "sort": "2026-12-15",
+ "label": "HMRC update · 15 December 2026",
+ "title": "Buying services from abroad? Overseas suppliers may have to charge you UK VAT from April 2027",
+ "summary": "From 1 April 2027, UK businesses that are not VAT registered should expect overseas suppliers to add UK VAT to affected services. VAT-registered businesses carry on with the reverse charge. Here is what HMRC has confirmed.",
+ "tags": [
+  "VAT",
+  "Small business",
+  "Sole traders",
+  "HMRC"
+ ],
+ "body": "<p>On 15 December 2026 HMRC published Revenue and Customs Brief 17 (2026). It explains a change to how VAT works when a UK business buys services from a supplier based overseas. The change was announced at Budget 2026 and is due to start on <b>1 April 2027</b>, as long as the legislation completes its passage through Parliament.</p>\n<h2>How it works now</h2>\n<p>The \"reverse charge\" means the UK customer, not the overseas supplier, accounts for UK VAT on a service bought from abroad.</p>\n<p>If your business is not VAT registered, HMRC says you must currently include the value of these overseas services when you work out whether you need to register for VAT, subject to the general place of supply rules. If you stay below the registration threshold, no VAT is accounted for on those purchases. HMRC says this gives overseas suppliers an advantage over UK competitors, and the reform is meant to remove it.</p>\n<h2>What changes on 1 April 2027</h2>\n<p>The business to business reverse charge will only apply where the UK customer is VAT registered and the place of supply is the UK. In practice:</p>\n<ul><li><b>You are VAT registered:</b> you keep accounting for the VAT yourself under the reverse charge, where the relevant conditions are met.</li><li><b>You are not VAT registered:</b> the overseas supplier becomes responsible for charging any UK VAT that is due and paying it to HMRC.</li></ul>\n<h2>Not every overseas service will carry UK VAT</h2>\n<p>HMRC is clear that the reform does not mean every service supplied from overseas to a UK customer attracts UK VAT. It still depends on the place of supply and on how that type of service is treated for VAT.</p>\n<h2>If you are not VAT registered</h2>\n<p>This is the group most likely to notice a difference, because any VAT the supplier charges is added to the bill. HMRC's own policy paper expects prices to rise for these customers. We suggest you:</p>\n<ul><li>Go through your bank and card statements and list the services you buy from suppliers based outside the UK.</li><li>Ask each main supplier whether they expect to charge UK VAT from 1 April 2027, and whether their quoted price will include it.</li><li>Look at contracts and subscriptions that run past that date.</li><li>Build the possible extra cost into your 2027 budget and your own prices.</li><li>Until the change starts, keep counting overseas services in your VAT registration check where the current rules require it.</li></ul>\n<h2>If you are VAT registered</h2>\n<p>HMRC's advice is to make sure your overseas suppliers have your UK VAT registration details, and to carry on following the existing rules. Your VAT number is how a supplier will know the reverse charge applies. Without it, you could be charged UK VAT on the invoice by mistake.</p>\n<h2>If you run an overseas business selling to the UK</h2>\n<p>You may need to register for UK VAT if you supply services to UK businesses that are not VAT registered. The normal UK registration threshold does not help here. HMRC says overseas businesses with no UK establishment must register and account for UK VAT from their first taxable supply in the UK. It suggests reviewing your UK customer records, working out whether you need to register, and planning your invoicing and accounting systems.</p>\n<h2>What is still to be confirmed</h2>\n<ul><li><b>Wholly exempt businesses:</b> HMRC has been asked whether the change covers exempt businesses that only have to register because of the reverse charge. It is considering this and will update the brief.</li><li><b>Work that spans the start date:</b> the brief does not set out rules for contracts or invoices that straddle 1 April 2027.</li><li><b>Detailed guidance:</b> HMRC says more will be published before the change.</li></ul>\n<p>There is nothing to file or pay today because of this change, but it is worth knowing which overseas suppliers you rely on. If you are unsure whether you should be VAT registered, or how to treat an overseas invoice, get in touch.</p>",
+ "sources": [
+  {
+   "title": "Revenue and Customs Brief 17 (2026): VAT reverse charge on services received from abroad (HMRC, 15 December 2026)",
+   "url": "https://www.gov.uk/government/publications/revenue-and-customs-brief-17-2026-vat-reverse-charge-on-services-received-from-abroad/vat-reverse-charge-on-services-received-from-abroad"
+  },
+  {
+   "title": "Reform of the business to business reverse charge for supplies of services from overseas (HMRC policy paper, 28 October 2026)",
+   "url": "https://www.gov.uk/government/publications/reverse-charge-on-supplies-received-from-abroad/reform-of-the-business-to-business-reverse-charge-for-supplies-of-services-from-overseas"
+  }
+ ],
+ "related": [
+  "bookkeeping-and-vat",
+  "hmrc-registrations",
+  "uk-company-non-resident-director-guide"
+ ]
+}

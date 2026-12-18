@@ -1,0 +1,34 @@
+{
+ "slug": "e-invoicing-vat-registered-businesses-april-2029",
+ "date": "2026-12-18",
+ "sort": "2026-12-16",
+ "label": "HMRC Agent Update · 16 December 2026",
+ "title": "E-invoicing from April 2029: a PDF by email will not count for VAT-registered businesses",
+ "summary": "From 1 April 2029, VAT-registered businesses will have to send and receive VAT invoices to each other as e-invoices. HMRC has also reminded agents that a related consultation closes on 20 January 2027. Here is what is confirmed and what is not.",
+ "tags": [
+  "VAT",
+  "E-invoicing",
+  "Small business",
+  "HMRC"
+ ],
+ "body": "<p>In its Agent Update of 16 December 2026, HMRC reminded advisers that a consultation linked to e-invoicing closes on <b>20 January 2027</b>. Behind it is a much bigger change. From <b>1 April 2029</b>, VAT-registered businesses will have to issue and receive VAT invoices as e-invoices, unless an exemption applies. The government published its roadmap for this on 28 October 2026.</p>\n<h2>What an e-invoice is</h2>\n<p>The roadmap describes e-invoicing as the exchange of structured invoice data directly between the buyer's and supplier's financial systems. In plain terms, your software sends the invoice straight into your customer's software, with nobody retyping it.</p>\n<p>Invoices shared as digital files but not as structured data are not e-invoices. That means these do not count:</p>\n<ul><li>A PDF attached to an email</li><li>A word-processed invoice</li><li>An image, such as a JPEG or a photo of a paper invoice</li></ul>\n<h2>Who is affected</h2>\n<ul><li><b>VAT-registered businesses selling to other VAT-registered businesses in the UK.</b> This includes companies, partnerships and sole traders, as well as charities and public bodies that are registered for VAT.</li><li><b>Buyers as well as sellers.</b> You will need to be able to receive e-invoices, not only send them.</li></ul>\n<p>VAT invoices are not required when you sell to a consumer. Businesses that are not VAT registered can choose to use e-invoicing, but the requirement is aimed at VAT-registered ones.</p>\n<p>Limited exemptions are expected, including for people who are digitally excluded.</p>\n<h2>How it will work</h2>\n<p>The UK will adopt Peppol as its core framework. This lets businesses that use different software exchange invoices through certified access points, so you and your customer should not need the same package.</p>\n<p>On cost, the roadmap says several software providers have committed to including e-invoicing in their core package at no additional cost, and that many small and medium-sized businesses will not need separate software. Larger firms with complex systems may face more cost.</p>\n<h2>What the consultation is about</h2>\n<p>The consultation closing in January is not about whether e-invoicing goes ahead. It asks whether selected data from e-invoices could one day be shared with HMRC, which is called digital reporting. HMRC says no decision has been taken to introduce it, there is no preferred model, and businesses do not need to do anything in anticipation.</p>\n<p>If you have a view on the benefits, costs or risks for a small business, you can reply by email to digitalreportingconsultation@hmrc.gov.uk or through the online survey on GOV.UK. You do not have to answer every question.</p>\n<h2>The dates to know</h2>\n<ul><li><b>20 January 2027:</b> the digital reporting consultation closes.</li><li><b>Spring 2027:</b> the government plans to consult on e-invoicing standards.</li><li><b>October 2027 to April 2028:</b> the key requirements are due to be confirmed, including scope and exemptions. The government does not plan to change them after April 2028.</li><li><b>1 April 2029:</b> the requirement starts.</li></ul>\n<h2>What we suggest for now</h2>\n<p>There is no need to buy anything today, because the detailed requirements are still to be confirmed. A few simple steps will make the move easier:</p>\n<ul><li>If you still make invoices in a word processor or spreadsheet, think about moving to accounting software over the next year or two.</li><li>Ask your software provider whether e-invoicing will be part of your current plan.</li><li>Keep customer and supplier records tidy, including legal names and VAT numbers.</li><li>Before signing a long contract for new invoicing software, ask how it will handle e-invoices.</li></ul>\n<p>If you would like help choosing or setting up accounting software, get in touch.</p>",
+ "sources": [
+  {
+   "title": "Issue 150 of Agent Update (HMRC, 16 December 2026)",
+   "url": "https://www.gov.uk/government/publications/agent-update-issue-150/issue-150-of-agent-update"
+  },
+  {
+   "title": "Roadmap for e-invoicing implementation (GOV.UK, 28 October 2026)",
+   "url": "https://www.gov.uk/government/publications/e-invoicing-implementation-roadmap/roadmap-for-e-invoicing-implementation"
+  },
+  {
+   "title": "E-invoicing digital reporting consultation (HMRC, 28 October 2026)",
+   "url": "https://www.gov.uk/government/consultations/e-invoicing-digital-reporting/e-invoicing-digital-reporting-consultation-on-the-future-use-of-e-invoicing-digital-reporting"
+  }
+ ],
+ "related": [
+  "bookkeeping-and-vat",
+  "vat-registration-and-returns",
+  "accounting-software-setup"
+ ]
+}

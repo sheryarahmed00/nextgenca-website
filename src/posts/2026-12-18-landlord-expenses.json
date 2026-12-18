@@ -1,0 +1,38 @@
+{
+ "slug": "landlord-expenses-what-you-can-claim-tax-return",
+ "date": "2026-12-18",
+ "sort": "2026-12-18",
+ "label": "Guide · December 2026",
+ "title": "Landlord expenses: what you can claim on your tax return, and how mortgage interest works",
+ "summary": "Repairs, agent fees and insurance come off your rental income. Improvements do not, and mortgage interest on a home you let is handled differently. Here is what GOV.UK says landlords can claim before the 31 January deadline.",
+ "tags": [
+  "Landlords",
+  "Self Assessment",
+  "Expenses",
+  "HMRC"
+ ],
+ "body": "<p>If you let out property in your own name, you pay tax on the profit: your rent less the expenses you are allowed to claim. With the Self Assessment deadline on 31 January 2027, here is how to sort your costs. This guide is for individual landlords, not limited companies.</p>\n<h2>Do you need to report your rent?</h2>\n<ul><li>The first £1,000 a year of rental income is tax-free. This is the property allowance.</li><li>If your rental income is more than £1,000 and up to £2,500 a year, GOV.UK says to contact HMRC.</li><li>You must report it on a tax return if it is more than £2,500 after allowable expenses, or more than £10,000 before them.</li></ul>\n<p>If you claim the £1,000 allowance you cannot deduct any expenses as well, so compare the two first.</p>\n<h2>What you can usually claim</h2>\n<p>The cost must be wholly and exclusively for the rental business, and paid by you:</p>\n<ul><li>General maintenance and repairs</li><li>Letting agent, management and accountant's fees</li><li>Buildings, contents and public liability insurance</li><li>Council tax, water, gas and electricity</li><li>Ground rent and service charges</li><li>Cleaning, gardening and similar services</li><li>Legal fees for lets of a year or less, or for renewing a lease for less than 50 years</li><li>Advertising for tenants, stationery and business phone calls</li><li>The business share of vehicle running costs</li></ul>\n<h2>Repair or improvement?</h2>\n<p>A repair puts something back to its original condition, and you can claim it. An improvement is capital spending, and you cannot claim it against rent.</p>\n<ul><li><b>Repairs:</b> replacing roof tiles blown off in a storm, fixing a broken boiler, redecorating between tenants.</li><li><b>Not repairs:</b> an extension, a security system where there was none before, or a new kitchen of a higher specification.</li></ul>\n<p>Work to make a derelict or unfit property ready to let is also capital. Keep the paperwork for these costs, because they may matter for capital gains tax when you sell.</p>\n<h2>Replacing furniture and appliances</h2>\n<p>You cannot claim the first set of furnishings, but you can claim when you replace items such as beds, sofas, carpets and fridges provided for your tenants. The claim is limited to the cost of a similar item. GOV.UK's example is a £550 sofa bed replacing a sofa, where a similar new sofa would have cost £400: you claim £400. Take off anything you received for the old item.</p>\n<h2>Mortgage interest</h2>\n<p>This is the one to watch. If you let a home as an individual, you cannot deduct mortgage interest from your rent. Instead, your tax bill is reduced by 20% of the <b>lowest</b> of these:</p>\n<ul><li>Your finance costs for the year, plus any brought forward</li><li>Your property profits, after any losses brought forward</li><li>Your income above the personal allowance, not counting savings and dividend income</li></ul>\n<p>So if the interest is the lowest figure, £5,000 of interest takes £1,000 off your tax bill. If one of the other two is lower, the unused finance costs are carried forward to later years. The reduction cannot create a refund.</p>\n<p>Because the interest is not taken off your profit, your taxable income can look higher than the cash you actually kept. Only the interest counts, never the part of the payment that repays the loan.</p>\n<h2>Joint owners and losses</h2>\n<ul><li>Married couples and civil partners who live together are usually taxed in equal shares. If you own unequal shares, you can declare this to HMRC and be taxed on that basis.</li><li>Other joint owners are normally taxed on the share they own.</li><li>Profits and losses on your UK properties are added together. An overall loss can normally only be set against future profits of the same rental business.</li></ul>\n<h2>Holiday lets</h2>\n<p>The special tax rules for furnished holiday lettings ended on 6 April 2025 for income tax. They do not apply to your 2025 to 2026 return.</p>\n<h2>Before you file</h2>\n<ul><li>Match each cost to a receipt, invoice or bank entry.</li><li>Ask your lender for a statement showing the interest only.</li><li>Separate repairs from improvements.</li><li>Leave out anything an insurer or a tenant's deposit paid for.</li><li>Keep your records for at least 5 years after the 31 January deadline for that tax year.</li></ul>\n<p>If you would like us to prepare your landlord tax return, get in touch.</p>",
+ "sources": [
+  {
+   "title": "Work out your rental income when you let property (GOV.UK)",
+   "url": "https://www.gov.uk/guidance/income-tax-when-you-rent-out-a-property-working-out-your-rental-income"
+  },
+  {
+   "title": "Renting out your property: paying tax and National Insurance (GOV.UK)",
+   "url": "https://www.gov.uk/renting-out-a-property/paying-tax"
+  },
+  {
+   "title": "Tax relief for residential landlords: how it's worked out (GOV.UK)",
+   "url": "https://www.gov.uk/guidance/changes-to-tax-relief-for-residential-landlords-how-its-worked-out-including-case-studies"
+  },
+  {
+   "title": "Issue 150 of Agent Update: Self Assessment deadline (HMRC, 16 December 2026)",
+   "url": "https://www.gov.uk/government/publications/agent-update-issue-150/issue-150-of-agent-update"
+  }
+ ],
+ "related": [
+  "landlord-tax-return",
+  "self-assessment-tax-return",
+  "capital-gains-tax"
+ ]
+}

@@ -20,7 +20,8 @@ export async function onRequestPost({ request, env }) {
     if (!email || email.endsWith("@nextgenca.co.uk")) return bad("Enter a valid email.");
     const name = enqText(b.name, 120), phone = enqText(b.phone, 40), service = enqText(b.service, 150);
     const heard = enqText(b["How did you hear about us?"] === "Other" ? b["Other source"] : b["How did you hear about us?"], 150);
-    const extra = [b.type ? "Client type: " + enqText(b.type, 80) : "", heard ? "Heard about us: " + heard : ""].filter(Boolean).join("\n");
+    const ad = enqText(b["Ad source"], 150);
+    const extra = [b.type ? "Client type: " + enqText(b.type, 80) : "", heard ? "Heard about us: " + heard : "", ad ? "Ad source: " + ad : ""].filter(Boolean).join("\n");
     const query = enqBody([String(b.message || "").trim(), extra].filter(Boolean).join("\n\n"), 6000);
     if (!name || !query) return bad("Please fill in the form.");
     const now = nowIso();

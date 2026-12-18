@@ -921,6 +921,7 @@ footer a:hover{color:#fff}
       <input type="hidden" name="_subject" value="New website enquiry - NextGen">
       <input type="hidden" name="_template" value="table">
       <p hidden><label for="f-hp">Leave this empty<input id="f-hp" name="_honey" tabindex="-1" autocomplete="off"></label></p>
+      <input type="hidden" id="f-adsrc" name="Ad source" value="">
       <div class="two">
         <label for="f-name">Your name<input id="f-name" name="name" autocomplete="name" required></label>
         <label for="f-email">Email<input id="f-email" name="email" type="email" autocomplete="email" required></label>
@@ -1083,6 +1084,7 @@ document.getElementById("enquiry").addEventListener("submit", e => {
     enquiryOtherSource.focus();
     return;
   }
+  try { const a = JSON.parse(localStorage.getItem("ng_ad_src") || "null"); const el = document.getElementById("f-adsrc"); if (el) el.value = (a && a.v && Date.now() - a.t < 60 * 864e5) ? a.v : ""; } catch (err) {}
   btn.disabled = true;
   note.textContent = "Sending your enquiry.";
   // save a copy straight into our own system as well, so nothing depends on the email arriving

@@ -1,3 +1,15 @@
+// Ad source tracking: when a visitor arrives from an ad link (utm_source or gclid),
+// remember it for 60 days so the enquiry form can say the lead came from the ad.
+(function () {
+  try {
+    var q = new URLSearchParams(location.search);
+    var src = q.get("utm_source"), gclid = q.get("gclid");
+    if (!src && !gclid) return;
+    var label = gclid && !src ? "google_ads" : src;
+    var v = [label, q.get("utm_campaign"), q.get("utm_term")].filter(Boolean).join(" / ").slice(0, 150);
+    localStorage.setItem("ng_ad_src", JSON.stringify({ v: v, t: Date.now() }));
+  } catch (e) {}
+})();
 // NextGen app: makes every page installable (Chrome shows "Install" in the address bar)
 // and shows an "Install NextGen app" button when the browser allows installing.
 // The installed app opens the client portal.

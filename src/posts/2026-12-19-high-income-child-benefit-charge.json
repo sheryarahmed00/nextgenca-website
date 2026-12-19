@@ -1,0 +1,50 @@
+{
+ "slug": "high-income-child-benefit-charge-31-january-2027",
+ "date": "2026-12-19",
+ "sort": "2026-12-19",
+ "label": "Guide · December 2026",
+ "title": "Child Benefit and income over £60,000: how to pay the charge, and why 31 January matters",
+ "summary": "If you or your partner earned over £60,000 in 2025 to 2026 and received Child Benefit, some of it may have to be paid back. You can do this through your tax code without a tax return, but only until 31 January 2027.",
+ "tags": [
+  "Child Benefit",
+  "Self Assessment",
+  "PAYE",
+  "HMRC"
+ ],
+ "body": "<p>If you or your partner received Child Benefit and one of you had income over £60,000, some or all of it may have to be paid back through the High Income Child Benefit Charge. For the 2025 to 2026 tax year there is a date to watch: after <b>31 January 2027</b> you can no longer choose to pay that year's charge through your tax code.</p>\n<h2>Who has to pay</h2>\n<ul><li>The charge applies if your individual income, or your partner's, is over <b>£60,000</b>. This is the threshold for tax years from 2024 to 2025 onwards.</li><li>It is based on each person's own income, not the household total. Two partners on £59,000 each do not pay it.</li><li>If you are both over £60,000, whoever has the higher income pays.</li></ul>\n<p>A partner is someone you are married to, in a civil partnership with, or living with as if you were, and not permanently separated from. If you moved in together or separated during the year, only the time together counts.</p>\n<h2>How much it is</h2>\n<p>You pay back 1% of the Child Benefit for every £200 of income over £60,000. Over £80,000, you pay all of it back. So on £64,000 you pay back 20%, and on £70,000 you pay back 50%.</p>\n<h2>The income that counts</h2>\n<p>HMRC uses <b>adjusted net income</b>. This is your total taxable income, including savings interest and dividends, less certain reliefs and before the personal allowance. Company directors should add dividends to salary before assuming they are under the limit.</p>\n<p>Two things can bring the figure down:</p>\n<ul><li><b>Pension contributions.</b> Where your pension provider has claimed basic rate relief for you, take off £1.25 for every £1 you paid in. Contributions paid before tax relief come off in full.</li><li><b>Gift Aid donations.</b> Take off £1.25 for every £1 you gave.</li></ul>\n<p>For example, with taxable income of £62,000 and £2,000 paid into such a pension, you take off £2,500. That gives £59,500, and no charge.</p>\n<h2>Two ways to pay for 2025 to 2026</h2>\n<p><b>Through your tax code (PAYE).</b> HMRC changes your tax code and the charge is collected from your pay or pension. You can use this if:</p>\n<ul><li>you do not need to send a tax return for any other reason, such as being self-employed, and</li><li>you set it up on or before 31 January 2027.</li></ul>\n<p>Have your adjusted net income ready, plus your partner's income and National Insurance number if they received the Child Benefit. You cannot save your progress.</p>\n<p><b>Through Self Assessment.</b> You must use a tax return if you already need to send one for another reason, or if it is after 31 January 2027. Include the Child Benefit that you or your partner received between 6 April 2025 and 5 April 2026. The online return and any tax due must both reach HMRC by 31 January 2027.</p>\n<p>The normal date to register for Self Assessment for 2025 to 2026 was 5 October 2026. GOV.UK warns that you may get a penalty if you need to pay through Self Assessment and do not register, or if you leave Child Benefit off your return.</p>\n<h2>Should you stop the payments?</h2>\n<p>You can opt out of receiving Child Benefit so there is no charge to pay in future. GOV.UK points out reasons to keep the claim itself open:</p>\n<ul><li>You can still get National Insurance credits, which count towards your State Pension.</li><li>Your child gets a National Insurance number shortly before they turn 16, without having to apply.</li></ul>\n<p>Opting out does not cancel the past. You still owe the charge for each tax year up to the date the payments stop.</p>\n<h2>What to do before 31 January</h2>\n<ul><li>Work out adjusted net income for both partners for 6 April 2025 to 5 April 2026.</li><li>Check how much Child Benefit was paid in the year, and to whom.</li><li>If one of you is over £60,000, decide which route applies and set it up by 31 January 2027.</li><li>If income for this tax year is heading over £60,000, look at the figures before 5 April 2027.</li></ul>\n<p>If you would like us to work out your adjusted net income or prepare your tax return, get in touch.</p>",
+ "sources": [
+  {
+   "title": "High Income Child Benefit Charge: overview (GOV.UK)",
+   "url": "https://www.gov.uk/child-benefit-tax-charge"
+  },
+  {
+   "title": "Pay the charge through PAYE (GOV.UK)",
+   "url": "https://www.gov.uk/child-benefit-tax-charge/pay-tax-charge-paye"
+  },
+  {
+   "title": "Pay the charge through Self Assessment (GOV.UK)",
+   "url": "https://www.gov.uk/child-benefit-tax-charge/pay-tax-charge-self-assessment"
+  },
+  {
+   "title": "Opt out of Child Benefit payments (GOV.UK)",
+   "url": "https://www.gov.uk/child-benefit-tax-charge/stop-child-benefit"
+  },
+  {
+   "title": "If your circumstances change (GOV.UK)",
+   "url": "https://www.gov.uk/child-benefit-tax-charge/your-circumstances-change"
+  },
+  {
+   "title": "Personal Allowances: adjusted net income (GOV.UK)",
+   "url": "https://www.gov.uk/guidance/adjusted-net-income"
+  },
+  {
+   "title": "How to fill in your tax return, 2025 to 2026 notes (HMRC, SA150)",
+   "url": "https://assets.publishing.service.gov.uk/media/6a9ea8a5df4246cf45e469e0/SA150_Notes_2026.pdf"
+  }
+ ],
+ "related": [
+  "self-assessment-tax-return",
+  "director-salary-and-dividends",
+  "hmrc-letters-and-penalties"
+ ]
+}

@@ -4,7 +4,7 @@ import { invoiceData, invoicePageResponse } from "../../_shared/invoice-doc.js";
 import { ensureDueSchema } from "../../_shared/reminders.js";
 import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, clientIp, isAdminEmail, rateLimit, audit,
-  randomCode, hmac, safeEqual, createSession, getSession, destroySession, sessionCookie, sendEmail,
+  randomCode, randomToken, hmac, safeEqual, createSession, getSession, destroySession, sessionCookie, sendEmail,
   checkUpload, sniffOk, downloadResponse, nowIso, getSettings, storeUpload, gbp,
   SERVICES, OTP_TTL_MS, OTP_MAX_ATTEMPTS, SESSION_MAX_MS, files, ensureDocExtras,
 } from "../../_shared/portal.js";
@@ -12,7 +12,7 @@ import { plansFor, planCheckout, SUB_LABEL } from "../../_shared/monthly.js";
 import { stripePost, stripePing, bizCardRate, bizCardFee, ddFee } from "../../_shared/stripe.js";
 import { letterFor, diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
 
-const GENERIC_SENT = { ok: true, message: "If this email is registered with NextGen and has no password set yet, a 6-digit code is on its way (it expires in 10 minutes). If you have already set a password, log in with your password and authenticator code instead." };
+const GENERIC_SENT = { ok: true, message: "If this email is registered with NextGen and has no password set yet, an email is on its way: tap the sign-in link in it, or type the 6-digit code here (both expire in 10 minutes). If you have already set a password, log in with your password and authenticator code instead." };
 
 import { partnerOfEmail } from "../../_shared/partners.js";
 import { associateOfEmail } from "../../_shared/associates.js";
@@ -30,6 +30,7 @@ export async function onRequest(context) {
 
     if (route === "login/request" && m === "POST") return await loginRequest(env, request);
     if (route === "login/verify" && m === "POST") return await loginVerify(env, request);
+    if (route === "login/link" && m === "POST") return await loginLink(env, request);
     if (route === "logout" && m === "POST") {
       await destroySession(env, request);
       return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
@@ -205,13 +206,18 @@ async function loginRequest(env, request, knownEmail) {
   }
   const code = randomCode();
   const now = Date.now();
+  // A one-tap sign-in link goes with the code: phones open email links inside the mail app, and switching apps to
+  // copy a code loses that page. The link works once, for the same 10 minutes, and only from this email.
+  const linkToken = randomToken(24);
+  try { await env.DB.prepare("ALTER TABLE otps ADD COLUMN link_hash TEXT").run(); } catch (e) {}
   await env.DB.batch([
     env.DB.prepare("UPDATE otps SET used = 1 WHERE email = ? AND used = 0").bind(email),
-    env.DB.prepare("INSERT INTO otps (email, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?)")
-      .bind(email, await hmac(env, `o:${email}:${code}`), now + OTP_TTL_MS, now),
+    env.DB.prepare("INSERT INTO otps (email, code_hash, expires_at, created_at, link_hash) VALUES (?, ?, ?, ?, ?)")
+      .bind(email, await hmac(env, `o:${email}:${code}`), now + OTP_TTL_MS, now, await hmac(env, `l:${linkToken}`)),
   ]);
+  const link = `${env.SITE_URL || "https://nextgenca.co.uk"}/portal?signin=${linkToken}`;
   await sendEmail(env, email, `Your NextGen login code: ${code}`,
-    `Your NextGen Chartered Accountant client portal login code is:\n\n${code}\n\nIt expires in 10 minutes and works once.\n\nIf you did not ask for this code, you can ignore this email. Nobody can log in without it.\n\nNextGen Chartered Accountant\nhttps://nextgenca.co.uk`, { noCc: true });
+    `Tap this link to sign in to your NextGen client portal straight away:\n\n${link}\n\nOr enter this code on the login page:\n\n${code}\n\nThe link and the code work once and expire in 10 minutes.\n\nIf you did not ask to sign in, you can ignore this email. Nobody can log in without it.\n\nNextGen Chartered Accountant\nhttps://nextgenca.co.uk`, { noCc: true });
   await audit(env, request, email, "login_code_sent");
   return json(GENERIC_SENT);
 }
@@ -234,7 +240,25 @@ async function loginVerify(env, request) {
   await env.DB.prepare("UPDATE otps SET attempts = attempts + 1 WHERE id = ?").bind(otp.id).run();
   if (!safeEqual(await hmac(env, `o:${email}:${code}`), otp.code_hash)) return fail("That code is not right. Please check and try again.");
   await env.DB.prepare("UPDATE otps SET used = 1 WHERE id = ?").bind(otp.id).run();
+  return finishLogin(env, request, email, fail);
+}
 
+// One-tap sign-in from the login email (see loginRequest).
+async function loginLink(env, request) {
+  const { token } = await body(request);
+  const t = String(token || "").trim();
+  if (!/^[a-f0-9]{48}$/.test(t)) return bad("This sign-in link is not valid. Please ask for a new one.", 400);
+  if (!(await rateLimit(env, "ip-link:" + clientIp(request), 20, 15 * 60 * 1000))) return bad("Too many attempts. Please wait 15 minutes.", 429);
+  let otp = null;
+  try { otp = await env.DB.prepare("SELECT * FROM otps WHERE link_hash = ? ORDER BY id DESC LIMIT 1").bind(await hmac(env, `l:${t}`)).first(); } catch (e) {}
+  if (!otp || otp.used || otp.expires_at < Date.now()) return bad("This sign-in link has expired or was already used. Please ask for a new one.", 401);
+  await env.DB.prepare("UPDATE otps SET used = 1 WHERE id = ?").bind(otp.id).run();
+  const fail = async (msg) => { await audit(env, request, otp.email, "login_failed", msg); return bad(msg, 401); };
+  await audit(env, request, otp.email, "login_link_used");
+  return finishLogin(env, request, otp.email, fail);
+}
+
+async function finishLogin(env, request, email, fail) {
   let role = "client", clientId = null;
   if (isAdminEmail(env, email)) role = "admin";
   else {
@@ -599,6 +623,7 @@ async function acceptQuote(env, request, token) {
   if (!b.consent) return bad("Please tick the box to agree to our privacy notice.");
   const q = await findQuote(env, token);
   if (!q) return bad("This quote link is not valid. Please ask us for a new one.", 404);
+  const wasOpen = q.status === "sent" || q.status === "viewed";
   if (!["sent", "viewed", "accepted"].includes(q.status)) {
     const why = { expired: "This quote has expired.", withdrawn: "This quote was withdrawn.", replaced: "A newer quote has been sent to you. Please use the latest email.", invoiced: "This quote has already been accepted. Please log in to your portal." };
     return bad((why[q.status] || "This quote is no longer open.") + " Contact us if you need help.", 410);
@@ -659,6 +684,14 @@ async function acceptQuote(env, request, token) {
   let secured = null;
   try { secured = await env.DB.prepare("SELECT enabled FROM client_auth WHERE client_id = ? AND enabled = 1").bind(c.id).first(); } catch (e) {}
   if (secured) return json({ ok: true, email: q.email, next: "password", message: (q.kind === "invite" ? "Thank you." : "Thank you, your quote is accepted.") + " Log in with your password and authenticator code to continue." });
+  // The quote link was emailed to this address, so on accepting it the client goes straight into the portal
+  // (no code to fetch from the mail app). Only at acceptance or within 24 hours of it; after that, normal login.
+  const acceptedAt = q.accepted_at ? Date.parse(q.accepted_at) : 0;
+  if (!isAdminEmail(env, q.email) && c.active !== 0 && (wasOpen || (acceptedAt && Date.now() - acceptedAt < 24 * 3600 * 1000))) {
+    const token = await createSession(env, request, q.email, "client", c.id);
+    await audit(env, request, q.email, "login_from_quote", q.number);
+    return json({ ok: true, email: q.email, signedIn: true }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
+  }
   const res = await loginRequest(env, request, q.email);
   if (res.status !== 200) return res;
   return json({ ok: true, email: q.email, message: "Thank you. We have emailed a 6-digit code to " + q.email + " to open your portal. If you already set a password, log in with it instead." });

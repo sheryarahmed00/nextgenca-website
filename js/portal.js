@@ -10,6 +10,18 @@
     tabs($("authTabs"));
     // "#signup" or a friend's referral link opens the sign-up tab
     if (location.hash === "#signup" || new URLSearchParams(location.search).get("ref")) document.querySelector('[data-tab="tSignup"]').click();
+    // one-tap sign-in link from the login email
+    const si = new URLSearchParams(location.search).get("signin");
+    if (si) {
+      history.replaceState(null, "", "/portal");
+      try {
+        const r = await api("/api/portal/login/link", { method: "POST", body: { token: si } });
+        if (r.role === "admin") { location.replace("/portal-admin"); return; }
+        if (r.role === "partner") { location.replace("/partner"); return; }
+        if (r.role === "associate") { location.replace("/associate"); return; }
+        await afterLogin(); return;
+      } catch (e) { show("stepEmail"); msg($("emailMsg"), e.message + " Enter your email below and we will send a new one."); }
+    }
     const qt = new URLSearchParams(location.search).get("quote");
     if (qt && await openQuote(qt)) return;
     try {
@@ -82,6 +94,7 @@
     try {
       const r = await api("/api/portal/quote/" + quoteToken + "/accept", { method: "POST", body: Object.assign(withLetter ? { consent: true, letter_agree: true, letter_name: f.elements.letter_name.value.trim() } : { consent: true }, window.NG && window.NG.ref() ? { ref: window.NG.ref() } : {}) });
       history.replaceState(null, "", "/portal");
+      if (r.signedIn) { currentEmail = r.email; await afterLogin(); busy(f, false); return; }
       if (r.next === "password") { $("pEmail").value = r.email; show("stepEmail"); msg($("passMsg"), r.message, true); $("pPass").focus(); }
       else toCode(r.email, r.message);
     } catch (e) { msg($("quoteMsg"), e.message); }

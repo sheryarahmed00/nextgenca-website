@@ -10,7 +10,7 @@ import {
 } from "../../_shared/portal.js";
 import { plansFor, planCheckout, SUB_LABEL } from "../../_shared/monthly.js";
 import { stripePost, stripePing, bizCardRate, bizCardFee, ddFee } from "../../_shared/stripe.js";
-import { letterFor, diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
+import { letterFor, diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, acceptedQuoteFor, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
 
 const GENERIC_SENT = { ok: true, message: "If this email is registered with NextGen and has no password set yet, an email is on its way: tap the sign-in link in it, or type the 6-digit code here (both expire in 10 minutes). If you have already set a password, log in with your password and authenticator code instead." };
 
@@ -369,6 +369,18 @@ async function kyc(env, request, s) {
   if (!(have.id && have.address)) return json({ ok: true, have, done: false });
   await env.DB.prepare("UPDATE clients SET stage = 'review' WHERE id = ?").bind(s.client_id).run();
   await audit(env, request, s.email, "kyc_submitted");
+  // No waiting for staff: with an accepted quote the client goes straight on to sign the letter and pay.
+  // Staff still look at the ID photos afterwards (email below).
+  try {
+    const q = await acceptedQuoteFor(env, c.id, c.email);
+    if (q) {
+      await quoteEvent(env, q.id, "id_uploaded", "photos, moved on without waiting");
+      const fresh = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(c.id).first();
+      const r = await invoiceFromQuote(env, request, fresh, q, s.email, false);
+      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `ID uploaded: ${c.name} – please check the photos`, `${c.name} <${c.email}> uploaded photo ID and proof of address for ${q.number} (${q.service}).\n\nThey have moved straight on to ${q.kind === "invite" ? "their portal" : "sign the engagement letter and pay the invoice"}${r && r.invoice ? " (" + r.invoice + ")" : ""}. Please look at the ID photos when you can: client file → Documents.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+      return json({ ok: true, have, done: true });
+    }
+  } catch (e) { console.log("auto next step after ID failed", e && e.message); await env.DB.prepare("UPDATE clients SET stage = 'review' WHERE id = ?").bind(s.client_id).run(); }
   if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `ID ready to check: ${c.name}`, `${c.name} <${c.email}> uploaded photo ID and proof of address for "${c.wanted_service}".\n\nCheck and approve: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
   return json({ ok: true, have, done: true });
 }

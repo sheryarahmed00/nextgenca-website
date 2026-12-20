@@ -100,6 +100,8 @@ export async function maybeRunReminders(env, request) {
     try { const { runChase } = await import("./chase.js"); await runChase(env, request); } catch (e) { console.log("chase failed", e && e.message); }
     // automatic quote follow-ups and the morning summary for staff
     try { const { runDaily } = await import("./extras.js"); await runDaily(env, request); } catch (e) { console.log("daily extras failed", e && e.message); }
+    // daily self-check of every client-facing part, emailed to Sheryar
+    try { const { runHealth, sendHealth } = await import("./health.js"); await sendHealth(env, request, await runHealth(env, request)); } catch (e) { console.log("health check failed", e && e.message); }
   } catch (e) { console.log("reminders failed", e && e.message); }
 }
 

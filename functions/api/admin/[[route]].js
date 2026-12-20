@@ -116,6 +116,13 @@ export async function onRequest(context) {
     if ((x = route.match(/^clients\/(\d+)\/chat\/topics$/)) && m === "GET") return json({ items: await chatTopics(env, Number(x[1]), "firm") });
     // AI draft for staff: a reply to read, edit and send yourself, plus suggested prices from the rate card. Never sent, never saved.
     if (route === "ai/status" && m === "GET") return json({ on: aiReady(env) });
+    if (route === "health" && m === "GET") {
+      const { runHealth, sendHealth, healthText } = await import("../../_shared/health.js");
+      const r = await runHealth(env, request);
+      if (new URL(request.url).searchParams.get("email") === "1") await sendHealth(env, request, r);
+      if (new URL(request.url).searchParams.get("format") === "text" || (request.headers.get("accept") || "").includes("text/html")) return new Response(healthText(r), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      return json(r);
+    }
     if ((x = route.match(/^clients\/(\d+)\/chat\/suggest$/)) && m === "POST") {
       if (!aiReady(env)) return bad("AI is not switched on yet. In Cloudflare: Pages → nextgenca-website → Settings → Bindings → Add → Workers AI, name it AI, then redeploy.", 503);
       if (!(await rateLimit(env, "ai:" + s.email, 60, 60 * 60 * 1000))) return bad("Too many AI drafts this hour. Please wait a little.", 429);

@@ -133,7 +133,7 @@ export async function onRequest(context) {
           conversation: msgs.map(v => ({ who: v.side === "client" ? "Client" : "NextGen", text: v.body })) });
         await audit(env, request, s.email, "ai_draft", `chat client#${c.id}`);
         return json(r);
-      } catch (e) { console.log("ai draft", e && e.message); return bad("The AI could not write a draft just now (the free daily allowance may be used up). Please write the reply yourself.", 503); }
+      } catch (e) { console.log("ai draft", e && e.message); return json({ error: "The AI could not write a draft just now (the free daily allowance may be used up). Please write the reply yourself.", detail: String(e && e.message || e).slice(0, 300) }, 503); }
     }
     // a photo, PDF or voice note in the chat
     if ((x = route.match(/^clients\/(\d+)\/chat\/attach$/)) && m === "POST") {

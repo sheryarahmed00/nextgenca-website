@@ -1,7 +1,7 @@
 // AI help for staff only (Cloudflare Workers AI, free daily allowance). Nothing here ever sends anything or is
 // shown to a client: it returns a DRAFT and a price suggestion that a staff member reads, edits and sends themselves.
 // Needs the "AI" Workers AI binding on the Pages project (Settings → Bindings). Without it aiReady() is false.
-const MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash"]; // both on the Workers Free plan
+const MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"]; // both on the Workers Free plan
 export const aiReady = env => !!(env.AI || env.AI_TEST_URL);
 
 // Close price / lowest / monthly, from the rate schedule (Dec 2026). Prices come from this table, never from the model.
@@ -41,7 +41,7 @@ async function run(env, system, user) {
       const r = await env.AI.run(model, { messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: 500, temperature: 0.3 });
       const text = typeof r === "string" ? r : r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || "";
       if (String(text).trim()) return String(text);
-    } catch (e) { last = e; }
+    } catch (e) { last = new Error(model + ": " + (e && e.message || e)); console.log("ai model failed", String(last.message)); }
   }
   throw last || new Error("The AI gave no answer.");
 }

@@ -344,7 +344,7 @@ function senderOf(env) {
 // Emails that carry a login or reset code are never copied (opts.noCc), so nobody else can use the code.
 export async function sendEmail(env, to, subject, text, opts = {}) {
   const staff = String(env.NOTIFY_EMAIL || "").trim().toLowerCase();
-  const toStaff = isAdminEmail(env, String(to).toLowerCase()) || String(to).toLowerCase() === staff;
+  const toStaff = !!opts.toStaff || isAdminEmail(env, String(to).toLowerCase()) || String(to).toLowerCase() === staff;
   let cc = !opts.noCc && staff && !toStaff ? [staff] : undefined;
   // Clients sent to us by a partner firm: the firm's owner/logins are copied on every email while the case is open.
   if (!opts.noCc && !toStaff) {
@@ -365,7 +365,7 @@ export async function sendEmail(env, to, subject, text, opts = {}) {
     body: JSON.stringify(Object.assign({ from: senderOf(env), to: [to], cc, subject,
       text: toStaff || opts.html ? text : text.replace(/\s+$/, "") + "\n\n--\n" + signatureText(),
       html: opts.html || htmlFromText(text, { noSignature: toStaff }) },
-      toStaff ? {} : { reply_to: [String(env.REPLY_TO || "info@nextgenca.co.uk").trim()] })),
+      opts.replyTo ? { reply_to: [String(opts.replyTo).trim()] } : toStaff ? {} : { reply_to: [String(env.REPLY_TO || "info@nextgenca.co.uk").trim()] })),
   });
   if (!r.ok) console.log("email failed", r.status, await r.text());
   return r.ok;

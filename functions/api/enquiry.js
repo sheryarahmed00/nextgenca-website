@@ -1,6 +1,6 @@
 // POST /api/enquiry  – the website enquiry form saves straight into the portal (Enquiries & Calls),
 // at the same moment it is emailed through FormSubmit. Public, so: same-site only, honeypot, strict limits.
-import { json, bad, ensureSchema, rateLimit, clientIp, nowIso } from "../_shared/portal.js";
+import { json, bad, ensureSchema, rateLimit, clientIp, nowIso, sendEmail } from "../_shared/portal.js";
 import { ensureEnquirySchema, enqEmail, enqText, enqBody } from "../_shared/enquiries.js";
 
 export async function onRequestPost({ request, env }) {
@@ -31,7 +31,15 @@ export async function onRequestPost({ request, env }) {
           service = COALESCE(excluded.service, enquiries.service), query = excluded.query,
           form_at = COALESCE(enquiries.form_at, excluded.form_at), updated_at = excluded.updated_at`)
       .bind(email, name, phone, service, query, now, now, now).run();
-    return json({ ok: true });
+    // Our own email to the team (FormSubmit is no longer relied on). Reply goes straight to the visitor.
+    const to = String(env.ENQUIRY_EMAIL || "info@nextgenca.co.uk").trim();
+    const siteUrl = env.SITE_URL || "https://nextgenca.co.uk";
+    try {
+      await sendEmail(env, to, `Website enquiry from ${name}${service ? " – " + service : ""}`,
+        `Name: ${name}\nEmail: ${email}\nPhone: ${phone || "-"}\nService: ${service || "-"}\n\n${query}\n\nIt is also in the portal: ${siteUrl}/portal-admin (Enquiries)\nReply to this email to answer ${name} directly.`,
+        { toStaff: true, noCc: true, replyTo: email });
+    } catch (e) { console.log("enquiry email failed", e && e.message); }
+    return json({ ok: true, saved: true });
   } catch (e) {
     console.log("enquiry form failed", e && e.message);
     return json({ ok: true });   // never block the visitor: the email copy still goes through FormSubmit

@@ -1,0 +1,38 @@
+{
+ "slug": "change-self-assessment-tax-return-after-filing-31-january-2027",
+ "date": "2026-12-20",
+ "sort": "2026-12-20",
+ "label": "Guide · December 2026",
+ "title": "Made a mistake on your tax return? You have until 31 January 2027 to change the 2024 to 2025 one",
+ "summary": "You can usually correct a Self Assessment return within 12 months of the filing deadline. For 2024 to 2025 that means 31 January 2027. Here is how to do it, and what to do if you are too late.",
+ "tags": [
+  "Self Assessment",
+  "Tax refunds",
+  "Deadlines",
+  "HMRC"
+ ],
+ "body": "<p>Found a missing invoice, an expense you forgot to claim or a wrong figure on a Self Assessment return you have already sent? You can usually fix it yourself, but there is a time limit. For the 2024 to 2025 tax year, GOV.UK says you will usually need to make the change by <b>31 January 2027</b>. That is the same day the 2025 to 2026 online return is due, so it is easy to miss.</p>\n<h2>The 12-month rule</h2>\n<p>You can correct a return within 12 months of the Self Assessment deadline. In practice:</p>\n<ul><li><b>2024 to 2025 return:</b> change it by 31 January 2027.</li><li><b>2025 to 2026 return:</b> once filed, you will usually have until 31 January 2028.</li><li><b>2023 to 2024 and earlier:</b> the normal window has usually closed, and you have to write to HMRC instead.</li></ul>\n<p>The limit can be later if HMRC issued your notice to file late.</p>\n<h2>How to change a return online</h2>\n<p>You must wait 3 days (72 hours) after filing before you can update it. Then:</p>\n<ul><li>Sign in to your HMRC online account and, from \"Your tax account\", choose \"Self Assessment account\".</li><li>Choose \"More Self Assessment details\", then \"At a glance\", then \"Tax return options\".</li><li>Pick the tax year, go into the return, make the corrections and file it again.</li></ul>\n<p>If you filed with commercial software, make the change through that software or ask the provider. If the software cannot do it, contact HMRC. If you use Making Tax Digital for Income Tax, you update the return in your compatible software.</p>\n<h2>If you filed on paper</h2>\n<p>Download a new return or ask HMRC for one, and send the corrected pages to the address on your Self Assessment paperwork. Write \"amendment\" on each page, and include your name and Unique Taxpayer Reference (UTR).</p>\n<h2>What happens to your bill</h2>\n<p>If you amend online, you see the new bill straight away. Within 3 days your statement also shows the difference from the old bill and any interest. The change can affect your payments on account too, so check those figures before you pay in January.</p>\n<p>If you have paid too much, you may be able to claim a refund. If you owe more, it is better to correct it early. HMRC's own guidance says a penalty may be chargeable where extra tax is due because of carelessness, but that early disclosure can in some cases reduce it to nothing.</p>\n<h2>If you have missed the 12 months</h2>\n<p>You then need to write to HMRC. There are two situations.</p>\n<p><b>You paid too little.</b> Tell HMRC which tax year you are correcting, why you think you paid too little and how much you think you underpaid. Sign the letter.</p>\n<p><b>You paid too much.</b> You can claim <b>overpayment relief</b> up to 4 years after the end of the tax year it relates to. For 2022 to 2023, that means by 5 April 2027. Your letter must include:</p>\n<ul><li>that you are making a claim for overpayment relief</li><li>the tax year, why you think you paid too much and how much you overpaid</li><li>whether you have previously appealed against the same payment</li><li>a signed declaration that the details are correct and complete to the best of your information and belief.</li></ul>\n<p>HMRC will reject the claim if any of this is missing. An accountant can help you prepare it, but you must sign the declaration yourself. Keep your evidence, as HMRC may ask for it later.</p>\n<h2>What to do before 31 January</h2>\n<ul><li>While you have your records out for 2025 to 2026, look back over your 2024 to 2025 return.</li><li>Check for income that was left out, such as bank interest, dividends, rent or a second job.</li><li>Check for expenses or reliefs you were entitled to but did not claim.</li><li>Make any 2024 to 2025 change by 31 January 2027, and leave time to sort out online access.</li></ul>\n<p>If you would like us to review a return you have already sent, or make the correction for you, get in touch.</p>",
+ "sources": [
+  {
+   "title": "Self Assessment tax returns: if you need to change your return (GOV.UK)",
+   "url": "https://www.gov.uk/self-assessment-tax-returns/corrections"
+  },
+  {
+   "title": "Returns: claims to overpayment relief (HMRC Self Assessment Manual, SAM124040)",
+   "url": "https://www.gov.uk/hmrc-internal-manuals/self-assessment-manual/sam124040"
+  },
+  {
+   "title": "Taxpayer amendments (HMRC Enquiry Manual, EM1906)",
+   "url": "https://www.gov.uk/hmrc-internal-manuals/enquiry-manual/em1906"
+  },
+  {
+   "title": "Understand your Self Assessment tax bill: payments on account (GOV.UK)",
+   "url": "https://www.gov.uk/understand-self-assessment-bill/payments-on-account"
+  }
+ ],
+ "related": [
+  "self-assessment-tax-return",
+  "hmrc-letters-and-penalties",
+  "sole-trader-accounts"
+ ]
+}

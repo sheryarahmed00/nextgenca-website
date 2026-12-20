@@ -304,9 +304,10 @@ async function dashboard(env, s) {
   return json({
     client: client.results[0], services: services.results, documents: documents.results.filter(d => !d.category.startsWith("kyc")),
     kycCount: documents.results.filter(d => d.category.startsWith("kyc")).length,
+    kycHave: { id: documents.results.some(d => d.category === "kyc_id"), address: documents.results.some(d => d.category === "kyc_address") },
     orders: orders.results, engagements: engagements.results.map(e => ({ id: e.id, service: e.service, period: e.period, fee_pence: e.fee_pence, letter_text: e.letter_text, letter_hash: e.letter_hash, status: e.status, signed_name: e.signed_name, signed_at: e.signed_at, created_at: e.created_at, revised_at: e.revised_at || null })), invoices: inv,
     checklist: checklist.results.filter(c => !c.engagement_id || paidEng.has(c.engagement_id)),
-    bank, serviceList: SERVICES, kycAuto: diditOn(env),
+    bank, serviceList: SERVICES, kycAuto: await kycAutoOn(env),
     plans: await (async () => { try { const st = await getSettings(env); return (await plansFor(env, s.client_id)).filter(p => p.status !== "cancelled" || p.months_paid).map(p => ({ id: p.id, service: p.service, amount_pence: p.amount_pence, status: p.status, label: SUB_LABEL[p.status], method: p.method, months_paid: p.months_paid, last_paid_at: p.last_paid_at, note: p.note, dd_fee_pence: ddFee(st, p.amount_pence), card_fee_pence: bizCardFee(st, p.amount_pence) })); } catch (e) { return []; } })(),
   });
 }
@@ -348,22 +349,37 @@ async function kyc(env, request, s) {
   files(env);
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(s.client_id).first();
   if (c.stage !== "kyc") return bad("Your ID has already been received.");
-  if (!(await rateLimit(env, "kyc:" + s.client_id, 10, 24 * 60 * 60 * 1000))) return bad("Too many uploads today.", 429);
+  if (!(await rateLimit(env, "kyc:" + s.client_id, 20, 24 * 60 * 60 * 1000))) return bad("Too many uploads today.", 429);
   const form = await request.formData();
+  // The two files can come together or one at a time (each is saved as soon as it is picked).
   const kycFiles = [["id_file", "kyc_id", "Photo ID"], ["address_file", "kyc_address", "Proof of address"]];
   const checked = [];
   for (const [field, cat, title] of kycFiles) {
     const f = form.get(field);
+    if (!f || typeof f === "string" || !f.size) continue;
     const chk = checkUpload(f);
     if (chk.error) return bad(title + ": " + chk.error);
     if (!(await sniffOk(f, chk.ext))) return bad(title + ": this file does not look like a real photo or PDF.");
     checked.push({ f, chk, cat, title });
   }
+  if (!checked.length) return bad("Please choose a photo or PDF.");
   for (const x of checked) await storeUpload(env, request, { clientId: s.client_id, file: x.f, chk: x.chk, title: x.title, category: x.cat, by: "client" });
+  const have = await kycHave(env, s.client_id);
+  await audit(env, request, s.email, "kyc_file", checked.map(x => x.cat).join(","));
+  if (!(have.id && have.address)) return json({ ok: true, have, done: false });
   await env.DB.prepare("UPDATE clients SET stage = 'review' WHERE id = ?").bind(s.client_id).run();
   await audit(env, request, s.email, "kyc_submitted");
   if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `ID ready to check: ${c.name}`, `${c.name} <${c.email}> uploaded photo ID and proof of address for "${c.wanted_service}".\n\nCheck and approve: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
-  return json({ ok: true });
+  return json({ ok: true, have, done: true });
+}
+async function kycHave(env, clientId) {
+  const r = (await env.DB.prepare("SELECT DISTINCT category FROM documents WHERE client_id = ? AND category IN ('kyc_id','kyc_address')").bind(clientId).all()).results.map(x => x.category);
+  return { id: r.includes("kyc_id"), address: r.includes("kyc_address") };
+}
+// Automatic ID check switched off for a day when Didit refuses (e.g. out of credits): clients get the photo upload instead.
+async function kycAutoOn(env) {
+  if (!diditOn(env)) return false;
+  try { return !(env.DOCS_KV && await env.DOCS_KV.get("didit_off")); } catch (e) { return true; }
 }
 
 async function signAgreement(env, request, s) {
@@ -562,15 +578,25 @@ async function checkout(env, request, s, id) {
 
 // ---------- automatic ID check (Didit) ----------
 async function kycStart(env, request, s) {
-  if (!diditOn(env)) return bad("Automatic ID check is not available. Please upload photos instead.");
+  if (!(await kycAutoOn(env))) return json({ error: "Please upload a photo of your ID below instead.", fallback: true }, 400);
   if (!(await rateLimit(env, "kycstart:" + s.client_id, 6, 24 * 60 * 60 * 1000))) return bad("Too many attempts today. Please upload photos instead.", 429);
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(s.client_id).first();
   if (c.stage !== "kyc") return bad("Your ID has already been received.");
   let url;
   try { url = await diditStart(env, c, new URL(request.url).origin); }
   catch (e) {
-    await audit(env, request, s.email, "kyc_auto_failed", String(e && e.message || e).slice(0, 400));
-    return bad("The automatic ID check could not start just now. Please try again in a few minutes, or use 'Upload photos' below.", 400);
+    const why = String(e && e.message || e);
+    await audit(env, request, s.email, "kyc_auto_failed", why.slice(0, 400));
+    // Didit out of credits or the key refused: stop offering it for a day and tell the firm once.
+    if (/credit|top up|40[123]/i.test(why) && env.DOCS_KV) {
+      try {
+        if (!(await env.DOCS_KV.get("didit_off"))) {
+          await env.DOCS_KV.put("didit_off", "1", { expirationTtl: 24 * 3600 });
+          if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, "Automatic ID check paused (Didit)", `Didit refused an ID check: ${why.slice(0, 300)}\n\nClients now see the simple photo upload instead for the next 24 hours. Top up at https://business.didit.me if you want the automatic check back.`);
+        }
+      } catch (x) {}
+    }
+    return json({ error: "Please upload a photo of your ID below instead.", fallback: true }, 400);
   }
   await audit(env, request, s.email, "kyc_auto_started", "didit");
   return json({ url });

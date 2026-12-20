@@ -236,21 +236,32 @@
   $("kycAutoBtn").addEventListener("click", async ev => {
     ev.target.disabled = true; msg($("kycAutoMsg"), "");
     try { const r = await api("/api/portal/kyc/start", { method: "POST" }); location.href = r.url; }
-    catch (e) { msg($("kycAutoMsg"), e.message); ev.target.disabled = false; }
+    catch (e) { // automatic check not available: go straight to the simple photo upload
+      ev.target.disabled = false; window.__manualKyc = true;
+      $("kycAuto").classList.add("hide"); $("kycForm").classList.remove("hide");
+      msg($("kycMsg"), "Please add a photo of your ID and of a recent bill below. Each one is sent as soon as you choose it.", true);
+      $("kycForm").scrollIntoView({ behavior: "smooth" });
+    }
   });
   $("kycManualLink").addEventListener("click", ev => {
     ev.preventDefault(); window.__manualKyc = true; $("kycForm").classList.remove("hide"); $("kycForm").scrollIntoView({ behavior: "smooth" });
   });
 
-  $("kycForm").addEventListener("submit", async ev => {
-    ev.preventDefault();
-    const f = ev.target; msg($("kycMsg"), "");
-    if (!$("kId").files[0] || !$("kAddr").files[0]) { msg($("kycMsg"), "Please add both photos."); return; }
-    busy(f, true);
-    try { await api("/api/portal/kyc", { method: "POST", body: new FormData(f) }); await loadDash(); window.scrollTo(0, 0); }
-    catch (e) { msg($("kycMsg"), e.message); }
-    busy(f, false);
-  });
+  // Each KYC file is sent as soon as it is picked: no "both at once" needed.
+  async function sendKyc(input) {
+    if (!input.files[0]) return;
+    const lab = input.closest(".big-file"), sm = lab.querySelector("small");
+    const fd = new FormData(); fd.append(input.name, input.files[0]);
+    sm.textContent = "Sending…"; msg($("kycMsg"), "");
+    try {
+      const r = await api("/api/portal/kyc", { method: "POST", body: fd });
+      sm.textContent = "✓ Received"; lab.classList.add("has");
+      if (r.done) { await loadDash(); window.scrollTo(0, 0); }
+      else msg($("kycMsg"), r.have && r.have.id ? "Thank you, ID received. Now add the proof of address." : "Thank you, received. Now add your passport or driving licence.", true);
+    } catch (e) { sm.textContent = "Not sent – tap to try again"; lab.classList.remove("has"); input.value = ""; msg($("kycMsg"), e.message); }
+  }
+  ["kId", "kAddr"].forEach(id => $(id).addEventListener("change", () => sendKyc($(id))));
+  $("kycForm").addEventListener("submit", ev => { ev.preventDefault(); });
 
   // ---------- step 3 and 4 cards ----------
   function copyRow(label, value) {
@@ -516,6 +527,9 @@
     $("steps").classList.toggle("hide", !onboarding);
     [...$("steps").children].forEach((li, i) => { const n = i + 1; li.className = n < now ? "done" : n === now ? "now" : ""; });
     $("kycBox").classList.toggle("hide", c.stage !== "kyc");
+    if (c.stage === "kyc" && data.kycHave) [["kId", data.kycHave.id], ["kAddr", data.kycHave.address]].forEach(([id, ok]) => {
+      if (!ok) return; const lab = $(id).closest(".big-file"); lab.classList.add("has"); lab.querySelector("small").textContent = "✓ Received";
+    });
     if (c.stage === "kyc" && data.kycAuto) {
       $("kycAuto").classList.remove("hide");
       if (!window.__manualKyc) $("kycForm").classList.add("hide");

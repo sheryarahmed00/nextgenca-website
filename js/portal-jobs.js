@@ -49,6 +49,8 @@
       (!q || ["#" + j.client_no, j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
     const key = { promise: j => j.promise_date || "9999", due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
     rows = rows.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+    // Done: the most recently finished job first
+    if (tab === "Done") rows.sort((a, b) => String(b.done_at || b.paid_at || "").localeCompare(String(a.done_at || a.paid_at || "")));
     const total = rows.reduce((t, j) => t + j.amount_pence, 0);
     $("jobsSum").textContent = rows.length + " job" + (rows.length === 1 ? "" : "s") + " · £" + (total / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + " paid";
     $("jobsBox").replaceChildren(...(rows.length ? rows.map(card) : [el("p", { class: "muted" }, tab === "active" ? "No open jobs. Every paid order is finished." : "Nothing here.")]));

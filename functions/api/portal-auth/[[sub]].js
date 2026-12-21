@@ -52,11 +52,15 @@ export async function onRequest({ request, env, params }) {
         await audit(env, request, email || "?", "password_login_failed");
         return bad(FAIL, 401);
       }
-      const step = await checkTotp(await openSecret(env, row.totp_sealed), b.code, row.last_step);
-      if (!step) { await audit(env, request, email, "password_login_bad_code"); return bad(FAIL, 401); }
-      await env.DB.prepare("UPDATE client_auth SET last_step = ?, updated_at = ? WHERE client_id = ?").bind(step, nowIso(), row.cid).run();
+      // Older logins set up with an authenticator app keep needing its code; new logins are password only.
+      if (row.totp_sealed) {
+        if (!String(b.code || "").trim()) return json({ error: "Enter the 6-digit code from your authenticator app.", needCode: true }, 401);
+        const step = await checkTotp(await openSecret(env, row.totp_sealed), b.code, row.last_step);
+        if (!step) { await audit(env, request, email, "password_login_bad_code"); return bad(FAIL, 401); }
+        await env.DB.prepare("UPDATE client_auth SET last_step = ?, updated_at = ? WHERE client_id = ?").bind(step, nowIso(), row.cid).run();
+      }
       const token = await createSession(env, request, email, "client", row.cid);
-      await audit(env, request, email, "login_ok", "client (password + authenticator)");
+      await audit(env, request, email, "login_ok", row.totp_sealed ? "client (password + authenticator)" : "client (password)");
       return json({ ok: true, role: "client" }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
     }
 
@@ -102,7 +106,7 @@ export async function onRequest({ request, env, params }) {
         env.DB.prepare("INSERT INTO otps (email, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?)").bind(key, await hmac(env, `r:${email}:${code}`), now + OTP_TTL_MS, now),
       ]);
       await sendEmail(env, email, `Reset your NextGen portal login: ${code}`,
-        `Dear ${c.name},\n\nSomeone asked to reset the login for your NextGen client portal. Your reset code is:\n\n${code}\n\nIt expires in 10 minutes. After entering it you will choose a new password and link your authenticator app again.\n\nIf you did not ask for this, ignore this email and your login stays as it is. If it keeps happening, please tell us.\n\nNextGen Chartered Accountant`, { noCc: true });
+        `Dear ${c.name},\n\nSomeone asked to reset the login for your NextGen client portal. Your reset code is:\n\n${code}\n\nIt expires in 10 minutes. After entering it you will choose a new password.\n\nIf you did not ask for this, ignore this email and your login stays as it is. If it keeps happening, please tell us.\n\nNextGen Chartered Accountant`, { noCc: true });
       await audit(env, request, email, "reset_code_sent");
       return json(generic);
     }
@@ -212,20 +216,18 @@ export async function onRequest({ request, env, params }) {
         uri: `otpauth://totp/${label}?secret=${b32}&issuer=${encodeURIComponent("NextGen Chartered Accountant")}&algorithm=SHA1&digits=6&period=30` });
     }
 
+    // Password only (no authenticator app) for every new login set-up.
     if (route === "setup/finish" && m === "POST") {
-      if (!row || !row.pending_sealed) return bad("Please start again.");
-      if (row.enabled) return bad("Your login is already set up.");
+      if (row && row.enabled) return bad("Your login is already set up.");
       if (!(await rateLimit(env, "pa-setup:" + s.client_id, 10, 15 * 60 * 1000))) return bad("Too many attempts. Please wait 15 minutes.", 429);
       const problem = passwordProblem(b.password, s.email);
       if (problem) return bad(problem);
-      const secret = await openSecret(env, row.pending_sealed);
-      const step = await checkTotp(secret, b.code, 0);
-      if (!step) return bad("That code is not right. Check the code in your authenticator app and try again.");
-      const salt = randomToken(16);
-      await env.DB.prepare(`UPDATE client_auth SET pass_hash = ?, salt = ?, totp_sealed = pending_sealed, pending_sealed = NULL,
-        enabled = 1, last_step = ?, updated_at = ? WHERE client_id = ?`)
-        .bind(await hashPassword(b.password, salt), salt, step, nowIso(), s.client_id).run();
-      await audit(env, request, s.email, "client_login_setup");
+      const salt = randomToken(16), now = nowIso();
+      await env.DB.prepare(`INSERT INTO client_auth (client_id, pass_hash, salt, totp_sealed, pending_sealed, enabled, last_step, created_at, updated_at)
+        VALUES (?, ?, ?, NULL, NULL, 1, 0, ?, ?)
+        ON CONFLICT(client_id) DO UPDATE SET pass_hash = excluded.pass_hash, salt = excluded.salt, totp_sealed = NULL, pending_sealed = NULL, enabled = 1, last_step = 0, updated_at = excluded.updated_at`)
+        .bind(s.client_id, await hashPassword(b.password, salt), salt, now, now).run();
+      await audit(env, request, s.email, "client_login_setup", "password only");
       return json({ ok: true });
     }
 

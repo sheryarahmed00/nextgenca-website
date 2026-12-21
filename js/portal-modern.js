@@ -113,7 +113,7 @@
       el("button", { class: "linkbtn", type: "button", onclick: async () => { if (!confirm("Remove " + p.name + "? You will log in with your password on it again.")) return; try { await api("/api/portal-auth/passkey/" + p.id + "/delete", { method: "POST", body: {} }); } catch (e) {} refreshAccount(); } }, "Remove")))) : null;
     return el("div", { class: "acc-row" + (items.length ? " ok" : "") }, el("span", { class: "acc-ic" }, "🔐"),
       el("div", {}, el("b", {}, items.length ? "Log in with " + bioName() : "Log in with " + bioName()),
-        el("small", {}, items.length ? "No password or code needed on these devices:" : "Skip the password and authenticator code. Your face or fingerprint never leaves your phone."), list),
+        el("small", {}, items.length ? "No password or code needed on these devices:" : "Skip the password. Your face or fingerprint never leaves your phone."), list),
       el("button", { class: items.length ? "btn line small" : "btn gold small", type: "button", onclick: async ev => {
         ev.target.disabled = true; msg(box, "");
         try { await addPasskey(); msg(box, "Done. Next time tap \"Log in with " + bioName() + "\".", true); setTimeout(refreshAccount, 1200); }
@@ -137,7 +137,7 @@
       } }, "Turn on " + bioName());
       const skip = el("button", { class: "btn line wide", type: "button", style: "margin-top:10px", onclick: () => { store.set("ngPasskey", "skip"); done(); } }, "Not now");
       card.replaceChildren(el("div", { class: "nudge-ic", style: "font-size:2.4rem" }, "🔐"), el("h1", {}, "Log in faster next time?"),
-        el("p", { class: "muted" }, "Turn on " + bioName() + " for this phone. Next time you log in with your face or fingerprint: no password and no authenticator code. Your fingerprint never leaves your phone."),
+        el("p", { class: "muted" }, "Turn on " + bioName() + " for this phone. Next time you log in with your face or fingerprint: no password needed. Your fingerprint never leaves your phone."),
         on, skip, m);
     });
   }

@@ -172,7 +172,11 @@
       currentEmail = email; $("pPass").value = ""; $("pCode").value = "";
       if (window.NG) await window.NG.offerPasskey();
       await loadDash();
-    } catch (e) { msg($("passMsg"), e.message); $("pCode").value = ""; }
+    } catch (e) {
+      // only logins set up with an authenticator app are asked for its code
+      if (/authenticator app/.test(e.message)) { $("pCodeBox").classList.remove("hide"); $("pCode").focus(); }
+      msg($("passMsg"), e.message); $("pCode").value = "";
+    }
     busy(f, false);
   });
 
@@ -184,13 +188,7 @@
     show("stepSecure");
     if ($("skipSecureBox")) $("skipSecureBox").classList.toggle("hide", !st.canSkip);
     $("who").classList.remove("hide"); $("whoEmail").textContent = currentEmail;
-    try {
-      const r = await api("/api/portal-auth/setup/start", { method: "POST", body: {} });
-      $("setupKey").textContent = r.secret;
-      $("otpLink").href = r.uri;
-      const qr = window.qrcode(0, "M"); qr.addData(r.uri); qr.make();
-      $("qrBox").innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
-    } catch (e) { msg($("secureMsg"), e.message); }
+    setTimeout(() => { try { $("nPass").focus(); } catch (e) {} }, 50);
   }
 
   if ($("skipSecure")) $("skipSecure").addEventListener("click", ev => { ev.preventDefault(); msg($("secureMsg"), ""); loadDash(); });
@@ -201,8 +199,8 @@
     if ($("nPass").value !== $("nPass2").value) { msg($("secureMsg"), "The two passwords do not match."); return; }
     busy(f, true);
     try {
-      await api("/api/portal-auth/setup/finish", { method: "POST", body: { password: $("nPass").value, code: $("nCode").value } });
-      $("nPass").value = $("nPass2").value = $("nCode").value = "";
+      await api("/api/portal-auth/setup/finish", { method: "POST", body: { password: $("nPass").value } });
+      $("nPass").value = $("nPass2").value = "";
       if (window.NG) await window.NG.offerPasskey();
       await loadDash();
     } catch (e) { msg($("secureMsg"), e.message); }

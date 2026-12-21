@@ -721,7 +721,7 @@ async function acceptQuote(env, request, token) {
   // Next: log in. Clients with a password + authenticator use those; others get a one-time code by email.
   let secured = null;
   try { secured = await env.DB.prepare("SELECT enabled FROM client_auth WHERE client_id = ? AND enabled = 1").bind(c.id).first(); } catch (e) {}
-  if (secured) return json({ ok: true, email: q.email, next: "password", message: (q.kind === "invite" ? "Thank you." : "Thank you, your quote is accepted.") + " Log in with your password and authenticator code to continue." });
+  if (secured) return json({ ok: true, email: q.email, next: "password", message: (q.kind === "invite" ? "Thank you." : "Thank you, your quote is accepted.") + " Log in with your password to continue." });
   // The quote link was emailed to this address, so on accepting it the client goes straight into the portal
   // (no code to fetch from the mail app). Only at acceptance or within 24 hours of it; after that, normal login.
   const acceptedAt = q.accepted_at ? Date.parse(q.accepted_at) : 0;

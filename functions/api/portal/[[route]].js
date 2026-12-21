@@ -331,7 +331,16 @@ async function signup(env, request) {
     if (!v.success) return bad("Please complete the security check.");
   }
   const existing = await env.DB.prepare("SELECT id FROM clients WHERE email = ?").bind(email).first();
+  // No open self sign-up: a new person gets a portal only by accepting a quote we sent, or when staff add them.
   if (!existing && !isAdminEmail(env, email)) {
+    let openQuote = null;
+    try { openQuote = await env.DB.prepare("SELECT id FROM quotes WHERE lower(email) = ? AND status IN ('sent','viewed')").bind(email).first(); } catch (e) {}
+    await audit(env, request, email, "signup_blocked", openQuote ? "has open quote" : "no quote");
+    return bad(openQuote
+      ? "Please accept the quote we emailed you first, using the link in that email. Your portal opens straight after that."
+      : "Our client portal is by invitation. Please contact us for a fixed quote first: info@nextgenca.co.uk or WhatsApp +44 7591 246395.", 403);
+  }
+  if (false) {
     await env.DB.prepare("INSERT INTO clients (email, name, company, phone, active, stage, wanted_service, signup_note, created_at) VALUES (?, ?, ?, ?, 1, 'kyc', ?, ?, ?)")
       .bind(email, name, cleanText(b.company, 150) || null, phone, service, cleanText(b.note, 1000) || null, nowIso()).run();
     await audit(env, request, email, "signup", service);

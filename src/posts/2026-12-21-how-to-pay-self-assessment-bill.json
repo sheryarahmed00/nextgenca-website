@@ -1,0 +1,54 @@
+{
+ "slug": "how-to-pay-self-assessment-tax-bill-sunday-31-january-2027",
+ "date": "2026-12-21",
+ "sort": "2026-12-21",
+ "label": "Guide · December 2026",
+ "title": "31 January 2027 is a Sunday: how to pay your Self Assessment bill so it reaches HMRC on time",
+ "summary": "Some ways of paying HMRC work over a weekend and some do not. For most of the slower ones, the money has to arrive by Friday 29 January 2027. Here are the timings for each method.",
+ "tags": [
+  "Self Assessment",
+  "Paying HMRC",
+  "Deadlines",
+  "HMRC"
+ ],
+ "body": "<p>The deadline to pay your Self Assessment tax bill is 31 January 2027, and this time it falls on a <b>Sunday</b>. GOV.UK says that when a deadline falls on a weekend or bank holiday, your payment must reach HMRC on the last working day before it, unless you pay by Faster Payments or by debit or credit card. For most other methods, that makes the real deadline <b>Friday 29 January 2027</b>.</p>\n<h2>What is due</h2>\n<ul><li>Any tax you still owe for 2025 to 2026 (the balancing payment).</li><li>Your first payment on account for 2026 to 2027, if you have to make them. The second is due by 31 July 2027.</li></ul>\n<h2>Methods that still work over the weekend</h2>\n<ul><li><b>Approve a payment through your bank.</b> Start on GOV.UK or in the HMRC app and choose to pay by bank account. You then sign in to your own online or mobile banking to approve it. It is usually instant, although it can take up to 2 hours to show in your account. You can also pick a payment date, as long as it is before the payment is due.</li><li><b>Faster Payments from your online or telephone banking.</b> These usually arrive the same or next day, including weekends and bank holidays.</li><li><b>Debit card or corporate credit card online.</b> HMRC treats the payment as made on the day you make it, including weekends and bank holidays. Personal debit cards carry no fee, but corporate cards do, and it is not refundable. You cannot use a personal credit card.</li></ul>\n<h2>Methods that need to be done earlier</h2>\n<ul><li><b>Direct Debit, first time:</b> allow 5 working days. Counting back from Friday 29 January, that means setting it up by Friday 22 January at the latest.</li><li><b>Direct Debit, used before with the same bank details:</b> allow 3 working days, so by Tuesday 26 January.</li><li><b>Bacs:</b> allow 3 working days, so again by Tuesday 26 January.</li><li><b>CHAPS:</b> usually arrives the same working day if you pay within your bank's processing times. Send it by Friday 29 January.</li><li><b>At your bank or building society:</b> only possible if you still get paper statements and have the paying-in slip HMRC sent you. HMRC uses the date you pay if that is Monday to Friday.</li><li><b>Cheque by post:</b> it has to reach HMRC in time, so post it well ahead.</li></ul>\n<p>You can no longer pay at the Post Office. Treat the dates above as the latest, not the target.</p>\n<h2>Get the reference right</h2>\n<p>Your payment reference has 11 characters: your 10-digit Unique Taxpayer Reference (UTR) followed by the letter K. If it is wrong, the payment may be delayed or put against another bill.</p>\n<p>For a bank transfer, your bill tells you which HMRC account to use. Take the account details from your bill or from GOV.UK, not from an email or text message.</p>\n<h2>You do not have to pay in one go</h2>\n<p>You can make several payments towards the bill before the deadline. If you use single Direct Debits, each payment needs its own one.</p>\n<h2>Check that it arrived</h2>\n<p>Sign in to your HMRC online account. Payments sent online in the last 7 days show under \"Your balance\", and can take up to 7 days to appear under \"View payments and credits\". If yours is not there after 7 days, ask your bank whether it was sent.</p>\n<h2>If you pay late</h2>\n<p>HMRC charges interest on late payments and may charge a penalty as well. If you already know you cannot pay in full, look at a payment plan with HMRC now, not after the deadline.</p>\n<h2>Dates for your diary</h2>\n<ul><li><b>Friday 22 January:</b> last day to set up a first-time Direct Debit.</li><li><b>Tuesday 26 January:</b> last day for Bacs or a repeat Direct Debit.</li><li><b>Friday 29 January:</b> last working day before the deadline.</li><li><b>Sunday 31 January:</b> the deadline. Use Faster Payments, bank approval or a card. GOV.UK warns that online services may be slow at busy times.</li></ul>\n<p>If you would like us to prepare your tax return and confirm exactly what to pay, and by when, get in touch.</p>",
+ "sources": [
+  {
+   "title": "Pay your Self Assessment tax bill: overview (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill"
+  },
+  {
+   "title": "Pay your Self Assessment tax bill: approve a payment through your online bank account (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill/approve-payment-through-online-bank-account"
+  },
+  {
+   "title": "Pay your Self Assessment tax bill: make an online or telephone bank transfer (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill/bank-details"
+  },
+  {
+   "title": "Pay your Self Assessment tax bill: by debit or corporate credit card online (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill/by-debit-or-credit-card-online"
+  },
+  {
+   "title": "Pay your Self Assessment tax bill: Direct Debit (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill/direct-debit"
+  },
+  {
+   "title": "Pay your Self Assessment tax bill: at your bank or building society (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill/bank-or-building-society"
+  },
+  {
+   "title": "Pay your Self Assessment tax bill: by cheque through the post (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill/by-post"
+  },
+  {
+   "title": "Pay your Self Assessment tax bill: check your payment has been received (GOV.UK)",
+   "url": "https://www.gov.uk/pay-self-assessment-tax-bill/check-payment-received"
+  }
+ ],
+ "related": [
+  "self-assessment-tax-return",
+  "hmrc-letters-and-penalties",
+  "sole-trader-accounts"
+ ]
+}

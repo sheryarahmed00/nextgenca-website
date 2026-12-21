@@ -1116,7 +1116,7 @@ async function listQuotes(env, request) {
       (SELECT i.pay_reminded_at FROM invoices i WHERE i.number = quotes.invoice_number) AS pay_reminded_at, (SELECT i.client_says_paid_at FROM invoices i WHERE i.number = quotes.invoice_number) AS says_paid,
       (SELECT COUNT(*) FROM quote_events e WHERE e.quote_id = quotes.id AND e.event = 'reminder') AS reminders, (SELECT MAX(at) FROM quote_events e WHERE e.quote_id = quotes.id AND e.event = 'reminder') AS reminded_last
     FROM quotes ${where} ORDER BY id DESC LIMIT 300`).all();
-  // Funnel: quotes issued -> accepted -> paid. Portal invites (no fee) and quotes replaced by a newer one are not counted.
+  // Funnel: quotes issued -> accepted -> paid. Portal invites (no fee), cancelled quotes and quotes replaced by a newer one are not counted.
   const since = { month: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString(), d30: new Date(Date.now() - 30 * 864e5).toISOString(), all: "" };
   const funnel = {};
   for (const [k, from] of Object.entries(since)) {
@@ -1125,7 +1125,7 @@ async function listQuotes(env, request) {
         SUM(CASE WHEN i.status = 'paid' THEN 1 ELSE 0 END) AS paid, COALESCE(SUM(CASE WHEN i.status = 'paid' THEN i.amount_pence END),0) AS paid_p,
         SUM(CASE WHEN q.status IN ('sent','viewed') THEN 1 ELSE 0 END) AS waiting
       FROM quotes q LEFT JOIN invoices i ON i.number = q.invoice_number
-      WHERE COALESCE(q.kind,'quote') = 'quote' AND q.status != 'replaced' AND q.created_at >= ?`).bind(from).first();
+      WHERE COALESCE(q.kind,'quote') = 'quote' AND q.status NOT IN ('replaced','withdrawn') AND q.created_at >= ?`).bind(from).first();
     funnel[k] = f;
   }
   return json({ items: r.results, funnel });

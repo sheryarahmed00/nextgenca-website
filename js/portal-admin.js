@@ -706,9 +706,9 @@ function approveForm(c, q) {
   }
   // filter buttons by where the quote stands, with counts, plus search
   let quoteItems = [], quoteTab = "all";
-  const QTABS = [["all", "All", () => true], ["waiting", "Waiting for client", q => ["sent", "viewed"].includes(q.status)], ["accepted", "Accepted – ID check", q => q.status === "accepted"],
+  const QTABS = [["all", "All", q => !["withdrawn", "replaced"].includes(q.status)], ["waiting", "Waiting for client", q => ["sent", "viewed"].includes(q.status)], ["accepted", "Accepted – ID check", q => q.status === "accepted"],
     ["unpaid", "Waiting for payment", q => q.status === "invoiced" && q.kind !== "invite" && q.inv_status !== "paid" && q.inv_status !== "cancelled"], ["paid", "Payment received", q => q.inv_status === "paid"],
-    ["invite", "Portal invites", q => q.kind === "invite"], ["ended", "Expired / withdrawn / replaced", q => ["expired", "withdrawn", "replaced", "declined"].includes(q.status)]];
+    ["invite", "Portal invites", q => q.kind === "invite"], ["ended", "Cancelled / replaced / expired", q => ["expired", "withdrawn", "replaced", "declined"].includes(q.status)]];
   $("quoteSearch").addEventListener("input", () => drawQuotes());
   function drawQuotes() {
     const s = $("quoteSearch").value.trim().toLowerCase();

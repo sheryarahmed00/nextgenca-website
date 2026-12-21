@@ -11,7 +11,7 @@ import {
   getSettings, renderLetter, sha256, nextInvoiceNumber, parsePence, gbp,
   SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, smartChecklist, addChecklist, DEFAULT_LETTER, files, randomToken, hmac, FIRM_DOC_TYPES, ensureDocExtras, nextCertRef,
   isAdminEmail, ensureClientNumbers } from "../../_shared/portal.js";
-import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote } from "../../_shared/autoflow.js";
+import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote, invoiceFromQuote } from "../../_shared/autoflow.js";
 
 
 import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
@@ -386,6 +386,7 @@ export async function onRequest(context) {
       if (m === "DELETE") return await deleteService(env, request, s, Number(x[1]));
     }
     if ((x = route.match(/^clients\/(\d+)\/documents$/)) && m === "POST") return await uploadDoc(env, request, s, Number(x[1]));
+    if ((x = route.match(/^clients\/(\d+)\/kyc-upload$/)) && m === "POST") return await staffKyc(env, request, s, Number(x[1]));
     if ((x = route.match(/^documents\/(\d+)$/)) && m === "DELETE") return await deleteDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^documents\/(\d+)\/download$/)) && m === "GET") return await downloadDoc(env, request, s, Number(x[1]));
     // remind the client to look at a draft and approve it (email), at most 3 times
@@ -802,6 +803,38 @@ async function deleteService(env, request, s, id) {
   ]);
   await audit(env, request, s.email, "service_deleted", `#${id} client#${sv.client_id} ${sv.service}`);
   return json({ ok: true });
+}
+
+// Staff add the client's ID themselves (e.g. it came by email). Photo ID is enough; proof of address is optional.
+// With an accepted quote the client goes straight on to the agreement and invoice.
+async function staffKyc(env, request, s, clientId) {
+  files(env);
+  const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(clientId).first();
+  if (!c) return bad("Client not found.", 404);
+  const form = await request.formData();
+  const saved = [];
+  for (const [field, cat, title] of [["id_file", "kyc_id", "Photo ID"], ["address_file", "kyc_address", "Proof of address"]]) {
+    const f = form.get(field);
+    if (!f || typeof f === "string" || !f.size) continue;
+    const chk = checkUpload(f);
+    if (chk.error) return bad(title + ": " + chk.error);
+    if (!(await sniffOk(f, chk.ext))) return bad(title + ": this file does not look like a real photo or PDF.");
+    await storeUpload(env, request, { clientId, file: f, chk, title: title + " (received by email)", category: cat, by: "staff" });
+    saved.push(title);
+  }
+  const hasId = await env.DB.prepare("SELECT id FROM documents WHERE client_id = ? AND category = 'kyc_id' LIMIT 1").bind(clientId).first();
+  if (!hasId) return bad("Add the photo ID (passport or driving licence).");
+  await audit(env, request, s.email, "kyc_added_by_staff", `client#${clientId} ${saved.join(", ")}`);
+  if (c.stage !== "kyc" && c.stage !== "review") return json({ ok: true, saved, moved: false });
+  await env.DB.prepare("UPDATE clients SET stage = 'review', id_skipped = 0 WHERE id = ?").bind(clientId).run();
+  const q = await acceptedQuoteFor(env, c.id, c.email);
+  if (form.get("send") === "1" && q) {
+    await quoteEvent(env, q.id, "id_added_by_staff", s.email);
+    const fresh = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(clientId).first();
+    const r = await invoiceFromQuote(env, request, fresh, q, s.email, true);
+    return json({ ok: true, saved, moved: true, sent: true, invoice: r && r.invoice });
+  }
+  return json({ ok: true, saved, moved: true, sent: false, quote: !!q });
 }
 
 async function uploadDoc(env, request, s, clientId) {

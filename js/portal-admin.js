@@ -305,6 +305,7 @@
       (d.kyc && d.kyc[0]) ? el("p", {}, "Automatic ID check: ", el("b", {}, d.kyc[0].status), d.kyc[0].summary ? el("div", { class: "muted" }, d.kyc[0].summary) : null, el("div", { class: "muted" }, "ID photos, selfie and details are saved under Documents → ID check.")) : null,
       c.id_skipped ? el("p", { class: "msg" }, "No ID check on file: it was skipped for this client (one-off work). If you send them a normal quote later, they are asked for the ID check before it proceeds.") : null,
       c.stage === "kyc" ? el("p", { class: "muted" }, "Waiting for the client to complete the ID check.") : approveForm(c, d.quote),
+      ["kyc", "review"].includes(c.stage) ? staffKycForm(c, d) : null,
       ["kyc", "review"].includes(c.stage) ? el("p", { style: "margin-top:10px" }, el("button", { class: "btn danger small", type: "button", onclick: async () => {
         const reason = prompt("Reason sent to the client (optional):", ""); if (reason === null) return;
         await api("/api/admin/clients/" + id + "/reject", { method: "POST", body: { reason } }); openClient(id); loadSignups();
@@ -548,7 +549,31 @@
     currentPaneClient = id;
   }
 
-  function approveForm(c, q) {
+  // ID received some other way (email, WhatsApp): staff add it here and, with an accepted quote, send the agreement + invoice straight away.
+function staffKycForm(c, d) {
+  const hasQuote = !!(d.quote && d.quote.kind !== "invite");
+  const box = el("p", { class: "msg" });
+  const f = el("form", { class: "card", style: "margin-top:12px;background:#fbf8f0" },
+    el("h3", { style: "margin-top:0" }, "Got the ID by email? Add it here"),
+    el("p", { class: "muted" }, "Photo ID is required. Proof of address is optional."),
+    el("label", {}, "Photo ID (passport or driving licence)", el("input", { type: "file", name: "id_file", accept: "image/*,application/pdf" })),
+    el("label", {}, "Proof of address (optional)", el("input", { type: "file", name: "address_file", accept: "image/*,application/pdf" })),
+    el("p", { style: "margin-top:10px" }, el("button", { class: "btn gold", type: "submit" }, hasQuote ? "Save ID and send agreement + invoice" : "Save ID")),
+    box);
+  f.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const fd = new FormData(f); fd.append("send", hasQuote ? "1" : "0");
+    const btn = f.querySelector("button[type=submit]"); btn.disabled = true; box.textContent = "Saving…";
+    try {
+      const r = await api("/api/admin/clients/" + c.id + "/kyc-upload", { method: "POST", body: fd });
+      alert(r.sent ? "ID saved. The agreement and invoice" + (r.invoice ? " (" + r.invoice + ")" : "") + " have been sent to the client." : "ID saved. Now send the agreement and invoice below.");
+      openClient(c.id); try { loadSignups(); } catch (e) {}
+    } catch (e) { box.textContent = e.message; btn.disabled = false; }
+  });
+  return f;
+}
+
+function approveForm(c, q) {
     if (q && q.kind === "invite") {
       const box = el("div", { class: "m" });
       return el("div", {}, el("p", { class: "msg ok" }, "Portal invite " + q.number + " (no fee). Approving the ID opens the client's portal and adds their document checklist."),

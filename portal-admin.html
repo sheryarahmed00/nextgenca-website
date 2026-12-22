@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261222d">
+<link rel="stylesheet" href="/css/portal.css?v=20261223a">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261204b">
@@ -34,6 +34,7 @@
       <button role="tab" aria-selected="false" data-tab="tSignups">To do <span id="todoCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tJobs">Jobs <span id="jobsCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tRenew">Renewals <span id="renewCount"></span></button>
+      <button role="tab" aria-selected="false" data-tab="tReports">Reports</button>
       <button role="tab" aria-selected="false" data-tab="tChats">Chat <span id="chatsCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tQuotes">Quotes <span id="quoteCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tOrders">Orders <span id="newCount"></span></button>
@@ -97,6 +98,7 @@
           <div class="row" style="gap:8px;flex-wrap:wrap"><input id="jobsSearch" type="search" placeholder="Search client, service, invoice" style="width:240px">
             <select id="jobsSort" aria-label="Sort" style="width:auto"><option value="promise">Promised date first</option><option value="due">Deadline first</option><option value="old">Waiting longest</option><option value="new">Newest paid</option></select></div></div>
         <p class="muted">Every order a client has paid for, with what we must deliver, the documents received or missing, the draft, the deadline and the next step. Change a work status here and the client sees it in their portal.</p>
+        <div id="jobsPeople" class="hl-tabs" style="margin:10px 0 0" aria-label="Whose work"></div>
         <div id="jobsTabs" style="margin:10px 0 4px"></div>
         <p class="muted" id="jobsSum"></p>
       </div>
@@ -105,6 +107,13 @@
 
     <div class="tab hide" id="tRenew">
       <div class="card" id="jobsNext"><p class="muted">Loading…</p></div>
+    </div>
+
+    <div class="tab hide" id="tReports">
+      <div class="card"><h2 style="margin-top:0">Money in</h2><div id="moneyBox"><p class="muted">Loading…</p></div></div>
+      <div class="card"><h2 style="margin-top:0">Making Tax Digital for Income Tax</h2>
+        <p class="muted">Type each client's yearly income from self-employment and property together, before expenses. Over £50,000 in 2024/25: must be on MTD since 6 April 2026. Over £30,000 in 2025/26: from 6 April 2027. Over £20,000 in 2026/27: from 6 April 2028. Wages and dividends do not count. Type 0 if they have none.</p>
+        <div id="mtdBox"></div></div>
     </div>
 
     <div class="tab hide" id="tOrders">
@@ -203,6 +212,7 @@
         <label class="row" style="gap:8px;font-weight:700"><input type="checkbox" id="autoQuote" style="width:auto"> Follow up quotes that are not accepted</label>
         <label for="autoQuoteDays">Days after the quote was sent (at most 3 reminders)</label><input id="autoQuoteDays" placeholder="2, 5, 9" style="max-width:200px">
         <label class="row" style="gap:8px;font-weight:700;margin-top:14px"><input type="checkbox" id="autoChecklist" style="width:auto"> When an invoice is paid, add the standard document list if the client has none</label>
+        <label class="row" style="gap:8px;font-weight:700;margin-top:14px"><input type="checkbox" id="aiDocs" style="width:auto"> When a client uploads a file, let AI suggest what it is (staff only; ID documents are never read)</label>
         <label class="row" style="gap:8px;font-weight:700;margin-top:14px"><input type="checkbox" id="digestOn" style="width:auto"> Morning summary on staff phones (after 8am: calls, replies, deadlines, unpaid)</label>
         <label for="reviewUrl" style="margin-top:14px">Google review link (shown to clients after they rate finished work)</label><input id="reviewUrl" type="url" placeholder="Leave empty to use NextGen's Google review page">
         <p class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="autoSave">Save</button><button class="btn line" type="button" id="digestNow">Send today's summary now</button></p>
@@ -313,16 +323,17 @@
   </section>
 </main>
 <script src="/js/portal-common.js?v=20261222b"></script>
-<script src="/js/portal-admin.js?v=20261222d"></script>
-<script src="/js/portal-today.js?v=20261222d"></script>
+<script src="/js/portal-admin.js?v=20261223a"></script>
+<script src="/js/portal-today.js?v=20261223a"></script>
 <script src="/js/passkey-ui.js?v=1"></script>
 <script src="/js/portal-team.js?v=20261205a"></script>
-<script src="/js/portal-extras.js?v=20261205a"></script>
+<script src="/js/portal-extras.js?v=20261223a"></script>
 <script src="/js/vendor/qrcode.js?v=1"></script>
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261203a"></script>
-<script src="/js/portal-jobs.js?v=20261222g"></script>
+<script src="/js/portal-practice.js?v=20261223a"></script>
+<script src="/js/portal-jobs.js?v=20261223a"></script>
 <script src="/js/portal-chats.js?v=20261205c"></script>
 <script src="/js/portal-admin-push.js?v=20261203a"></script>
 <script src="/js/portal-enquiries.js?v=20261212a"></script>

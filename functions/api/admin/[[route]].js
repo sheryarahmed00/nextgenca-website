@@ -1,6 +1,7 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
 import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice, remindPayment } from "../../_shared/invoice-doc.js";
 import { listJobs, ensureJobMeta, ensureJobTasks } from "../../_shared/jobs.js";
+import { addSteps, setStep, setAssignee, stepsFor, PEOPLE, billsFor, addBill, BILL_KINDS, mtdList, setMtdIncome, moneyReport, readDoc, docReads } from "../../_shared/practice.js";
 import { clientHealth, renewals, skipRenewal, todoList, todoSeen } from "../../_shared/tracking.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
 import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
@@ -37,10 +38,56 @@ export async function onRequest(context) {
     let x;
 
     if (route === "meta" && m === "GET") return json({ services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, reminderDays: REMINDER_DAYS, email: s.email });
+    // steps of a job and the person doing it
+    if ((x = route.match(/^jobs\/(\d+)\/step$/)) && m === "PUT") {
+      const b = await body(request), inv = await env.DB.prepare("SELECT i.id, i.description, e.service FROM invoices i LEFT JOIN engagements e ON e.id = i.engagement_id WHERE i.id = ?").bind(Number(x[1])).first();
+      const st = inv && stepsFor(inv.service || inv.description.split(" · ")[0].split(" — ")[0]).find(z => z.k === b.k && !z.auto);
+      if (!st) return bad("Step not found.", 404);
+      await setStep(env, inv.id, st.k, !!b.done, s.email); await audit(env, request, s.email, "job_step", `invoice#${inv.id} ${st.label}: ${b.done ? "done" : "open"}`);
+      return json({ ok: true });
+    }
+    if ((x = route.match(/^jobs\/(\d+)\/assign$/)) && m === "PUT") {
+      const n = cleanText((await body(request)).name, 40);
+      if (n && !PEOPLE.includes(n)) return bad("Choose a person.");
+      await setAssignee(env, Number(x[1]), n, s.email); await audit(env, request, s.email, "job_assigned", `invoice#${x[1]} ${n || "nobody"}`);
+      return json({ ok: true });
+    }
+    // tax bills shown in the client's portal
+    if ((x = route.match(/^clients\/(\d+)\/tax-bills$/))) {
+      if (m === "GET") return json({ items: await billsFor(env, Number(x[1])), kinds: Object.entries(BILL_KINDS).map(([k, v]) => ({ k, label: v.label })) });
+      if (m === "POST") {
+        if (!(await env.DB.prepare("SELECT id FROM clients WHERE id = ?").bind(Number(x[1])).first())) return bad("Client not found.", 404);
+        const r = await addBill(env, Number(x[1]), await body(request), s.email);
+        if (r.error) return bad(r.error);
+        await audit(env, request, s.email, "tax_bill_added", `client#${x[1]} ${gbp(r.pence)}`); return json({ ok: true, id: r.id });
+      }
+    }
+    if ((x = route.match(/^tax-bills\/(\d+)$/)) && m === "DELETE") { await env.DB.prepare("DELETE FROM tax_bills WHERE id = ?").bind(Number(x[1])).run(); await audit(env, request, s.email, "tax_bill_removed", "#" + x[1]); return json({ ok: true }); }
+    // reports: money in, and who must join Making Tax Digital
+    if (route === "reports" && m === "GET") return json({ money: await moneyReport(env), mtd: await mtdList(env) });
+    if (route === "mtd" && m === "PUT") {
+      const b = await body(request), cid = Number(b.client_id);
+      if (!cid) return bad("Client not found.", 404);
+      const err = await setMtdIncome(env, cid, Number(b.year), b.income, s.email); if (err) return bad(err);
+      await audit(env, request, s.email, "mtd_income", `client#${cid} ${Number(b.year)}`); return json({ ok: true });
+    }
+    // AI: what is this file? Staff press the button, and staff accept or ignore the answer
+    if ((x = route.match(/^clients\/(\d+)\/doc-reads$/)) && m === "GET") return json({ on: aiReady(env), items: await docReads(env, Number(x[1])) });
+    if ((x = route.match(/^documents\/(\d+)\/read$/)) && m === "POST") {
+      const r = await readDoc(env, Number(x[1])); if (r.error) return bad(r.error);
+      await audit(env, request, s.email, "document_ai_read", "#" + x[1]); return json(r);
+    }
+    if ((x = route.match(/^documents\/(\d+)\/match$/)) && m === "POST") {
+      const b = await body(request), d = await env.DB.prepare("SELECT id, client_id FROM documents WHERE id = ?").bind(Number(x[1])).first();
+      if (!d) return bad("Document not found.", 404);
+      const u = await env.DB.prepare("UPDATE checklist SET document_id = ?, done_at = ? WHERE id = ? AND client_id = ? AND done_at IS NULL").bind(d.id, nowIso(), Number(b.item_id), d.client_id).run();
+      if (!u.meta.changes) return bad("That item is already ticked.");
+      await audit(env, request, s.email, "checklist_matched", `document#${d.id} item#${Number(b.item_id)}`); return json({ ok: true });
+    }
     if (route === "todo" && m === "GET") return json(await todoList(env));
     if (route === "todo/seen" && m === "POST") {
       const k = cleanText((await body(request)).key, 120);
-      if (!/^(paid|draft|changes):\d+/.test(k)) return bad("Not found.", 404);
+      if (!/^(paid|draft|changes|letter):\d+/.test(k)) return bad("Not found.", 404);
       await todoSeen(env, k, s.email); await audit(env, request, s.email, "todo_done", k);
       return json({ ok: true });
     }
@@ -283,6 +330,7 @@ export async function onRequest(context) {
     if (route === "jobs" && m === "GET") {
       const r = await listJobs(env);
       try { r.renewals = await renewals(env, r.items); } catch (e) { console.log("renewals failed", e && e.message); r.renewals = { items: [], due: 0 }; }
+      try { await addSteps(env, r.items); r.people = PEOPLE; } catch (e) { console.log("steps failed", e && e.message); }
       return json(r);
     }
     // red / amber / green per client, and "not needed" for a client's next-year work
@@ -1018,7 +1066,7 @@ async function updateOrder(env, request, s, id) {
 
 async function saveSettings(env, request, s) {
   const b = await body(request);
-  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, chase_on: 1, chase_days: 20, invoice_auto_send: 1, auto_quote: 1, auto_quote_days: 20, auto_checklist: 1, digest_on: 1, google_review_url: 300 };
+  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, chase_on: 1, chase_days: 20, invoice_auto_send: 1, auto_quote: 1, auto_quote_days: 20, auto_checklist: 1, ai_docs: 1, digest_on: 1, google_review_url: 300 };
   const stmts = [];
   for (const [k, max] of Object.entries(keys)) {
     if (b[k] === undefined) continue;
@@ -1029,7 +1077,7 @@ async function saveSettings(env, request, s) {
     if (k === "account_number" && v && !/^\d{8}$/.test(v)) return bad("Account number should be 8 digits.");
     if (k === "biz_card_fee") { v = v.replace(/[%\s]/g, ""); if (v === "") v = "2.5"; if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 5) return bad("Business card fee should be a percentage from 0 to 5, e.g. 2.5 (0 switches it off)."); }
     if (k === "letter_template" && !v.trim()) v = DEFAULT_LETTER;
-    if (["chase_on", "invoice_auto_send", "auto_quote", "auto_checklist", "digest_on"].includes(k)) v = v === "1" ? "1" : "0";
+    if (["chase_on", "invoice_auto_send", "auto_quote", "auto_checklist", "ai_docs", "digest_on"].includes(k)) v = v === "1" ? "1" : "0";
     if (k === "auto_quote_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 60); if (!d.length) return bad("Quote follow-up days should be numbers like 2, 5, 9."); v = [...new Set(d)].sort((a, b) => a - b).slice(0, 3).join(","); }
     if (k === "google_review_url" && v && !/^https:\/\/[^\s<>"']+$/.test(v)) return bad("The Google review link must start with https://");
     if (k === "chase_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 90); if (!d.length) return bad("Chase days should be numbers like 3, 7, 14."); v = [...new Set(d)].sort((a, b) => a - b).join(","); }

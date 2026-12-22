@@ -283,8 +283,9 @@
           ["Issued by", o.issued_by], ["Address on ID", o.address], ["ID document check", o.id_check], ["Face match", o.face_match ? o.face_match + (o.face_score != null ? " (" + Math.round(o.face_score) + "%)" : "") : null], ["AML screening", o.aml], ["Checked on", date(k.updated_at)]]
           .filter(r => r[1]).map(r => el("div", {}, el("span", {}, r[0]), el("b", {}, String(r[1])))));
     } catch (e) {}
+    if (window.NGPractice) window.NGPractice.forget();
     const docRow = x => [
-      ["Document", x => el("span", {}, el("b", {}, x.title), x.ref ? el("span", { class: "pill ref" }, x.ref) : null, el("div", { class: "muted" }, x.filename + " · " + size(x.size) + (x.valid_until ? " · valid until " + date(x.valid_until) : "")), x.note ? el("div", { class: "muted" }, "Note: " + x.note) : null)],
+      ["Document", x => el("span", {}, el("b", {}, x.title), x.ref ? el("span", { class: "pill ref" }, x.ref) : null, el("div", { class: "muted" }, x.filename + " · " + size(x.size) + (x.valid_until ? " · valid until " + date(x.valid_until) : "")), x.note ? el("div", { class: "muted" }, "Note: " + x.note) : null, window.NGPractice ? window.NGPractice.docHint(id, x) : null)],
       ["For", x => x.category && x.category.startsWith("kyc") ? "ID check" : svcName(x.service_id)],
       ["Status", x => el("span", {}, x.approved_at ? el("span", {}, pill("Approved"), el("div", { class: "muted" }, x.approved_name + " · " + date(x.approved_at))) : x.change_requested ? pill("Changes requested") : x.needs_approval ? pill("Waiting for approval") : x.category === "draft" ? pill("Replaced") : "",
         x.client_reply ? el("div", { class: "letter", style: "white-space:pre-wrap;max-height:160px;margin-top:6px;font-size:.85rem" }, el("b", {}, "Client wrote (" + date(x.replied_at) + ")"), "\n" + x.client_reply) : null)],
@@ -544,7 +545,7 @@
     const panes = {
       overview: [c.stage === "rejected" ? el("div", { class: "card" }, el("p", {}, "Rejected. " + (c.reject_reason || ""))) : (c.stage === "active" && !d.quote ? null : onboard),
         el("div", { class: "card" }, el("h2", {}, "Work and status"), workList(), el("h3", { style: "margin-top:22px" }, "Everything that has happened"), activityList()), partnerOrders, checklist ? el("div", { class: "card" }, checklist) : null].filter(Boolean),
-      work: [el("div", { class: "card" }, el("h2", {}, "Work and status"), el("p", { class: "muted" }, "Under review → In progress → Completed. The client sees this in their portal."), workList(), el("h3", { style: "margin-top:22px" }, "Add work"), serviceForm(c, null)), el("div", { class: "card" }, el("h2", {}, "Everything that has happened"), activityList()), partnerOrders].filter(Boolean),
+      work: [el("div", { class: "card" }, el("h2", {}, "Work and status"), el("p", { class: "muted" }, "Under review → In progress → Completed. The client sees this in their portal."), workList(), el("h3", { style: "margin-top:22px" }, "Add work"), serviceForm(c, null)), window.NGPractice ? window.NGPractice.taxCard(id) : null, el("div", { class: "card" }, el("h2", {}, "Everything that has happened"), activityList()), partnerOrders].filter(Boolean),
       docs: [el("div", { class: "card" }, el("h2", {}, "Send a document to the client"), up), el("div", { class: "card" }, el("h2", {}, "All documents"), docs)],
       billing: [el("div", { class: "card" }, el("h2", {}, "Agreements and invoices"), el("p", { class: "muted" }, "Total paid: " + gbp(d.invoices.filter(i => i.status === "paid").reduce((a, i) => a + i.amount_pence, 0))), invoices), monthlyCard(c), recordPay(c), c.stage === "active" ? onboard : null].filter(Boolean),
       orders: [el("div", { class: "card" }, el("h2", {}, "Orders"), orderTable(d.orders.map(o => ({ ...o, client_name: c.name, client_email: c.email }))))],

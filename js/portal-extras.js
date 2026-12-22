@@ -38,13 +38,13 @@
     try {
       const st = await api("/api/admin/settings");
       $("autoQuote").checked = st.auto_quote === "1"; $("autoQuoteDays").value = st.auto_quote_days || "2, 5, 9";
-      $("autoChecklist").checked = st.auto_checklist === "1"; $("digestOn").checked = st.digest_on !== "0"; $("reviewUrl").value = st.google_review_url || "";
+      $("autoChecklist").checked = st.auto_checklist === "1"; $("aiDocs").checked = st.ai_docs !== "0"; $("digestOn").checked = st.digest_on !== "0"; $("reviewUrl").value = st.google_review_url || "";
     } catch (e) {}
   }
   if ($("autoSave")) {
     $("autoSave").addEventListener("click", async () => {
       try {
-        await api("/api/admin/settings", { method: "PUT", body: { auto_quote: $("autoQuote").checked ? "1" : "0", auto_quote_days: $("autoQuoteDays").value || "2,5,9", auto_checklist: $("autoChecklist").checked ? "1" : "0", digest_on: $("digestOn").checked ? "1" : "0", google_review_url: $("reviewUrl").value.trim() } });
+        await api("/api/admin/settings", { method: "PUT", body: { auto_quote: $("autoQuote").checked ? "1" : "0", auto_quote_days: $("autoQuoteDays").value || "2,5,9", auto_checklist: $("autoChecklist").checked ? "1" : "0", ai_docs: $("aiDocs").checked ? "1" : "0", digest_on: $("digestOn").checked ? "1" : "0", google_review_url: $("reviewUrl").value.trim() } });
         msg($("autoMsg"), "Saved.", true);
       } catch (e) { msg($("autoMsg"), e.message); }
     });

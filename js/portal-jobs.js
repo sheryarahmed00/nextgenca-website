@@ -6,8 +6,8 @@
   if (!$("jobsBox")) return;
   const STATUSES = ["Not started", "Waiting for client", "Under review", "In progress", "Submitted", "Completed"];
   const STEPS = ["Paid", "Documents", "Working", "Draft sent", "Approved", "Submitted", "Done"];
-  const openIds = new Set();
-  let data = { items: [], stages: [], counts: {} }, tab = "active", sort = "due", loaded = false, span = "month";
+  const openIds = new Set(), openSteps = new Set();
+  let data = { items: [], stages: [], counts: {} }, tab = "active", sort = "due", person = "", loaded = false, span = "month";
   const money = p => "£" + Math.round(p / 100).toLocaleString("en-GB");
   const goTab = id => { const b = document.querySelector('[data-tab="' + id + '"]'); if (b) b.click(); };
   function pipe() {
@@ -76,7 +76,11 @@
     const tabs = [["active", "All open", data.items.filter(j => j.stage !== "Done").length]].concat(data.stages.map(s => [s, s, data.counts[s] || 0]));
     $("jobsTabs").replaceChildren(...tabs.map(([k, l, n]) => el("button", { type: "button", class: "btn small" + (k === tab ? "" : " line"), style: "margin:0 6px 6px 0", onclick: () => { tab = k; show(); } }, l + " (" + n + ")")));
     const q = $("jobsSearch").value.trim().toLowerCase();
-    let rows = data.items.filter(j => (tab === "active" ? j.stage !== "Done" : j.stage === tab) &&
+    // whose work: everyone, one person, or jobs nobody has taken yet
+    const openJobs = data.items.filter(j => j.stage !== "Done");
+    $("jobsPeople").replaceChildren(...[["", "Everyone"], ...(data.people || []).map(p => [p, p]), ["-", "Not given to anyone"]].map(([k, l]) => el("button", { type: "button", class: "hl-tab" + (person === k ? " on" : ""), "aria-pressed": person === k ? "true" : "false", onclick: () => { person = k; show(); } },
+      l + " " + openJobs.filter(j => !k || (k === "-" ? !j.assignee : j.assignee === k)).length)));
+    let rows = data.items.filter(j => (!person || (person === "-" ? !j.assignee : j.assignee === person)) && (tab === "active" ? j.stage !== "Done" : j.stage === tab) &&
       (!q || ["#" + j.client_no, j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
     const key = { promise: j => j.promise_date || "9999", due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
     rows = rows.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
@@ -126,6 +130,12 @@
         el("button", { class: "cx-del", type: "button", title: "Remove task", "aria-label": "Remove " + t.label, onclick: ev => { if (confirm("Remove the task \u201c" + t.label + "\u201d?")) run(() => api("/api/admin/jobs/tasks/" + t.id, { method: "DELETE" }), ev.currentTarget); } }, "✕"))))
         : el("p", { class: "muted" }, "No separate tasks for this job. Add one if the order has more than one piece of work."),
       el("div", { class: "row jb-ck-add" }, tIn, tBtn));
+    // the usual steps of this service; ones the portal knows about tick themselves
+    const stepsBox = el("ul", { class: "cx-list" }, (j.steps || []).map(t => el("li", { class: t.done ? "done" : "" },
+      el("label", { class: "cx-item" }, el("input", { type: "checkbox", checked: !!t.done, disabled: t.auto, onchange: ev => run(() => api("/api/admin/jobs/" + j.id + "/step", { method: "PUT", body: { k: t.k, done: !t.done } }), ev.target) }), el("span", {}, t.label)),
+      el("span", { class: "muted cx-when" }, t.auto ? "Ticks by itself" : t.done ? (t.by ? t.by.split("@")[0] + ", " : "") + date(t.at) : "To do"))));
+    const who = el("select", { "aria-label": "Who does this job", style: "width:auto", onchange: ev => run(() => api("/api/admin/jobs/" + j.id + "/assign", { method: "PUT", body: { name: ev.target.value } }), ev.target) },
+      [["", "Not given to anyone"], ...(data.people || []).map(p => [p, p])].map(([v, l]) => el("option", { value: v, selected: v === (j.assignee || "") }, l)));
     const work = j.work.length ? j.work.map(w => el("div", { class: "jb-work" },
       el("span", {}, el("b", {}, w.service), w.period ? " · " + w.period : "", w.due_date ? el("span", { class: "muted" }, " · due " + date(w.due_date)) : ""),
       el("select", { "aria-label": "Status of " + w.service, onchange: async ev => {
@@ -163,7 +173,7 @@
         el("b", {}, j.client_no ? el("span", { class: "cno", title: "Client number " + j.client_no + " (the order clients first came to us)" }, "#" + j.client_no) : null, j.client + (j.company ? " · " + j.company : "")),
         el("span", { class: "muted" }, j.service + (j.period ? " · " + j.period : "") + " · " + j.amount + " · paid " + date(j.paid_at) + ((j.tasks || []).length ? " · tasks " + (j.tasks.length - j.tasks_open) + "/" + j.tasks.length + " done" : ""))),
       el("span", { class: "jb-sum-prog" }, mini, el("small", {}, j.stage)),
-      el("span", { class: "jb-sum-tags" },
+      el("span", { class: "jb-sum-tags" }, j.assignee ? el("span", { class: "jb-due jb-person" }, j.assignee) : "",
         j.promise_date && j.stage !== "Done" ? el("span", { class: "jb-due " + (j.promise_left < 0 ? "jb-late" : j.promise_left <= 3 ? "jb-soon" : "jb-ok"), title: "Promised to client" }, j.promise_left < 0 ? "Promise late" : "Promised " + date(j.promise_date)) : "",
         dueTxt(j) && j.stage !== "Done" ? el("span", { class: "jb-due " + dueCls(j), title: "Statutory deadline" }, dueTxt(j)) : ""),
       el("span", { class: "jb-chev" }, isOpen ? "▴" : "▾"),
@@ -176,6 +186,9 @@
       bar,
       el("div", { class: "jb-next" + (j.stage === "Done" ? " ok" : "") }, el("b", {}, "Next: "), j.next),
       promise,
+      el("div", { class: "jb-who" }, el("b", {}, "Done by: "), who),
+      el("details", { class: "jb-steps-box", open: openSteps.has(j.id), ontoggle: ev => { if (ev.target.open) openSteps.add(j.id); else openSteps.delete(j.id); } },
+        el("summary", {}, "Steps for this job (" + (j.steps || []).filter(t => t.done).length + " of " + (j.steps || []).length + ")"), el("div", { class: "jb-ck" }, stepsBox)),
       el("div", { class: "jb-grid" },
         el("div", {}, el("small", {}, "ORDERED"), el("p", {}, el("b", {}, j.service), j.period ? " · " + j.period : ""),
           el("small", {}, "WHAT WE DELIVER"), el("p", { class: "jb-scope" }, j.scope || j.description),

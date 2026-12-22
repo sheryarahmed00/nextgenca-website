@@ -2,6 +2,7 @@
 // Login is by a one-time 6-digit code emailed to an address NextGen has registered. No passwords are stored.
 import { invoiceData, invoicePageResponse } from "../../_shared/invoice-doc.js";
 import { ensureDueSchema } from "../../_shared/reminders.js";
+import { billsFor, readDoc } from "../../_shared/practice.js";
 import { clientTracker } from "../../_shared/tracking.js";
 import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, clientIp, isAdminEmail, rateLimit, audit,
@@ -52,6 +53,11 @@ export async function onRequest(context) {
     if (s.role !== "client") return bad("This page is for clients. Use the admin page.", 403);
 
     if (route === "dashboard" && m === "GET") return await dashboard(env, s);
+    if ((qm = route.match(/^tax-bills\/(\d+)\/paid$/)) && m === "POST") {
+      const u = await env.DB.prepare("UPDATE tax_bills SET client_paid_at = ? WHERE id = ? AND client_id = ? AND client_paid_at IS NULL").bind(nowIso(), Number(qm[1]), s.client_id).run();
+      if (u.meta.changes) await audit(env, request, s.email, "tax_bill_client_paid", "#" + qm[1]);
+      return json({ ok: true });
+    }
     // chat with NextGen: open at every stage, so a client who is stuck can ask
     if (route === "chat/topics" && m === "GET") return json({ items: await chatTopics(env, s.client_id, "client") });
     if (route === "chat" && m === "GET") { const tp = cleanTopic(new URL(request.url).searchParams.get("topic")); const messages = await chatList(env, s.client_id, new URL(request.url).searchParams.get("after"), "client", tp); return json({ messages, ...(await chatMeta(env, s.client_id, "client", tp)) }); }
@@ -124,7 +130,7 @@ export async function onRequest(context) {
     const st = await env.DB.prepare("SELECT stage FROM clients WHERE id = ?").bind(s.client_id).first();
     if (!st || st.stage !== "active") return bad("Please finish the steps above first.", 403);
     if (route === "orders" && m === "POST") return await placeOrder(env, request, s);
-    if (route === "upload" && m === "POST") return await upload(env, request, s);
+    if (route === "upload" && m === "POST") return await upload(env, request, s, context);
     // answer a checklist item in writing (e.g. National Insurance number, start date)
     const ckA = route.match(/^checklist\/(\d+)\/answer$/);
     if (ckA && m === "POST") {
@@ -309,6 +315,7 @@ async function dashboard(env, s) {
     orders: orders.results, engagements: engagements.results.map(e => ({ id: e.id, service: e.service, period: e.period, fee_pence: e.fee_pence, letter_text: e.letter_text, letter_hash: e.letter_hash, status: e.status, signed_name: e.signed_name, signed_at: e.signed_at, created_at: e.created_at, revised_at: e.revised_at || null })), invoices: inv,
     checklist: checklist.results.filter(c => !c.engagement_id || paidEng.has(c.engagement_id)),
     bank, serviceList: SERVICES, kycAuto: await kycAutoOn(env),
+    taxBills: (await billsFor(env, id).catch(() => [])).filter(b => !b.client_paid_at || Date.now() - Date.parse(b.client_paid_at) < 14 * 864e5),
     tracker: await clientTracker(env, id).catch(e => { console.log("tracker failed", e && e.message); return []; }),
     plans: await (async () => { try { const st = await getSettings(env); return (await plansFor(env, s.client_id)).filter(p => p.status !== "cancelled" || p.months_paid).map(p => ({ id: p.id, service: p.service, amount_pence: p.amount_pence, status: p.status, label: SUB_LABEL[p.status], method: p.method, months_paid: p.months_paid, last_paid_at: p.last_paid_at, note: p.note, dd_fee_pence: ddFee(st, p.amount_pence), card_fee_pence: bizCardFee(st, p.amount_pence) })); } catch (e) { return []; } })(),
   });
@@ -505,7 +512,7 @@ async function requestChanges(env, request, s, id) {
   return json({ ok: true });
 }
 
-async function upload(env, request, s) {
+async function upload(env, request, s, context) {
   files(env);
   // no practical limit for clients; the cap only stops a runaway script
   if (!(await rateLimit(env, "up:" + s.client_id, 1000, 24 * 60 * 60 * 1000))) return bad("Too many uploads in one day. Please message us.", 429);
@@ -516,8 +523,8 @@ async function upload(env, request, s) {
   const chk = checkUpload(file, { allowZip: true });
   if (chk.error) return bad(chk.error);
   if (!(await sniffOk(file, chk.ext))) return bad(chk.ext === "zip" ? "This ZIP can only hold documents (PDF, photos, Excel, Word, CSV, TXT). Please take out any other files and try again." : "This file does not look like a real " + chk.ext.toUpperCase() + " file.");
-  const other = form.get("other") === "1";
-  const what = cleanText(form.get("title"), 120);
+  const other = form.get("other") === "1", letter = form.get("hmrc_letter") === "1";
+  const what = letter ? ("HMRC letter: " + cleanText(form.get("title"), 100)).replace(/: $/, "") : cleanText(form.get("title"), 120);
   if (!form.get("checklist_id") && what.length < 3) return bad("Please write what this document is, e.g. 'Mortgage statement 2025'.");
   const title = other ? "Other: " + what : (what || chk.name);
   let serviceId = Number(form.get("service_id")) || null;
@@ -539,13 +546,15 @@ async function upload(env, request, s) {
     const when = new Date(dup.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
     return bad(`"${chk.name}" is already in your documents (sent ${when}${dup.title && dup.title !== dup.filename ? " as \u201c" + dup.title.replace(/^Other: /, "") + "\u201d" : ""}), so we have not saved it twice.`, 409);
   }
-  const docId = await storeUpload(env, request, { clientId: s.client_id, file, chk, title, serviceId, by: "client" });
+  const docId = await storeUpload(env, request, { clientId: s.client_id, file, chk, title, serviceId, category: letter ? "hmrc_letter" : undefined, by: "client" });
   await env.DB.prepare("UPDATE documents SET sha256 = ? WHERE id = ?").bind(hash, docId).run();
   if (itemId) await env.DB.prepare("UPDATE checklist SET document_id = ?, done_at = ? WHERE id = ? AND client_id = ?").bind(docId, nowIso(), itemId, s.client_id).run();
   await audit(env, request, s.email, "client_upload", `#${docId} ${chk.name}`);
   // uploads: phone/app notification only, no email (one email per file was too many)
   const who = await env.DB.prepare("SELECT name FROM clients WHERE id = ?").bind(s.client_id).first();
-  await pushToStaff(env, { title: `${(who && who.name) || s.email} uploaded a file`, body: `${title}${chk.name && chk.name !== title ? " – " + chk.name : ""}`.slice(0, 150), url: "/portal-admin" });
+  await pushToStaff(env, { title: `${(who && who.name) || s.email} ${letter ? "sent an HMRC letter" : "uploaded a file"}`, body: `${title}${chk.name && chk.name !== title ? " – " + chk.name : ""}`.slice(0, 150), url: "/portal-admin" });
+  // AI suggests what the file is, for staff only; runs after the reply so the client never waits
+  if (!itemId && context && context.waitUntil) context.waitUntil(readDoc(env, docId, { auto: true }).catch(e => console.log("auto read", e && e.message)));
   return json({ ok: true });
 }
 

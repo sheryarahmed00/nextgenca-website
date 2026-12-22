@@ -43,6 +43,7 @@
   const track = $("trackBox");
   const trackTo = tab => { if (!track) return; if (tab === "tServices") $("tServices").prepend(track); else $("phTiles").before(track); };
   trackTo("tHome");
+  if ($("taxBox")) track.before($("taxBox"));
   const attn = el("h2", { class: "ph-attn hide", id: "phAttn" }, "Needs your attention");
   $("actionBox").before(attn);
   // the old first tab is no longer the one open at the start
@@ -103,6 +104,7 @@
       tile("action", "Action needed", actions ? actions + " thing" + (actions > 1 ? "s" : "") + " for you" : "Nothing for you right now", actions, () => scrollTo("actionBox"), { hot: actions > 0 }),
       tile("work", "Work & status", openWork ? openWork + " in progress" : d.services.length ? "All done" : "Nothing yet", openWork, () => open("tServices")),
       tile("docs", "Upload documents", todo ? todo + " still needed" : toApprove ? toApprove + " to approve" : d.documents.length + " on file", todo + toApprove, () => open("tDocs")),
+      tile("letter", "HMRC letter?", "Send us a photo", 0, () => { open("tDocs"); $("hmrcBox").open = true; setTimeout(() => scrollTo("hmrcBox"), 60); }),
       tile("chat", "Messages", unread ? unread + " new" : "Ask us anything", unread, () => open("tChat")),
       tile("invoice", "Invoices & payments", unpaid ? unpaid + " to pay" : "All paid", unpaid, () => open("tOrders"), { hot: unpaid > 0 }),
       tile("orders", "My orders", openOrders ? openOrders + " open" : d.orders.length + " placed", openOrders, () => open("tOrders")),

@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261222b">
+<link rel="stylesheet" href="/css/portal.css?v=20261223a">
 <link rel="stylesheet" href="/css/portal-modern.css?v=20261202b">
 <link rel="stylesheet" href="/css/portal-home.css?v=20261203c">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -203,6 +203,7 @@
       <div id="chatEarlyBox"></div>
     </div>
 
+    <div id="taxBox"></div>
     <div id="trackBox"></div>
     <div class="stats" id="stats"></div>
     <div class="tabs" role="tablist">
@@ -229,6 +230,18 @@
     </div>
 
     <div class="card tab hide" id="tDocs">
+      <details class="hmrc-box" id="hmrcBox">
+        <summary>Got a letter from HMRC? Send it here</summary>
+        <p class="muted">Take a photo of every page and send it here. We read it and tell you what to do. Letters often have a deadline, so send it as soon as you can.</p>
+        <form id="hmrcForm" novalidate>
+          <div class="grid2">
+            <div><label for="hmrcFile">Photo or PDF of the letter</label><input id="hmrcFile" type="file" multiple accept="image/*,.pdf"></div>
+            <div><label for="hmrcNote">What is it about? (optional)</label><input id="hmrcNote" maxlength="100" placeholder="e.g. late filing penalty"></div>
+          </div>
+          <p style="margin-top:14px"><button class="btn gold" type="submit">Send the letter</button></p>
+          <div id="hmrcMsg" role="status" aria-live="polite"></div>
+        </form>
+      </details>
       <h2>Your documents</h2>
       <div id="docsBox"></div>
       <h3 style="margin-top:26px">Send us a document</h3>
@@ -283,8 +296,8 @@
 <script src="/pwa.js?v=1"></script>
 <script src="/js/scan.js?v=20261202a"></script>
 <script src="/js/portal-modern.js?v=20261222b"></script>
-<script src="/js/portal.js?v=20261222b"></script>
+<script src="/js/portal.js?v=20261223a"></script>
 <script src="/js/portal-feedback.js?v=20261205a"></script>
-<script src="/js/portal-home.js?v=20261222b"></script>
+<script src="/js/portal-home.js?v=20261223a"></script>
 </body>
 </html>

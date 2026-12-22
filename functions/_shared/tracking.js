@@ -222,7 +222,7 @@ export async function todoList(env) {
   await ensureTodo(env);
   const q = async sql => { try { return (await env.DB.prepare(sql).all()).results; } catch (e) { console.log("todo", e && e.message); return []; } };
   const who = "c.id AS client_id, c.client_no, c.name";
-  const [seen, says, paid, ids, drafts] = await Promise.all([
+  const [seen, says, paid, ids, drafts, letters] = await Promise.all([
     q("SELECT k FROM todo_seen"),
     q(`SELECT i.id, i.number, i.amount_pence, i.client_says_paid_at AS at, ${who} FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL`),
     q(`SELECT i.id, i.number, i.amount_pence, i.description, i.paid_method, i.paid_at AS at, ${who} FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.status = 'paid' AND i.paid_at >= '${PAY_FROM}' ORDER BY i.paid_at DESC LIMIT 100`),
@@ -232,9 +232,11 @@ export async function todoList(env) {
     q(`SELECT d.id, d.title, d.approved_at, COALESCE(d.change_requested,0) AS changes, d.client_reply, COALESCE(d.approved_at, d.replied_at, d.created_at) AS at, ${who} FROM documents d JOIN clients c ON c.id = d.client_id
        WHERE (d.change_requested = 1 AND d.approved_at IS NULL) OR (d.approved_at > datetime('now','-30 days')
          AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')))`),
+    q(`SELECT d.id, d.title, d.created_at AS at, ${who} FROM documents d JOIN clients c ON c.id = d.client_id WHERE d.category = 'hmrc_letter' AND d.uploaded_by = 'client'`),
   ]);
   const off = new Set(seen.map(x => x.k)), base = x => ({ client_id: x.client_id, client_no: x.client_no, name: x.name, at: x.at });
   const items = [
+    ...letters.map(x => ({ ...base(x), type: "letter", key: "letter:" + x.id, title: "Sent an HMRC letter", sub: x.title.replace(/^HMRC letter:?\s*/, "") || "Read it and check the date on it" })),
     ...says.map(x => ({ ...base(x), type: "says_paid", title: "Says " + gbp(x.amount_pence) + " is paid", sub: x.number + " · check the bank, then mark it paid" })),
     ...paid.map(x => ({ ...base(x), type: "paid", key: "paid:" + x.id, title: "Paid " + gbp(x.amount_pence), sub: String(x.description || "").split(" · ")[0] + " · " + x.number + (x.paid_method ? " · " + x.paid_method : "") })),
     ...ids.map(x => ({ ...base(x), at: x.at || x.created_at, type: x.stage === "review" ? "id_review" : "id", title: "Uploaded ID", sub: x.stage === "review" ? "Check it, then set the fee" : "Look at the photos in Documents" })),

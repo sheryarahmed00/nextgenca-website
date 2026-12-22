@@ -5,7 +5,7 @@
 const MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"]; // both on the Workers Free plan
 export const aiReady = env => !!(env.AI || env.AI_TEST_URL);
 
-async function run(env, system, user) {
+export async function aiRun(env, system, user) {
   if (env.AI_TEST_URL) { // dev only
     const r = await fetch(env.AI_TEST_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ system, user }) });
     return (await r.json()).response;
@@ -40,7 +40,7 @@ Rules for the draft:
 Output exactly:
 DRAFT:
 <the reply>`;
-  const raw = await run(env, system, `Context: ${context || "none"}\n\nConversation (oldest first):\n${convo || "(no messages yet)"}\n\nWrite the draft reply to the client's last message.`);
+  const raw = await aiRun(env, system, `Context: ${context || "none"}\n\nConversation (oldest first):\n${convo || "(no messages yet)"}\n\nWrite the draft reply to the client's last message.`);
   const m = String(raw).match(/DRAFT:\s*([\s\S]*?)(?:\n\s*SERVICES:\s*(.*))?$/i);
   let draft = (m ? m[1] : String(raw)).replace(/^\s*DRAFT:\s*/i, "").trim();
   const clean = stripPrices(draft);

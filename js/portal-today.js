@@ -9,7 +9,7 @@
   // Only what a client has just done: paid, uploaded ID, approved a draft or asked for changes. The rest is in Jobs.
   const TYPES = {
     says_paid: ["💷", "Check payment", "billing"], paid: ["✅", "Open", "overview"], id: ["🪪", "See ID", "docs"], id_review: ["🪪", "Check ID", "overview"],
-    approved: ["👍", "Open", "docs"], changes: ["✏️", "Open", "docs"],
+    approved: ["👍", "Open", "docs"], changes: ["✏️", "Open", "docs"], letter: ["📮", "See letter", "docs"],
   };
   async function loadTodo() {
     const box = $("todoBox"); if (!box) return;

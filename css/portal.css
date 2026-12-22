@@ -488,3 +488,24 @@ html[data-theme="dark"] .wt-you .wt-tag{background:#4a3a10;color:#f6dc9a}html[da
 .td-ic{font-size:1.3rem;flex:none}.td-txt{flex:1 1 200px;min-width:0}.td-what{display:block;font-weight:600;overflow-wrap:anywhere}
 .td-act{display:flex;gap:8px;flex-wrap:wrap}
 @media (max-width:600px){.td-do .td-txt{flex:1 1 0}.td-do .td-act{flex:1 1 100%;padding-left:34px}}
+
+/* tax to pay HMRC (client) */
+.tax-bill{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;border-left:5px solid var(--gold)}
+.tax-bill.late{border-left-color:#c62f2f}.tax-bill.paid{border-left-color:#2e8b57}
+.tax-main small{display:block;color:var(--muted);font-weight:700}.tax-amt{display:block;font-size:1.9rem;line-height:1.2;color:var(--navy)}
+.tax-side{flex:1 1 300px}.tax-side p{margin:0 0 8px}
+.hmrc-box{border:1px solid var(--gold);border-radius:12px;padding:18px;margin-bottom:26px}
+/* reports */
+.rp-total{font-size:1.7rem;color:var(--navy)}
+.rp-bars{display:flex;align-items:flex-end;gap:8px;height:190px;margin:14px 0 8px;overflow-x:auto}
+.rp-bar{flex:1 0 44px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:.78rem;color:var(--muted)}
+.rp-bar i{display:block;width:100%;max-width:52px;background:var(--navy);border-radius:4px 4px 0 0}.rp-bar small{font-weight:700;color:var(--navy)}
+.rp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;margin-top:20px}
+.rp-list{list-style:none;margin:0;padding:0}.rp-list li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:8px 0}
+.rp-list em{grid-column:1/-1;height:5px;border-radius:3px;background:var(--gold)}
+.mt-ins{display:flex;gap:10px}.mt-in{margin:0}.mt-in small{display:block;color:var(--muted)}.mt-in input{width:110px}
+.jb-who{margin:12px 0}.jb-steps-box{margin:0 0 14px}.jb-steps-box summary{cursor:pointer;font-weight:700}.jb-person{background:#e8ebf1;color:var(--navy)}
+.doc-hint{margin-top:6px;font-size:.85rem;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hmrc-box{scroll-margin-top:150px}.hmrc-box summary{cursor:pointer;font-weight:700;color:var(--navy);font-size:1.05rem}
+.jb-steps-box .cx-item{display:flex;align-items:center;gap:10px;margin:0}
+@media (max-width:600px){.rp-bars{gap:4px}.rp-bar{flex:1 1 0;min-width:0;font-size:.7rem}}

@@ -541,7 +541,7 @@
     } else if (c.stage !== "kyc" && new URLSearchParams(location.search).get("kyc")) history.replaceState(null, "", "/portal");
     $("reviewBox").classList.toggle("hide", c.stage !== "review");
     const locked = c.stage === "kyc" || c.stage === "review" || (onboarding && !data.services.length && !data.documents.length && !data.orders.length);
-    document.querySelectorAll("#dash .tabs, #dash .tab, #stats, #trackBox").forEach(x => x.classList.toggle("hide-locked", locked));
+    document.querySelectorAll("#dash .tabs, #dash .tab, #stats, #trackBox, #taxBox").forEach(x => x.classList.toggle("hide-locked", locked));
     placeChat(locked);
 
     const cards = [];
@@ -573,6 +573,18 @@
       stat(cnt(["Completed", "Submitted"]), "Completed", "tServices"),
       stat(data.documents.length, "Documents", "tDocs"),
       stat(data.orders.length, "Orders" + (openOrders ? " (" + openOrders + " open)" : ""), "tOrders"));
+    // what the client owes HMRC, by when, and how to pay
+    $("taxBox").replaceChildren(...(data.taxBills || []).map(b => {
+      const left = Math.round((Date.parse(b.due_date + "T00:00:00Z") - Date.parse(new Date().toISOString().slice(0, 10) + "T00:00:00Z")) / 864e5);
+      return el("div", { class: "card tax-bill" + (b.client_paid_at ? " paid" : left < 0 ? " late" : "") },
+        el("div", { class: "tax-main" }, el("small", {}, b.client_paid_at ? "You told us this is paid" : "To pay HMRC"), el("b", { class: "tax-amt" }, gbp(b.amount_pence)), el("div", {}, b.label)),
+        b.client_paid_at ? null : el("div", { class: "tax-side" },
+          el("p", {}, el("b", {}, "Pay by " + date(b.due_date)), " · " + (left < 0 ? Math.abs(left) + " days late, please pay as soon as you can" : left === 0 ? "today" : left + " day" + (left === 1 ? "" : "s") + " left")),
+          el("p", { class: "muted" }, b.ref + " You pay HMRC directly, not NextGen."),
+          el("p", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+            b.pay ? el("a", { class: "btn gold small", href: b.pay, target: "_blank", rel: "noopener" }, "Pay on GOV.UK") : null,
+            el("button", { class: "btn line small", type: "button", onclick: async ev => { ev.currentTarget.disabled = true; try { await api("/api/portal/tax-bills/" + b.id + "/paid", { method: "POST", body: {} }); } catch (e) {} await loadDash(); } }, "I have paid this"))));
+    }));
     // where each paid job is, step by step
     $("trackBox").replaceChildren(...(data.tracker || []).map(t => el("div", { class: "card wt" + (t.your_turn ? " wt-you" : "") + (t.done ? " wt-done" : "") },
       el("div", { class: "wt-head" }, el("b", {}, t.service + (t.period ? " · " + t.period : "")), el("span", { class: "wt-tag" }, t.done ? "Finished" : t.your_turn ? "Waiting for you" : "With us")),
@@ -670,6 +682,19 @@
     msg($("upMsg"), failed.length ? (done ? done + " uploaded. " : "") + failed.join(" · ") : (done === 1 ? "Uploaded. Thank you." : done + " files uploaded. Thank you."), !failed.length);
     if (done) await loadDash();
     busy(f, false);
+  });
+
+  // photo of an HMRC letter: goes straight to our To do list
+  $("hmrcForm").addEventListener("submit", async ev => {
+    ev.preventDefault(); const f = ev.target, list = [...$("hmrcFile").files]; msg($("hmrcMsg"), "");
+    if (!list.length) { msg($("hmrcMsg"), "Choose a photo or PDF of the letter first."); return; }
+    busy(f, true); let done = 0; const failed = [];
+    for (const file of list) {
+      const fd = new FormData(); fd.append("file", file); fd.append("hmrc_letter", "1"); fd.append("title", $("hmrcNote").value.trim());
+      try { await api("/api/portal/upload", { method: "POST", body: fd }); done++; } catch (e) { failed.push(e.message); }
+    }
+    busy(f, false); if (done) { f.reset(); await loadDash(); }
+    msg($("hmrcMsg"), failed.length ? (done ? done + " sent. " : "") + failed.join(" · ") : "Thank you, we have your letter. We will read it and message you here.", !failed.length);
   });
 
   tabs(document.querySelector("#dash"));

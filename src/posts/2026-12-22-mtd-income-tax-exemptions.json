@@ -1,0 +1,34 @@
+{
+ "slug": "making-tax-digital-income-tax-exemptions-who-is-exempt-how-to-apply",
+ "date": "2026-12-22",
+ "sort": "2026-12-10",
+ "label": "HMRC update · 10 December 2026",
+ "title": "Making Tax Digital for Income Tax: who is exempt, and how to apply before April 2027",
+ "summary": "HMRC updated its exemption guidance on 10 December 2026 with the groups exempted at Autumn Budget 2026. Some exemptions are automatic, others you must apply for, and everyone exempt still files a Self Assessment return.",
+ "tags": [
+  "Making Tax Digital",
+  "Sole traders",
+  "Landlords",
+  "HMRC"
+ ],
+ "body": "<p>Making Tax Digital (MTD) for Income Tax already applies to sole traders and landlords with qualifying income above £50,000, and it widens from 6 April 2027 to those whose qualifying income was above £30,000 in 2025 to 2026. Not everyone has to join. On 10 December 2026 HMRC updated its GOV.UK guidance on exemptions to add the groups announced at Autumn Budget 2026, and Agent Update 150, published on 16 December 2026, repeated the change.</p>\n<h2>New exemptions from Autumn Budget 2026</h2>\n<p>You are exempt from MTD for Income Tax <b>until further notice</b> if:</p>\n<ul><li>you are eligible for qualifying care relief, for example as a foster carer;</li><li>you are a non-UK resident foreign entertainer or sportsperson; or</li><li>HMRC cannot provide you with a digital service, for example some insolvent customers who are blocked from signing up.</li></ul>\n<p>You are also exempt until your residence status is confirmed if you become non-UK resident in 2026 to 2027, or reasonably expect to be non-UK resident in 2027 to 2028. HMRC says more guidance will follow.</p>\n<h2>Exemptions you do not need to apply for</h2>\n<p>HMRC decides some exemptions automatically from its own records. These include:</p>\n<ul><li>qualifying income of <b>£20,000 or less</b>;</li><li>not having a National Insurance number before the start of the tax year;</li><li>trusts, personal representatives of someone who has died, and non-resident companies, although your own self-employment or property income can still bring you in;</li><li>people who cannot provide information to HMRC because of their physical or mental capacity, where a power of attorney or a legally appointed deputy, controller or guardian is in place and this was shown on the 2024 to 2025 return.</li></ul>\n<p>If your 2024 to 2025 return included certain items, you are also automatically exempt for now. Claims for averaging relief (farmers, market gardeners and creators of literary or artistic works), qualifying care relief, trust and estate income (SA107) and the residence pages (SA109) give an exemption lasting until April 2027 at the earliest. Ministers of religion (SA102M), Lloyd's members (SA103L) and people receiving or transferring Married Couple's Allowance or Blind Person's Allowance are exempt beyond April 2027, with a later MTD timeline still to be set.</p>\n<h2>Digitally excluded: you must apply</h2>\n<p>If it is not reasonable for you to keep digital records or send quarterly updates through software, you can apply to be treated as digitally excluded. HMRC gives examples: age, health or disability that stops you using a computer, tablet or smartphone; religious beliefs incompatible with digital communication; or no internet access at home or work because of your location, with no suitable alternative.</p>\n<p>HMRC will not accept these on their own: you have always filed on paper, you are not familiar with accounting software, you have only a few records, or signing up would take extra time or cost.</p>\n<h2>How and when to apply</h2>\n<ul><li>You apply by phone or in writing to HMRC's Self Assessment general enquiries. An agent can apply for each client, and a friend or relative can apply with your authority.</li><li>Have your National Insurance number, name, address and an explanation with supporting information ready.</li><li>If you would need MTD from 6 April 2027, you can apply now. For 6 April 2028, HMRC says to apply from summer 2027.</li><li>HMRC aims to reply within <b>28 calendar days</b>. If it refuses, the letter explains how to appeal, which you must do in writing within <b>30 days</b> of the letter's date.</li></ul>\n<h2>Exempt does not mean no tax return</h2>\n<p>Everyone who is exempt must still report their income and gains on a Self Assessment tax return as normal, and keep records as usual. The 2025 to 2026 return is still due by 31 January 2027.</p>\n<h2>What we suggest</h2>\n<p>If your qualifying income was above £30,000 in 2025 to 2026 and you think an exemption applies, check the GOV.UK guidance now and, where you need to apply, do so well before April 2027 rather than in the final weeks. If you are not exempt, use the time to choose software and get your records digital. For those already in MTD, the third quarterly update is due by 7 February 2027. If you are unsure which side of the line you fall on, get in touch and we can check it with you.</p>",
+ "sources": [
+  {
+   "title": "Find out if you can get an exemption from Making Tax Digital for Income Tax (GOV.UK, updated 10 December 2026)",
+   "url": "https://www.gov.uk/guidance/find-out-if-you-can-get-an-exemption-from-making-tax-digital-for-income-tax"
+  },
+  {
+   "title": "Apply for an exemption from Making Tax Digital for Income Tax (GOV.UK)",
+   "url": "https://www.gov.uk/guidance/apply-for-an-exemption-from-making-tax-digital-for-income-tax"
+  },
+  {
+   "title": "Issue 150 of Agent Update (HMRC, GOV.UK, 16 December 2026)",
+   "url": "https://www.gov.uk/government/publications/agent-update-issue-150/issue-150-of-agent-update"
+  }
+ ],
+ "related": [
+  "making-tax-digital-for-income-tax",
+  "sole-trader-accounts",
+  "landlord-tax-return"
+ ]
+}

@@ -1,7 +1,7 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
 import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice, remindPayment } from "../../_shared/invoice-doc.js";
 import { listJobs, ensureJobMeta, ensureJobTasks } from "../../_shared/jobs.js";
-import { clientHealth, renewals, skipRenewal } from "../../_shared/tracking.js";
+import { clientHealth, renewals, skipRenewal, todoList, todoSeen } from "../../_shared/tracking.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
 import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
 import { linkCompany, refreshCompany, unlinkCompany, companyFor, chSearch, TRACK } from "../../_shared/companies-house.js";
@@ -37,6 +37,13 @@ export async function onRequest(context) {
     let x;
 
     if (route === "meta" && m === "GET") return json({ services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, reminderDays: REMINDER_DAYS, email: s.email });
+    if (route === "todo" && m === "GET") return json(await todoList(env));
+    if (route === "todo/seen" && m === "POST") {
+      const k = cleanText((await body(request)).key, 120);
+      if (!/^(paid|draft|changes):\d+/.test(k)) return bad("Not found.", 404);
+      await todoSeen(env, k, s.email); await audit(env, request, s.email, "todo_done", k);
+      return json({ ok: true });
+    }
     if (route === "signups" && m === "GET") {
       await ensureDocExtras(env);
       try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_checked_at TEXT").run(); } catch (e) { /* already there */ }

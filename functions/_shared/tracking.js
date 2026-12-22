@@ -2,6 +2,7 @@
 //   clientHealth   red / amber / green for every client, with the reasons (staff only)
 //   renewals       finished yearly work whose next year is coming up, so staff can send the next quote (staff only)
 //   clientTracker  the "where is my work" steps shown to one client in their portal
+//   todoList       what a client has just done that needs a person: paid, uploaded ID, approved or answered a draft (staff only)
 // Nothing here emails anyone.
 import { nowIso, gbp } from "./portal.js";
 import { listJobs } from "./jobs.js";
@@ -189,4 +190,41 @@ export async function clientTracker(env, clientId) {
       steps: names.map((n, i) => ({ name: n, at: i < now ? dates[n] || null : null })),
     };
   });
+}
+
+// ---------- 4. To do: only things a client has done that need a person ----------
+// Everything else (documents, deadlines, work in progress) lives in Jobs.
+const PAY_FROM = "2026-12-22"; // payments before the list existed are not brought up again
+export async function ensureTodo(env) {
+  try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS todo_seen (k TEXT PRIMARY KEY, by_email TEXT, at TEXT)").run(); } catch (e) {}
+  try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_checked_at TEXT").run(); } catch (e) { /* already there */ }
+}
+export async function todoList(env) {
+  await ensureTodo(env);
+  const q = async sql => { try { return (await env.DB.prepare(sql).all()).results; } catch (e) { console.log("todo", e && e.message); return []; } };
+  const who = "c.id AS client_id, c.client_no, c.name";
+  const [seen, says, paid, ids, drafts] = await Promise.all([
+    q("SELECT k FROM todo_seen"),
+    q(`SELECT i.id, i.number, i.amount_pence, i.client_says_paid_at AS at, ${who} FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL`),
+    q(`SELECT i.id, i.number, i.amount_pence, i.description, i.paid_method, i.paid_at AS at, ${who} FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.status = 'paid' AND i.paid_at >= '${PAY_FROM}' ORDER BY i.paid_at DESC LIMIT 100`),
+    q(`SELECT ${who}, c.stage, (SELECT MAX(d.created_at) FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client') AS at, c.created_at FROM clients c
+       WHERE c.active = 1 AND (c.stage = 'review' OR (c.stage NOT IN ('kyc','rejected') AND c.id_checked_at IS NULL
+         AND EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20')))`),
+    q(`SELECT d.id, d.title, d.approved_at, COALESCE(d.change_requested,0) AS changes, d.client_reply, COALESCE(d.approved_at, d.replied_at, d.created_at) AS at, ${who} FROM documents d JOIN clients c ON c.id = d.client_id
+       WHERE (d.change_requested = 1 AND d.approved_at IS NULL) OR (d.approved_at > datetime('now','-30 days')
+         AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')))`),
+  ]);
+  const off = new Set(seen.map(x => x.k)), base = x => ({ client_id: x.client_id, client_no: x.client_no, name: x.name, at: x.at });
+  const items = [
+    ...says.map(x => ({ ...base(x), type: "says_paid", title: "Says " + gbp(x.amount_pence) + " is paid", sub: x.number + " · check the bank, then mark it paid" })),
+    ...paid.map(x => ({ ...base(x), type: "paid", key: "paid:" + x.id, title: "Paid " + gbp(x.amount_pence), sub: String(x.description || "").split(" · ")[0] + " · " + x.number + (x.paid_method ? " · " + x.paid_method : "") })),
+    ...ids.map(x => ({ ...base(x), at: x.at || x.created_at, type: x.stage === "review" ? "id_review" : "id", title: "Uploaded ID", sub: x.stage === "review" ? "Check it, then set the fee" : "Look at the photos in Documents" })),
+    ...drafts.map(x => x.approved_at ? { ...base(x), type: "approved", key: "draft:" + x.id + ":" + x.approved_at, title: "Approved: " + x.title, sub: "File it and mark the work Submitted" }
+      : { ...base(x), type: "changes", key: "changes:" + x.id + ":" + x.at, title: "Wants changes: " + x.title, sub: String(x.client_reply || "See their message").slice(0, 160) }),
+  ].filter(x => !x.key || !off.has(x.key)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { items };
+}
+export async function todoSeen(env, key, by) {
+  await ensureTodo(env);
+  await env.DB.prepare("INSERT OR IGNORE INTO todo_seen (k, by_email, at) VALUES (?, ?, ?)").bind(key, by, nowIso()).run();
 }

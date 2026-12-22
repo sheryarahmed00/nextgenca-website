@@ -627,33 +627,8 @@ function approveForm(c, q) {
     });
     return f;
   }
-  async function loadSignups() {
-    const r = await api("/api/admin/signups");
-    const idCheck = c => !["kyc", "review"].includes(c.stage) && !c.id_checked_at && c.id_uploaded_at;
-    const step = c => {
-      if (c.stage === "review") return el("b", {}, "ID done: check and set fee");
-      if (idCheck(c)) return el("span", {}, el("b", {}, "ID uploaded: check the photos"), el("div", { class: "muted" }, "Client already moved on to sign and pay · open Documents to look at the ID"),
-        el("button", { class: "btn small gold", type: "button", style: "margin-top:6px", onclick: async ev => { ev.currentTarget.disabled = true; await api("/api/admin/clients/" + c.id + "/id-checked", { method: "POST" }); loadSignups(); } }, "ID looks fine"));
-      if (c.stage === "kyc") return "Waiting for client ID";
-      if (c.says_paid) return el("b", {}, "Client says paid, check bank");
-      if (c.draft_changes) return el("span", {}, el("b", {}, "Client asked for changes to the draft"), el("div", { class: "muted" }, c.draft_changes));
-      if (c.draft_approved) return el("span", {}, el("b", {}, "Draft approved: file it"), el("div", { class: "muted" }, c.draft_approved + " · mark the work Submitted when filed"));
-      if (c.review_service) return el("span", {}, el("b", {}, "Documents submitted: start work"),
-        el("div", { class: "muted" }, c.review_service + " · " + c.docs + " document(s)" + (c.missing ? " · " + c.missing + " checklist item(s) missing" : " · checklist complete") + (c.paid_recent ? " · paid " + c.paid_recent : "")));
-      if (c.new_orders) return el("b", {}, "New order: reply with fee");
-      return "Waiting for signature / payment";
-    };
-    const urgent = c => c.stage === "review" || idCheck(c) || c.says_paid || c.review_service || c.new_orders || c.draft_changes || c.draft_approved;
-    const n = r.items.filter(urgent).length;
-    $("todoCount").textContent = n ? "(" + n + ")" : "";
-    $("signupsBox").replaceChildren(table([
-      ["Client", c => el("span", {}, el("b", {}, c.name), el("div", { class: "muted" }, c.email + (c.phone ? " · " + c.phone : "")))],
-      ["Wants", c => c.review_service || c.wanted_service || ""],
-      ["Next step", step],
-      ["Since", c => date(idCheck(c) ? c.id_uploaded_at : c.review_since || c.created_at)],
-      ["", c => el("button", { class: "btn small", type: "button", onclick: () => { document.querySelector('[data-tab="tClients"]').click(); openClient(c.id); } }, "Open")],
-    ], r.items, "Nothing to do."));
-  }
+  // the To do list itself is drawn by portal-today.js
+  async function loadSignups() { if (window.ngLoadTodo) await window.ngLoadTodo(); }
   async function loadSettings() {
     const st = await api("/api/admin/settings");
     const f = $("settingsForm");

@@ -38,6 +38,7 @@ export async function onRequest(context) {
     if (route === "meta" && m === "GET") return json({ services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, reminderDays: REMINDER_DAYS, email: s.email });
     if (route === "signups" && m === "GET") {
       await ensureDocExtras(env);
+      try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_checked_at TEXT").run(); } catch (e) { /* already there */ }
       const r = await env.DB.prepare(`SELECT c.*, (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid') AS unpaid,
         (SELECT COUNT(*) FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL) AS says_paid,
         (SELECT s.service FROM services s WHERE s.client_id = c.id AND s.status = 'Under review' ORDER BY s.id DESC LIMIT 1) AS review_service,
@@ -48,8 +49,10 @@ export async function onRequest(context) {
         (SELECT d.title FROM documents d WHERE d.client_id = c.id AND d.change_requested = 1 ORDER BY d.id DESC LIMIT 1) AS draft_changes,
         (SELECT d.title FROM documents d WHERE d.client_id = c.id AND d.category = 'draft' AND d.approved_at IS NOT NULL AND d.approved_at > datetime('now','-30 days')
            AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')) ORDER BY d.id DESC LIMIT 1) AS draft_approved,
-        (SELECT i.number FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid' AND i.paid_at > datetime('now','-7 days') ORDER BY i.paid_at DESC LIMIT 1) AS paid_recent
-        FROM clients c WHERE c.stage IN ('kyc','review') OR EXISTS (SELECT 1 FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid')
+        (SELECT i.number FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid' AND i.paid_at > datetime('now','-7 days') ORDER BY i.paid_at DESC LIMIT 1) AS paid_recent,
+        (SELECT MAX(d.created_at) FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client') AS id_uploaded_at
+        FROM clients c WHERE c.stage IN ('kyc','review')
+          OR (c.id_checked_at IS NULL AND c.stage NOT IN ('kyc','review') AND EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20')) OR EXISTS (SELECT 1 FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid')
           OR EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status = 'Under review')
           OR EXISTS (SELECT 1 FROM orders o WHERE o.client_id = c.id AND o.status = 'New')
           OR EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND (d.change_requested = 1 OR (d.category = 'draft' AND d.approved_at > datetime('now','-30 days') AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')))))
@@ -387,6 +390,12 @@ export async function onRequest(context) {
     }
     if ((x = route.match(/^clients\/(\d+)\/documents$/)) && m === "POST") return await uploadDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/kyc-upload$/)) && m === "POST") return await staffKyc(env, request, s, Number(x[1]));
+    if ((x = route.match(/^clients\/(\d+)\/id-checked$/)) && m === "POST") {
+      try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_checked_at TEXT").run(); } catch (e) {}
+      await env.DB.prepare("UPDATE clients SET id_checked_at = ? WHERE id = ?").bind(nowIso(), Number(x[1])).run();
+      await audit(env, request, s.email, "id_checked", "client#" + x[1]);
+      return json({ ok: true });
+    }
     if ((x = route.match(/^documents\/(\d+)$/)) && m === "DELETE") return await deleteDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^documents\/(\d+)\/download$/)) && m === "GET") return await downloadDoc(env, request, s, Number(x[1]));
     // remind the client to look at a draft and approve it (email), at most 3 times
@@ -825,6 +834,8 @@ async function staffKyc(env, request, s, clientId) {
   const hasId = await env.DB.prepare("SELECT id FROM documents WHERE client_id = ? AND category = 'kyc_id' LIMIT 1").bind(clientId).first();
   if (!hasId) return bad("Add the photo ID (passport or driving licence).");
   await audit(env, request, s.email, "kyc_added_by_staff", `client#${clientId} ${saved.join(", ")}`);
+  try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_checked_at TEXT").run(); } catch (e) {}
+  await env.DB.prepare("UPDATE clients SET id_checked_at = ? WHERE id = ?").bind(nowIso(), clientId).run();
   if (c.stage !== "kyc" && c.stage !== "review") return json({ ok: true, saved, moved: false });
   await env.DB.prepare("UPDATE clients SET stage = 'review', id_skipped = 0 WHERE id = ?").bind(clientId).run();
   const q = await acceptedQuoteFor(env, c.id, c.email);

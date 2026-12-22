@@ -1,6 +1,7 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
 import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice, remindPayment } from "../../_shared/invoice-doc.js";
 import { listJobs, ensureJobMeta, ensureJobTasks } from "../../_shared/jobs.js";
+import { clientHealth, renewals, skipRenewal } from "../../_shared/tracking.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
 import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
 import { linkCompany, refreshCompany, unlinkCompany, companyFor, chSearch, TRACK } from "../../_shared/companies-house.js";
@@ -272,7 +273,20 @@ export async function onRequest(context) {
       return json({ ok: true, revision: n, revised_at: now, emailed });
     }
     // jobs: every paid client invoice with its progress
-    if (route === "jobs" && m === "GET") return json(await listJobs(env));
+    if (route === "jobs" && m === "GET") {
+      const r = await listJobs(env);
+      try { r.renewals = await renewals(env, r.items); } catch (e) { console.log("renewals failed", e && e.message); r.renewals = { items: [], due: 0 }; }
+      return json(r);
+    }
+    // red / amber / green per client, and "not needed" for a client's next-year work
+    if (route === "client-health" && m === "GET") return json({ items: await clientHealth(env) });
+    if (route === "renewals/skip" && m === "POST") {
+      const b = await body(request), cid = Number(b.client_id), kind = cleanText(b.kind, 20), period = cleanText(b.period, 60);
+      if (!cid || !["sa", "accounts"].includes(kind) || !period) return bad("Not found.", 404);
+      await skipRenewal(env, cid, kind, period, s.email);
+      await audit(env, request, s.email, "renewal_not_needed", `client#${cid} ${kind} ${period}`);
+      return json({ ok: true });
+    }
     // finish a whole job in one go (all its work lines Completed), or open it again
     if ((x = route.match(/^jobs\/(\d+)\/(complete|reopen)$/)) && m === "POST") {
       const inv = await env.DB.prepare("SELECT i.*, e.service AS e_service, e.period AS e_period FROM invoices i LEFT JOIN engagements e ON e.id = i.engagement_id WHERE i.id = ?").bind(Number(x[1])).first();

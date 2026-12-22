@@ -81,14 +81,32 @@
     } catch (e) {}
   }
   setInterval(checkChat, 15000); setTimeout(checkChat, 1500);
+  // red / amber / green per client, worked out on the server; refreshed at most once a minute
+  let health = {}, healthAt = 0, healthTab = "all";
+  const HEALTH = { red: "Needs action", amber: "Keep an eye on", green: "On track", none: "No open work" };
+  const loadHealth = async force => {
+    if (!force && Date.now() - healthAt < 60000) return;
+    healthAt = Date.now();
+    try { health = (await api("/api/admin/client-health")).items; drawClients(); } catch (e) { healthAt = 0; }
+  };
+  const hOf = c => health[c.id] || { level: "none", reasons: [] };
+  let clientItems = [];
   async function loadClients() {
-    const r = await api("/api/admin/clients?q=" + encodeURIComponent($("search").value));
-    $("clientList").replaceChildren(...(r.items.length ? r.items.map(c => el("button", {
+    clientItems = (await api("/api/admin/clients?q=" + encodeURIComponent($("search").value))).items;
+    drawClients(); loadHealth();
+  }
+  document.addEventListener("admin-refresh", () => loadHealth(true));
+  function drawClients() {
+    const n = l => clientItems.filter(c => hOf(c).level === l).length;
+    $("healthTabs").replaceChildren(...[["all", "All", clientItems.length], ["red", HEALTH.red, n("red")], ["amber", HEALTH.amber, n("amber")], ["green", HEALTH.green, n("green")]].map(([k, l, x]) =>
+      el("button", { type: "button", class: "hl-tab hl-" + k + (healthTab === k ? " on" : ""), "aria-pressed": healthTab === k ? "true" : "false", onclick: () => { healthTab = k; drawClients(); } }, k === "all" ? null : el("i", { class: "hl-dot " + k }), l + " " + x)));
+    const list = healthTab === "all" ? clientItems : clientItems.filter(c => hOf(c).level === healthTab);
+    $("clientList").replaceChildren(...(list.length ? list.map(c => el("button", {
       type: "button", "data-id": c.id, "aria-current": c.id === currentId ? "true" : "false", onclick: () => openClient(c.id),
-    }, el("b", {}, c.client_no ? el("span", { class: "cno" }, "#" + c.client_no) : null, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), el("small", {}, c.email), el("small", {},
+    }, el("b", {}, c.client_no ? el("span", { class: "cno" }, "#" + c.client_no) : null, hOf(c).level !== "none" ? el("i", { class: "hl-dot " + hOf(c).level, role: "img", "aria-label": HEALTH[hOf(c).level], title: HEALTH[hOf(c).level] }) : null, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), hOf(c).reasons.length ? el("small", { class: "hl-why " + hOf(c).level }, hOf(c).reasons.slice(0, 2).join(" · ") + (hOf(c).reasons.length > 2 ? " · +" + (hOf(c).reasons.length - 2) + " more" : "")) : "", el("small", {}, c.email), el("small", {},
       (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : "")),
       c.paid_pence || c.last_service || c.wanted_service ? el("small", { class: "paid-line" }, (c.paid_pence ? "Paid " + gbp(c.paid_pence) : "Nothing recorded as paid") + " · " + (c.last_service || c.wanted_service || "")) : "", c.n_chat ? el("small", { class: "chat-new" }, "● " + c.n_chat + " new message" + (c.n_chat > 1 ? "s" : "")) : "", c.partner_name ? el("small", { class: "via-partner" }, "Partner: " + c.partner_name) : ""))
-      : [el("p", { class: "muted", style: "padding:12px" }, "No clients yet.")]));
+      : [el("p", { class: "muted", style: "padding:12px" }, clientItems.length ? "No clients here." : "No clients yet.")]));
   }
 
   $("newClientBtn").addEventListener("click", () => { $("newClient").classList.toggle("hide"); });
@@ -148,7 +166,7 @@
       const sp = $("clientView").closest(".split");
       if (sp.dataset.cid !== String(id)) {
         const li = [...document.querySelectorAll("#clientList button")].find(b => b.dataset.id === String(id));
-        const nm = li ? li.querySelector("b").firstChild.textContent : "";
+        const nm = (clientItems.find(x => x.id === id) || {}).name || (li ? li.querySelector("b").textContent : "");
         $("clientView").replaceChildren(el("div", { class: "card clienthead" }, el("h2", {}, nm || "Opening…"), el("p", { class: "muted" }, "Loading…")));
         sp.classList.add("cv-open"); sp.dataset.cid = "";
         if (window.matchMedia("(max-width:860px)").matches) $("tClients").scrollIntoView();
@@ -670,6 +688,13 @@ function approveForm(c, q) {
     };
     $("qKind").addEventListener("change", setKind); setKind();
     $("newQuoteBtn").addEventListener("click", () => $("newQuote").classList.toggle("hide"));
+    // "Prepare quote" from next year's work: opens this form filled in; nothing is sent until staff press the button
+    window.ngPrefillQuote = v => {
+      document.querySelector('[data-tab="tQuotes"]').click();
+      const f = $("newQuoteForm"); f.reset(); msg(f.querySelector(".m"), "");
+      for (const [k, x] of Object.entries(v)) if (f.elements[k]) f.elements[k].value = x == null ? "" : x;
+      setKind(); fillCk(); $("newQuote").classList.remove("hide"); f.scrollIntoView({ behavior: "smooth" });
+    };
     $("quoteFilter").addEventListener("change", loadQuotes);
     $("newQuoteForm").addEventListener("submit", async ev => {
       ev.preventDefault(); const f = ev.target; const box = f.querySelector(".m"); busy(f, true); msg(box, "");

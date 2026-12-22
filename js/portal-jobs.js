@@ -31,9 +31,33 @@
         box(m ? p.done.month : p.done.all, "Done", "", () => { tab = "Done"; show(); }, "good")));
   }
 
+  // yearly work we finished whose next year is coming: staff send the quote themselves, nothing goes out by itself
+  let showAllNext = false;
+  function nextYear() {
+    const r = data.renewals || { items: [], due: 0 }, box = $("jobsNext");
+    box.classList.toggle("hide", !r.items.length);
+    if (!r.items.length) return;
+    const rows = r.items.filter(x => x.due_now || showAllNext), later = r.items.length - r.due;
+    box.replaceChildren(
+      el("h2", { style: "margin:0" }, "Next year's work" + (r.due ? " (" + r.due + " ready now)" : "")),
+      el("p", { class: "muted" }, "Clients whose yearly work is finished. When the new period ends they move to “ready now”, so you can send the next quote with the fee you choose. Nothing is emailed until you press send on the quote."),
+      ...rows.map(x => el("div", { class: "nx-row" + (x.due_now ? " now" : "") },
+        el("div", { class: "nx-main" }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.client + (x.company ? " · " + x.company : "")),
+          el("div", {}, (x.kind === "sa" ? "Self Assessment " + x.period : "Company accounts, " + x.period.replace(/^Year/, "year")) + (x.guess ? " (check the year)" : "")),
+          el("small", { class: "muted" }, (x.due_now ? "Ready since " : "From ") + date(x.contact_on) + " · due " + date(x.deadline) + " · last time: " + x.last_service + (x.last_period ? " " + x.last_period : "") + ", " + x.last_fee)),
+        el("div", { class: "nx-act" },
+          el("button", { class: "btn small" + (x.due_now ? " gold" : " line"), type: "button", onclick: () => window.ngPrefillQuote && window.ngPrefillQuote({ name: x.client, email: x.email, company: x.company, phone: x.phone, service: x.service, period: x.period, due_date: x.deadline, due_label: x.kind === "sa" ? "Self Assessment filing deadline" : "Companies House filing deadline" }) }, "Prepare quote"),
+          el("button", { class: "btn small line", type: "button", onclick: async ev => {
+            if (!confirm("Remove " + x.client + " (" + x.period + ") from next year's work?")) return;
+            const b = ev.currentTarget; b.disabled = true;
+            try { await api("/api/admin/renewals/skip", { method: "POST", body: { client_id: x.client_id, kind: x.kind, period: x.period } }); await load(); } catch (e) { alert(e.message); b.disabled = false; }
+          } }, "Not needed")))),
+      later ? el("button", { class: "btn small line", type: "button", style: "margin-top:10px", onclick: () => { showAllNext = !showAllNext; nextYear(); } }, showAllNext ? "Hide later ones" : "Show " + later + " coming later") : "");
+  }
+
   async function load() {
     $("jobsBox").replaceChildren(el("p", { class: "muted" }, "Loading…"));
-    try { data = await api("/api/admin/jobs"); loaded = true; pipe(); show(); }
+    try { data = await api("/api/admin/jobs"); loaded = true; pipe(); nextYear(); show(); }
     catch (e) { $("jobsBox").replaceChildren(el("p", { class: "msg err" }, e.message)); }
     const n = data.items.filter(j => j.stage !== "Done").length, b = $("jobsCount");
     if (b) b.textContent = n ? "(" + n + ")" : "";

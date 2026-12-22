@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261217a">
+<link rel="stylesheet" href="/css/portal.css?v=20261222b">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261204b">
@@ -54,6 +54,7 @@
             <input id="search" type="search" placeholder="Search name, email, company or #number" aria-label="Search clients">
             <p style="margin-top:10px"><button class="btn gold small" id="newClientBtn" type="button">+ Add client</button></p>
           </div>
+          <div id="healthTabs" class="hl-tabs" aria-label="Filter clients by health"></div>
           <div class="card list" id="clientList" style="padding:0;max-height:70vh;overflow:auto"></div>
         </div>
         <div>
@@ -90,6 +91,7 @@
 
     <div class="tab hide" id="tJobs">
       <div class="card" id="jobsPipe"></div>
+      <div class="card hide" id="jobsNext"></div>
       <div class="card">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Jobs – paid orders</h2>
           <div class="row" style="gap:8px;flex-wrap:wrap"><input id="jobsSearch" type="search" placeholder="Search client, service, invoice" style="width:240px">
@@ -307,8 +309,8 @@
     </div>
   </section>
 </main>
-<script src="/js/portal-common.js?v=20261206a"></script>
-<script src="/js/portal-admin.js?v=20261222a"></script>
+<script src="/js/portal-common.js?v=20261222b"></script>
+<script src="/js/portal-admin.js?v=20261222b"></script>
 <script src="/js/portal-today.js?v=20261206b"></script>
 <script src="/js/passkey-ui.js?v=1"></script>
 <script src="/js/portal-team.js?v=20261205a"></script>
@@ -317,7 +319,7 @@
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261203a"></script>
-<script src="/js/portal-jobs.js?v=20261220a"></script>
+<script src="/js/portal-jobs.js?v=20261222b"></script>
 <script src="/js/portal-chats.js?v=20261205c"></script>
 <script src="/js/portal-admin-push.js?v=20261203a"></script>
 <script src="/js/portal-enquiries.js?v=20261212a"></script>

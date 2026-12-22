@@ -541,7 +541,7 @@
     } else if (c.stage !== "kyc" && new URLSearchParams(location.search).get("kyc")) history.replaceState(null, "", "/portal");
     $("reviewBox").classList.toggle("hide", c.stage !== "review");
     const locked = c.stage === "kyc" || c.stage === "review" || (onboarding && !data.services.length && !data.documents.length && !data.orders.length);
-    document.querySelectorAll("#dash .tabs, #dash .tab, #stats").forEach(x => x.classList.toggle("hide-locked", locked));
+    document.querySelectorAll("#dash .tabs, #dash .tab, #stats, #trackBox").forEach(x => x.classList.toggle("hide-locked", locked));
     placeChat(locked);
 
     const cards = [];
@@ -573,6 +573,13 @@
       stat(cnt(["Completed", "Submitted"]), "Completed", "tServices"),
       stat(data.documents.length, "Documents", "tDocs"),
       stat(data.orders.length, "Orders" + (openOrders ? " (" + openOrders + " open)" : ""), "tOrders"));
+    // where each paid job is, step by step
+    $("trackBox").replaceChildren(...(data.tracker || []).map(t => el("div", { class: "card wt" + (t.your_turn ? " wt-you" : "") + (t.done ? " wt-done" : "") },
+      el("div", { class: "wt-head" }, el("b", {}, t.service + (t.period ? " · " + t.period : "")), el("span", { class: "wt-tag" }, t.done ? "Finished" : t.your_turn ? "Waiting for you" : "With us")),
+      el("ol", { class: "wt-steps", "aria-label": "Progress" }, t.steps.map((x, i) => el("li", { class: i < t.now ? "done" : i === t.now ? "now" : "", "aria-current": i === t.now ? "step" : null },
+        el("i", { "aria-hidden": "true" }, i < t.now ? "✓" : String(i + 1)), el("span", {}, x.name), x.at ? el("small", {}, date(x.at)) : null))),
+      el("p", { class: "wt-note" }, t.note),
+      t.due_date ? el("p", { class: "muted wt-due" }, "Official deadline: " + date(t.due_date)) : null)));
     const svcName = id => (data.services.find(s => s.id === id) || {}).service || "";
     $("servicesBox").replaceChildren(table([
       ["Service", s => el("span", {}, el("b", {}, s.service), s.period ? el("small", { class: "muted" }, " · " + s.period) : null, s.notes ? el("div", { class: "muted" }, s.notes) : null)],

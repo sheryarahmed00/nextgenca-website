@@ -232,7 +232,9 @@
     window.__ngLogged = true;
     const c = data.client || {};
     // progress tracker in place of the plain table
-    if ($("servicesBox")) $("servicesBox").replaceChildren(...(data.services.length ? data.services.map(tracker) : [el("p", { class: "muted" }, "Nothing here yet. Once you submit your documents, your work shows here and you can follow every step.")]));
+    // (work already shown step by step in the tracker above is not repeated here)
+    const above = new Set((data.tracker || []).flatMap(t => t.service_ids || [])), rest = data.services.filter(x => !above.has(x.id));
+    if ($("servicesBox")) $("servicesBox").replaceChildren(...(data.services.length ? rest.map(tracker) : [el("p", { class: "muted" }, "Nothing here yet. Once you submit your documents, your work shows here and you can follow every step.")]));
     // deadline countdown
     const due = data.services.filter(s => s.due_date && !["Submitted", "Completed"].includes(s.status)).map(s => Object.assign({ left: daysTo(s.due_date) }, s)).sort((a, b) => a.left - b.left);
     const short = s => { const t = String(s.service || "");

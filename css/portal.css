@@ -442,3 +442,42 @@ html[data-theme="dark"] .pl-box{background:var(--card)}
 
 /* client number badge (#1 = our first client) */
 .cno{display:inline-block;min-width:2.2em;margin-right:7px;padding:1px 7px;border-radius:999px;background:#14213d;color:#fff;font-size:.72rem;font-weight:700;text-align:center;vertical-align:1px;letter-spacing:.02em}
+
+/* client health: red / amber / green */
+.hl-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:0;background:#aab2c0}
+.hl-dot.red{background:#c62f2f}.hl-dot.amber{background:#e0a100}.hl-dot.green{background:#2e8b57}
+.hl-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.hl-tab{border:1px solid var(--rule);background:#fff;color:var(--navy);border-radius:999px;padding:7px 12px;font:inherit;font-size:.82rem;font-weight:700;cursor:pointer}
+.hl-tab.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.list button small.hl-why{font-weight:700}
+.list button small.hl-why.red{color:#a52222}.list button small.hl-why.amber{color:#7a5600}
+/* next year's work */
+.nx-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--rule)}
+.nx-main{flex:1 1 260px;min-width:0}.nx-act{display:flex;gap:8px;flex-wrap:wrap}
+/* client portal: where is my work */
+.wt{padding:18px 20px}
+.wt-you{border:2px solid var(--gold)}
+.wt-head{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.wt-head b{font-size:1.05rem;color:var(--navy)}
+.wt-tag{font-size:.78rem;font-weight:700;padding:4px 11px;border-radius:999px;background:#e8ebf1;color:var(--navy)}
+.wt-you .wt-tag{background:#fbf0d3;color:#6b4c00}.wt-done .wt-tag{background:#dff2e7;color:#1d6640}
+.wt-steps{list-style:none;display:flex;margin:16px 0 10px;padding:0}
+.wt-steps li{flex:1;min-width:0;text-align:center;position:relative;font-size:.82rem;color:var(--muted)}
+.wt-steps li::before{content:"";position:absolute;top:14px;left:-50%;width:100%;height:3px;background:#e8ebf1}
+.wt-steps li:first-child::before{display:none}
+.wt-steps li.done::before,.wt-steps li.now::before{background:var(--gold)}
+.wt-steps i{position:relative;z-index:1;display:grid;place-items:center;width:30px;height:30px;margin:0 auto 6px;border-radius:50%;background:#e8ebf1;font-style:normal;font-weight:800;font-size:.85rem}
+.wt-steps li.done i{background:var(--gold);color:#fff}.wt-steps li.now i{background:var(--navy);color:#fff}
+.wt-steps li.done,.wt-steps li.now{color:var(--navy)}.wt-steps li.now span{font-weight:800}
+.wt-steps small{display:block;font-size:.72rem;color:var(--muted)}
+.wt-note{margin:8px 0 0;font-weight:600}.wt-due{margin:4px 0 0}
+@media (max-width:600px){
+  .wt-steps{flex-direction:column;gap:10px}
+  .wt-steps li{display:flex;align-items:center;gap:10px;text-align:left;font-size:.95rem}
+  .wt-steps li::before{top:-14px;left:13px;width:3px;height:18px}
+  .wt-steps i{margin:0;width:28px;height:28px;flex:none}.wt-steps small{margin-left:auto;font-size:.8rem}
+}
+html[data-theme="dark"] .wt-steps i,html[data-theme="dark"] .wt-steps li::before,html[data-theme="dark"] .wt-tag{background:#24324a}
+html[data-theme="dark"] .wt-steps li.done i,html[data-theme="dark"] .wt-steps li.done::before,html[data-theme="dark"] .wt-steps li.now::before{background:var(--gold)}
+html[data-theme="dark"] .wt-steps li.now i{background:#2a4a82}
+html[data-theme="dark"] .wt-you .wt-tag{background:#4a3a10;color:#f6dc9a}html[data-theme="dark"] .wt-done .wt-tag{background:#0f2e22;color:#8fd9b0}

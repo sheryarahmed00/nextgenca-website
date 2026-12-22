@@ -49,8 +49,7 @@
   }
   // Chat box used by the client portal and the admin portal. Asks for new messages every few seconds while it is on screen.
   // url: where to read/post; mine: "client" or "firm" (which side this page is). Returns { node, start(), stop() }.
-  // Asks the server for an AI draft and shows it in `box` for the staff member only: the draft, suggested prices from the
-  // rate card (never part of the draft), and "Use this draft" which hands the text to use(text). Nothing is sent from here.
+  // Asks the server for an AI draft and shows it in `box` for the staff member only: the draft and "Use this draft" which hands the text to use(text). Nothing is sent from here.
   async function aiSuggest(btn, box, url, body, use) {
     btn.disabled = true; const old = btn.textContent; btn.textContent = "Writing a draft…";
     box.classList.remove("hide"); box.replaceChildren(el("p", { class: "muted" }, "The AI is reading the conversation…"));
@@ -63,9 +62,7 @@
         r.removedPrice ? el("p", { class: "muted", style: "font-size:.8rem" }, "A sentence with a price was taken out of the draft.") : null,
         el("p", { class: "row", style: "gap:8px;margin:8px 0" },
           el("button", { class: "btn small gold", type: "button", onclick: () => { use(ta.value); box.classList.add("hide"); } }, "Use this draft"),
-          el("button", { class: "btn small line", type: "button", onclick: () => box.classList.add("hide") }, "Discard")),
-        r.prices && r.prices.length ? el("div", { class: "ai-prices" }, el("b", {}, "Suggested prices – for you only, not in the draft"),
-          el("ul", {}, r.prices.map(p => el("li", {}, p.label + ": quote ", el("b", {}, p.quote), " · lowest " + p.lowest + (p.monthly ? " · or " + p.monthly : ""))))) : null);
+          el("button", { class: "btn small line", type: "button", onclick: () => box.classList.add("hide") }, "Discard")));
     } catch (e) { box.replaceChildren(el("p", { class: "msg" }, e.message)); }
     btn.disabled = false; btn.textContent = old;
   }

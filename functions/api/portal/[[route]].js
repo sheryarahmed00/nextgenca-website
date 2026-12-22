@@ -2,6 +2,7 @@
 // Login is by a one-time 6-digit code emailed to an address NextGen has registered. No passwords are stored.
 import { invoiceData, invoicePageResponse } from "../../_shared/invoice-doc.js";
 import { ensureDueSchema } from "../../_shared/reminders.js";
+import { clientTracker } from "../../_shared/tracking.js";
 import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, clientIp, isAdminEmail, rateLimit, audit,
   randomCode, randomToken, hmac, safeEqual, createSession, getSession, destroySession, sessionCookie, sendEmail,
@@ -308,6 +309,7 @@ async function dashboard(env, s) {
     orders: orders.results, engagements: engagements.results.map(e => ({ id: e.id, service: e.service, period: e.period, fee_pence: e.fee_pence, letter_text: e.letter_text, letter_hash: e.letter_hash, status: e.status, signed_name: e.signed_name, signed_at: e.signed_at, created_at: e.created_at, revised_at: e.revised_at || null })), invoices: inv,
     checklist: checklist.results.filter(c => !c.engagement_id || paidEng.has(c.engagement_id)),
     bank, serviceList: SERVICES, kycAuto: await kycAutoOn(env),
+    tracker: await clientTracker(env, id).catch(e => { console.log("tracker failed", e && e.message); return []; }),
     plans: await (async () => { try { const st = await getSettings(env); return (await plansFor(env, s.client_id)).filter(p => p.status !== "cancelled" || p.months_paid).map(p => ({ id: p.id, service: p.service, amount_pence: p.amount_pence, status: p.status, label: SUB_LABEL[p.status], method: p.method, months_paid: p.months_paid, last_paid_at: p.last_paid_at, note: p.note, dd_fee_pence: ddFee(st, p.amount_pence), card_fee_pence: bizCardFee(st, p.amount_pence) })); } catch (e) { return []; } })(),
   });
 }

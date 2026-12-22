@@ -50,32 +50,34 @@ async function ensure(env) {
 const days = (a, b = Date.now()) => Math.floor((b - Date.parse(a)) / 86400000);
 const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-export async function listJobs(env) {
+// opts.clientId: only that client's jobs (used for the tracker in their portal)
+export async function listJobs(env, opts = {}) {
   await ensure(env);
   try { const { ensureClientNumbers } = await import("./portal.js"); await ensureClientNumbers(env); } catch (e) {}
   const q = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results; } catch (e) { console.log("jobs", e && e.message); return []; } };
+  // "(@)" becomes the list of values, at most 90 at a time (D1 allows 100 values per query)
+  const qin = async (sql, vals) => { const out = []; for (let i = 0; i < vals.length; i += 90) { const part = vals.slice(i, i + 90); out.push(...await q(sql.replace("(@)", "(" + part.map(() => "?").join(",") + ")"), ...part)); } return out; };
+  const only = Number(opts.clientId) || 0;
   const invs = await q(`SELECT i.*, c.name, c.client_no, c.company, c.email, c.phone, e.service AS e_service, e.period AS e_period, e.scope, e.status AS letter, e.signed_at
     FROM invoices i JOIN clients c ON c.id = i.client_id LEFT JOIN engagements e ON e.id = i.engagement_id
-    WHERE i.status = 'paid' ORDER BY i.paid_at DESC LIMIT 400`);
-  if (!invs.length) return { items: [], stages: JOB_STAGES, counts: {}, pipeline: await pipeline(env, []) };
+    WHERE i.status = 'paid' ${only ? "AND i.client_id = " + only : ""} ORDER BY i.paid_at DESC LIMIT 400`);
+  if (!invs.length) return { items: [], stages: JOB_STAGES, counts: {}, pipeline: only ? null : await pipeline(env, []) };
   const ids = [...new Set(invs.map(i => i.client_id))];
-  const ph = ids.map(() => "?").join(",");
-  const services = await q(`SELECT * FROM services WHERE client_id IN (${ph}) ORDER BY id`, ...ids);
-  const checklist = await q(`SELECT * FROM checklist WHERE client_id IN (${ph}) ORDER BY id`, ...ids);
-  const drafts = await q(`SELECT id, client_id, title, created_at, approved_at, approved_name, COALESCE(change_requested,0) AS change_requested, client_reply FROM documents WHERE needs_approval = 1 AND client_id IN (${ph}) ORDER BY id`, ...ids);
-  const uploads = await q(`SELECT client_id, COUNT(*) AS n, MAX(created_at) AS last FROM documents WHERE uploaded_by = 'client' AND client_id IN (${ph}) GROUP BY client_id`, ...ids);
+  const services = await qin(`SELECT * FROM services WHERE client_id IN (@) ORDER BY id`, ids);
+  const checklist = await qin(`SELECT * FROM checklist WHERE client_id IN (@) ORDER BY id`, ids);
+  const drafts = await qin(`SELECT id, client_id, title, created_at, approved_at, approved_name, COALESCE(change_requested,0) AS change_requested, client_reply FROM documents WHERE needs_approval = 1 AND client_id IN (@) ORDER BY id`, ids);
+  const uploads = await qin(`SELECT client_id, COUNT(*) AS n, MAX(created_at) AS last FROM documents WHERE uploaded_by = 'client' AND client_id IN (@) GROUP BY client_id`, ids);
   const upBy = new Map(uploads.map(u => [u.client_id, u]));
-  const nums = invs.map(i => i.number), nph = nums.map(() => "?").join(",");
-  const quotes = await q(`SELECT number, invoice_number, created_at, viewed_at, accepted_at, deliver_days, due_date FROM quotes WHERE invoice_number IN (${nph})`, ...nums);
+  const nums = invs.map(i => i.number);
+  const quotes = await qin(`SELECT number, invoice_number, created_at, viewed_at, accepted_at, deliver_days, due_date FROM quotes WHERE invoice_number IN (@)`, nums);
   const qBy = new Map(quotes.map(x => [x.invoice_number, x]));
-  const emails = [...new Set(invs.map(i => String(i.email).toLowerCase()))], eph = emails.map(() => "?").join(",");
-  const enqs = await q(`SELECT email, form_at, created_at, call_at FROM enquiries WHERE lower(email) IN (${eph})`, ...emails);
+  const emails = [...new Set(invs.map(i => String(i.email).toLowerCase()))];
+  const enqs = await qin(`SELECT email, form_at, created_at, call_at FROM enquiries WHERE lower(email) IN (@)`, emails);
   const eBy = new Map(enqs.map(x => [String(x.email).toLowerCase(), x]));
   await ensureJobMeta(env);
   const meta = new Map((await q("SELECT * FROM job_meta")).map(m => [m.invoice_id, m]));
   await ensureJobTasks(env);
-  const iph = invs.map(() => "?").join(",");
-  let tasks = await q(`SELECT * FROM job_tasks WHERE invoice_id IN (${iph}) ORDER BY sort, id`, ...invs.map(i => i.id));
+  let tasks = await qin(`SELECT * FROM job_tasks WHERE invoice_id IN (@) ORDER BY sort, id`, invs.map(i => i.id));
 
   // tie older work lines to their invoice: same client, same service name, closest in time, not taken yet
   const taken = new Set(services.filter(s => s.invoice_id).map(s => s.id));
@@ -109,7 +111,7 @@ export async function listJobs(env) {
   if (seededIds.length) {
     for (const id of seededIds) seed.push(env.DB.prepare("INSERT INTO job_meta (invoice_id, tasks_seeded, updated_at) VALUES (?, 1, ?) ON CONFLICT(invoice_id) DO UPDATE SET tasks_seeded = 1").bind(id, now));
     try { await env.DB.batch(seed); } catch (e) { console.log("jobs tasks seed", e && e.message); }
-    tasks = await q(`SELECT * FROM job_tasks WHERE invoice_id IN (${iph}) ORDER BY sort, id`, ...invs.map(i => i.id));
+    tasks = await qin(`SELECT * FROM job_tasks WHERE invoice_id IN (@) ORDER BY sort, id`, invs.map(i => i.id));
   }
 
   const items = invs.map(i => {
@@ -183,7 +185,7 @@ export async function listJobs(env) {
     };
   });
   const counts = Object.fromEntries(JOB_STAGES.map(s => [s, items.filter(x => x.stage === s).length]));
-  return { items, stages: JOB_STAGES, counts, pipeline: await pipeline(env, items) };
+  return { items, stages: JOB_STAGES, counts, pipeline: only ? null : await pipeline(env, items) };
 }
 
 // The whole funnel in numbers, for this month and for all time:

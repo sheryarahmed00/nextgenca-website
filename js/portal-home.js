@@ -39,6 +39,10 @@
   tabsBar.prepend(homeBtn);
   // home sits above the action cards, like a dashboard; the cards follow under "Needs your attention"
   $("deadlineBox").before(home);
+  // the progress tracker shows on Home (above the tiles) and at the top of "Your work & status"
+  const track = $("trackBox");
+  const trackTo = tab => { if (!track) return; if (tab === "tServices") $("tServices").prepend(track); else $("phTiles").before(track); };
+  trackTo("tHome");
   const attn = el("h2", { class: "ph-attn hide", id: "phAttn" }, "Needs your attention");
   $("actionBox").before(attn);
   // the old first tab is no longer the one open at the start
@@ -51,10 +55,11 @@
   });
   // tabs are wired by portal.js before this file runs, so wire the new Home button the same way
   homeBtn.addEventListener("click", () => {
+    trackTo("tHome");
     attn.classList.toggle("hide", !$("actionBox").children.length);
     tabsBar.querySelectorAll("[data-tab]").forEach(x => { x.setAttribute("aria-selected", x === homeBtn ? "true" : "false"); $(x.dataset.tab).classList.toggle("hide", x !== homeBtn); });
   });
-  tabsBar.querySelectorAll("[data-tab]").forEach(b => { if (b !== homeBtn) b.addEventListener("click", () => { homeBtn.setAttribute("aria-selected", "false"); home.classList.add("hide"); attn.classList.add("hide"); }); });
+  tabsBar.querySelectorAll("[data-tab]").forEach(b => { if (b !== homeBtn) b.addEventListener("click", () => { if (b.dataset.tab === "tServices") trackTo("tServices"); homeBtn.setAttribute("aria-selected", "false"); home.classList.add("hide"); attn.classList.add("hide"); }); });
 
   const side = el("aside", { class: "ph-side" }, el("div", { class: "ph-side-head" }, el("img", { src: "/img/mark.jpg", alt: "" }), el("b", {}, "Client portal")));
   const main = el("div", { class: "ph-main" });

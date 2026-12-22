@@ -32,7 +32,9 @@ export async function clientHealth(env) {
     const red = [], amber = [];
     const my = jobs.filter(j => j.client_id === c.id && j.stage !== "Done");
     const missing = my.some(j => j.docs_missing.length);
-    for (const s of lines.filter(x => x.client_id === c.id)) {
+    // Self Assessment jobs without a date of their own count with 31 January
+    const auto = my.filter(j => j.due_auto && j.stage !== "Submitted").map(j => ({ service: j.service, due_date: j.due_date }));
+    for (const s of lines.filter(x => x.client_id === c.id).concat(auto)) {
       const n = left(s.due_date);
       if (n < 0) red.push(`${s.service}: deadline passed ${plural(-n, "day")} ago`);
       else if (n <= 7) red.push(`${s.service}: due ${n === 0 ? "today" : "in " + plural(n, "day")}`);
@@ -95,6 +97,17 @@ function addYears(d, n) {
   const [y, m, day] = d.split("-").map(Number);
   return iso(y + n, m - 1, day === lastDay(y, m - 1) ? lastDay(y + n, m - 1) : day); // month ends stay month ends
 }
+// Online filing deadline of a Self Assessment job: always the 31 January after the (latest) tax year it covers
+export function saDeadline(...texts) {
+  const y = texts.map(taxYearOf).find(Boolean);
+  return y ? `${y + 2}-01-31` : null;
+}
+// the year end a company job covers: its period, or a date in the scope that is clearly a year end (not a deadline)
+function yearEndOfJob(j) {
+  const p = yearEndOf(j.period); if (p) return p;
+  const m = String(j.scope || "").match(/\b(?:year|period)s?\s+end(?:ed|ing|s)?\s+\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?\s+20\d\d|\bYE\s+\d{1,2}\s+[a-z]{3,9}\.?\s+20\d\d/gi);
+  return m ? yearEndOf(m.join(" ")) : null;
+}
 const saPeriod = y => `${y}/${String(y + 1).slice(2)}`;
 
 export async function ensureRenewals(env) {
@@ -104,12 +117,13 @@ export async function renewals(env, jobsIn) {
   await ensureRenewals(env);
   const q = async sql => { try { return (await env.DB.prepare(sql).all()).results; } catch (e) { console.log("renewals", e && e.message); return []; } };
   const jobs = jobsIn || (await listJobs(env)).items;
-  const [off, quotes, lines, plans, clients] = await Promise.all([
+  const [off, quotes, lines, plans, clients, register] = await Promise.all([
     q("SELECT client_id, kind, period FROM renewals_off"),
     q("SELECT lower(email) AS email, service, period, scope, status, created_at FROM quotes WHERE COALESCE(kind,'quote') = 'quote' AND status IN ('sent','viewed','accepted','invoiced')"),
-    q("SELECT client_id, service, period FROM services"),
+    q("SELECT * FROM services").then(l => l.filter(x => !x.ch_key)), // lines read from Companies House are not work we did
     q("SELECT client_id FROM subscriptions WHERE status IN ('active','past_due','paused')"),
     q("SELECT id, active FROM clients"),
+    q("SELECT client_id, accounts_due, accounts_period_end FROM ch_companies WHERE accounts_due IS NOT NULL AND accounts_period_end IS NOT NULL"),
   ]);
   const onPlan = new Set(plans.map(p => p.client_id)), offKey = new Set(off.map(o => [o.client_id, o.kind, o.period].join("|")));
   const active = new Set(clients.filter(c => c.active).map(c => c.id));
@@ -139,11 +153,16 @@ export async function renewals(env, jobsIn) {
       y++; while (`${y + 2}-01-31` < now) y++; // old years only: offer the year that can still be filed on time
       period = saPeriod(y); contact = `${y + 1}-04-06`; deadline = `${y + 2}-01-31`;
     } else {
-      let e = [...texts, ...qTexts].map(yearEndOf).filter(Boolean).sort().pop();
-      if (!e) continue; // without a year end we cannot say when the next one is
+      if (js.some(j => /closure|closing|strik|ds01|dissol/i.test([j.service, j.period, j.scope].join(" ")))) continue; // the company is being closed
+      const ends = js.map(yearEndOfJob).concat(lines.filter(l => l.client_id === last.client_id && yearlyKind(l.service) === kind).map(l => yearEndOf(l.period)), mine.map(x => yearEndOf(x.period)));
+      let e = ends.filter(Boolean).sort().pop();
+      const ch = register.find(x => x.client_id === last.client_id);
+      if (!e && !ch) continue; // without a year end we cannot say when the next one is
       const due = x => iso(Number(x.slice(0, 4)), Number(x.slice(5, 7)) - 1 + 10, 0); // 9 months after a month-end year end
-      e = addYears(e, 1); while (due(e) < now) e = addYears(e, 1);
-      period = "Year ended " + dayText(e); contact = iso(Number(e.slice(0, 4)), Number(e.slice(5, 7)) - 1, Number(e.slice(8)) + 1); deadline = due(e);
+      let official = null;
+      if (ch && (!e || ch.accounts_period_end > e)) { e = ch.accounts_period_end; official = ch.accounts_due; } // the real date from Companies House
+      else { e = addYears(e, 1); while (due(e) < now) e = addYears(e, 1); }
+      period = "Year ended " + dayText(e); contact = iso(Number(e.slice(0, 4)), Number(e.slice(5, 7)) - 1, Number(e.slice(8)) + 1); deadline = official || due(e);
     }
     if (offKey.has([last.client_id, kind, period].join("|"))) continue;
     items.push({

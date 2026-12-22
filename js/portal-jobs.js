@@ -48,8 +48,7 @@
         // due date and days left first, then the choices
         el("div", { class: "nx-due" }, window.P.dueRing(x.days_left, { size: 58 }),
           el("div", {}, el("small", { class: "muted" }, "Due date"), el("b", {}, date(x.deadline)),
-            el("small", {}, x.days_left < 0 ? Math.abs(x.days_left) + " days overdue" : x.days_left === 0 ? "Due today" : x.days_left + " days left"),
-            el("small", { class: "muted" }, x.due_now ? "Can start now" : "Can start " + date(x.contact_on) + " (in " + x.starts_in + " days)"))),
+            el("small", {}, x.days_left < 0 ? Math.abs(x.days_left) + " days overdue" : x.days_left === 0 ? "Due today" : x.days_left + " days left"))),
         el("div", { class: "nx-act" },
           el("button", { class: "btn small" + (x.due_now ? " gold" : " line"), type: "button", onclick: () => window.ngPrefillQuote && window.ngPrefillQuote({ name: x.client, email: x.email, company: x.company, phone: x.phone, service: x.service, period: x.period, due_date: x.deadline, due_label: x.kind === "sa" ? "Self Assessment filing deadline" : "Companies House filing deadline" }) }, "Prepare quote"),
           el("button", { class: "btn small line", type: "button", onclick: () => window.ngOpenClient && window.ngOpenClient(x.client_id) }, "Open client"),

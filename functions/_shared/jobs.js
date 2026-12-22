@@ -3,6 +3,7 @@
 // the draft sent for approval, the work line (status, deadline) and the next thing to do.
 // Work lines are tied to their job by services.invoice_id (filled in here for older lines).
 import { gbp } from "./portal.js";
+import { yearlyKind, saDeadline } from "./tracking.js";
 
 export async function ensureJobMeta(env) {
   try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS job_meta (invoice_id INTEGER PRIMARY KEY, promise_date TEXT, updated_by TEXT, updated_at TEXT)").run(); } catch (e) {}
@@ -134,7 +135,10 @@ export async function listJobs(env, opts = {}) {
     else if (draft) stage = "Draft with client";
     else if (missing.length) stage = "Waiting for documents";
     else stage = "Working on it";
-    const due = work.map(s => s.due_date).filter(Boolean).sort()[0] || null;
+    // Self Assessment with no date set: the usual 31 January. Only shown here; the client's email reminders follow dates set by staff.
+    const service = i.e_service || i.description.split(" · ")[0].split(" — ")[0], setDue = work.map(s => s.due_date).filter(Boolean).sort()[0] || null;
+    const autoDue = !setDue && yearlyKind(service) === "sa" ? saDeadline(i.e_period, ...work.map(s => s.period), i.description) : null;
+    const due = setDue || autoDue;
     const doneAt = allDone ? work.map(s => s.completed_date || s.updated_at).concat(myTasks.map(t => t.done_at)).filter(Boolean).sort().pop() : null;
     const next = stage === "Done" ? "Nothing – finished" + (doneAt ? " on " + String(doneAt).slice(0, 10) : "")
       : stage === "Submitted" ? "Filed" + (filed.length < work.length ? " (" + filed.length + " of " + work.length + " work lines)" : "") + (openTasks.length ? " – still to do (" + openTasks.length + " of " + myTasks.length + "): " + openTasks.map(t => t.label).join(", ") : " – mark the remaining work Completed")
@@ -180,7 +184,7 @@ export async function listJobs(env, opts = {}) {
       draft: draft ? { title: draft.title, sent: draft.created_at, approved_at: draft.approved_at, changes: !!draft.change_requested } : null,
       tasks: myTasks.map(t => ({ id: t.id, label: t.label, done_at: t.done_at, done_by: t.done_by })), tasks_open: openTasks.length,
       work: work.map(s => ({ id: s.id, service: s.service, period: s.period, status: s.status, due_date: s.due_date, due_label: s.due_label, completed_date: s.completed_date })),
-      due_date: due, days_left: due ? -days(due + "T23:59:59Z") : null, done_at: doneAt,
+      due_date: due, due_auto: !!autoDue, days_left: due ? -days(due + "T23:59:59Z") : null, done_at: doneAt,
       stage, step: JOB_STAGES.indexOf(stage), next,
     };
   });

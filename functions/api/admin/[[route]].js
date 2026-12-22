@@ -50,7 +50,7 @@ export async function onRequest(context) {
         (SELECT d.title FROM documents d WHERE d.client_id = c.id AND d.category = 'draft' AND d.approved_at IS NOT NULL AND d.approved_at > datetime('now','-30 days')
            AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')) ORDER BY d.id DESC LIMIT 1) AS draft_approved,
         (SELECT i.number FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid' AND i.paid_at > datetime('now','-7 days') ORDER BY i.paid_at DESC LIMIT 1) AS paid_recent,
-        (SELECT MAX(d.created_at) FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client') AS id_uploaded_at
+        (SELECT MAX(d.created_at) FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20') AS id_uploaded_at
         FROM clients c WHERE c.stage IN ('kyc','review')
           OR (c.id_checked_at IS NULL AND c.stage NOT IN ('kyc','review') AND EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20')) OR EXISTS (SELECT 1 FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid')
           OR EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status = 'Under review')

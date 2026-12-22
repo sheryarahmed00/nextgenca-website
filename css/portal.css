@@ -481,3 +481,5 @@ html[data-theme="dark"] .wt-steps i,html[data-theme="dark"] .wt-steps li::before
 html[data-theme="dark"] .wt-steps li.done i,html[data-theme="dark"] .wt-steps li.done::before,html[data-theme="dark"] .wt-steps li.now::before{background:var(--gold)}
 html[data-theme="dark"] .wt-steps li.now i{background:#2a4a82}
 html[data-theme="dark"] .wt-you .wt-tag{background:#4a3a10;color:#f6dc9a}html[data-theme="dark"] .wt-done .wt-tag{background:#0f2e22;color:#8fd9b0}
+.nx-due{display:flex;align-items:center;gap:12px;flex:0 0 250px}.nx-due b,.nx-due small{display:block}.nx-due b{font-size:1rem;color:var(--navy)}
+@media (max-width:600px){.nx-due{flex:1 1 100%}}

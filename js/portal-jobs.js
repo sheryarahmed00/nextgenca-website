@@ -44,9 +44,15 @@
       ...rows.map(x => el("div", { class: "nx-row" + (x.due_now ? " now" : "") },
         el("div", { class: "nx-main" }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.client + (x.company ? " · " + x.company : "")),
           el("div", {}, (x.kind === "sa" ? "Self Assessment " + x.period : "Company accounts, " + x.period.replace(/^Year/, "year")) + (x.guess ? " (check the year)" : "")),
-          el("small", { class: "muted" }, (x.due_now ? "Ready since " : "From ") + date(x.contact_on) + " · due " + date(x.deadline) + " · last time: " + x.last_service + (x.last_period ? " " + x.last_period : "") + ", " + x.last_fee)),
+          el("small", { class: "muted" }, "Last time: " + x.last_service + (x.last_period ? " " + x.last_period : "") + ", " + x.last_fee)),
+        // due date and days left first, then the choices
+        el("div", { class: "nx-due" }, window.P.dueRing(x.days_left, { size: 58 }),
+          el("div", {}, el("small", { class: "muted" }, "Due date"), el("b", {}, date(x.deadline)),
+            el("small", {}, x.days_left < 0 ? Math.abs(x.days_left) + " days overdue" : x.days_left === 0 ? "Due today" : x.days_left + " days left"),
+            el("small", { class: "muted" }, x.due_now ? "Can start now" : "Can start " + date(x.contact_on) + " (in " + x.starts_in + " days)"))),
         el("div", { class: "nx-act" },
           el("button", { class: "btn small" + (x.due_now ? " gold" : " line"), type: "button", onclick: () => window.ngPrefillQuote && window.ngPrefillQuote({ name: x.client, email: x.email, company: x.company, phone: x.phone, service: x.service, period: x.period, due_date: x.deadline, due_label: x.kind === "sa" ? "Self Assessment filing deadline" : "Companies House filing deadline" }) }, "Prepare quote"),
+          el("button", { class: "btn small line", type: "button", onclick: () => window.ngOpenClient && window.ngOpenClient(x.client_id) }, "Open client"),
           el("button", { class: "btn small line", type: "button", onclick: async ev => {
             if (!confirm("Remove " + x.client + " (" + x.period + ") from next year's work?")) return;
             const b = ev.currentTarget; b.disabled = true;

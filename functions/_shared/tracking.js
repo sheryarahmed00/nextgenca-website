@@ -148,10 +148,10 @@ export async function renewals(env, jobsIn) {
     items.push({
       client_id: last.client_id, client_no: last.client_no, client: last.client, company: last.company, email: last.email, phone: last.phone,
       kind, service: kind === "sa" ? "Self Assessment tax return" : /dormant/i.test(last.service) ? "Dormant company accounts" : "Limited company accounts and corporation tax", period, guess, contact_on: contact, deadline,
-      due_now: contact <= now, last_service: last.service, last_period: last.period, last_fee_pence: last.amount_pence, last_fee: gbp(last.amount_pence),
+      days_left: left(deadline), starts_in: left(contact), due_now: contact <= now, last_service: last.service, last_period: last.period, last_fee_pence: last.amount_pence, last_fee: gbp(last.amount_pence),
     });
   }
-  items.sort((a, b) => a.contact_on.localeCompare(b.contact_on) || (a.client_no || 0) - (b.client_no || 0));
+  items.sort((a, b) => a.deadline.localeCompare(b.deadline) || (a.client_no || 0) - (b.client_no || 0));
   return { items, due: items.filter(x => x.due_now).length };
 }
 export async function skipRenewal(env, clientId, kind, period, by) {

@@ -167,7 +167,7 @@ export async function renewals(env, jobsIn) {
     if (offKey.has([last.client_id, kind, period].join("|"))) continue;
     items.push({
       client_id: last.client_id, client_no: last.client_no, client: last.client, company: last.company, email: last.email, phone: last.phone,
-      kind, service: kind === "sa" ? "Self Assessment tax return" : /dormant/i.test(last.service) ? "Dormant company accounts" : "Limited company accounts and corporation tax", period, guess, contact_on: contact, deadline,
+      kind, service: kind === "sa" ? "Self Assessment tax return" : /dormant/i.test(last.service) ? "Dormant company accounts" : "Limited company accounts and corporation tax", period, guess, contact_on: contact, year_ends: new Date(Date.parse(contact + "T00:00:00Z") - DAY).toISOString().slice(0, 10), deadline,
       days_left: left(deadline), starts_in: left(contact), due_now: contact <= now, last_service: last.service, last_period: last.period, last_fee_pence: last.amount_pence, last_fee: gbp(last.amount_pence),
     });
   }

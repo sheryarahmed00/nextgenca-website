@@ -663,7 +663,7 @@ function approveForm(c, q) {
     };
     $("qKind").addEventListener("change", setKind); setKind();
     $("newQuoteBtn").addEventListener("click", () => $("newQuote").classList.toggle("hide"));
-    // "Prepare quote" from next year's work: opens this form filled in; nothing is sent until staff press the button
+    // "Prepare quote" from Renewals: opens this form filled in; nothing is sent until staff press the button
     window.ngPrefillQuote = v => {
       document.querySelector('[data-tab="tQuotes"]').click();
       const f = $("newQuoteForm"); f.reset(); msg(f.querySelector(".m"), "");

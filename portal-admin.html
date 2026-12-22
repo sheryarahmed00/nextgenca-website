@@ -33,6 +33,7 @@
       <button role="tab" aria-selected="true" data-tab="tClients">Clients</button>
       <button role="tab" aria-selected="false" data-tab="tSignups">To do <span id="todoCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tJobs">Jobs <span id="jobsCount"></span></button>
+      <button role="tab" aria-selected="false" data-tab="tRenew">Renewals <span id="renewCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tChats">Chat <span id="chatsCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tQuotes">Quotes <span id="quoteCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tOrders">Orders <span id="newCount"></span></button>
@@ -91,7 +92,6 @@
 
     <div class="tab hide" id="tJobs">
       <div class="card" id="jobsPipe"></div>
-      <div class="card hide" id="jobsNext"></div>
       <div class="card">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Jobs – paid orders</h2>
           <div class="row" style="gap:8px;flex-wrap:wrap"><input id="jobsSearch" type="search" placeholder="Search client, service, invoice" style="width:240px">
@@ -101,6 +101,10 @@
         <p class="muted" id="jobsSum"></p>
       </div>
       <div id="jobsBox"></div>
+    </div>
+
+    <div class="tab hide" id="tRenew">
+      <div class="card" id="jobsNext"><p class="muted">Loading…</p></div>
     </div>
 
     <div class="tab hide" id="tOrders">
@@ -318,7 +322,7 @@
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261203a"></script>
-<script src="/js/portal-jobs.js?v=20261222e"></script>
+<script src="/js/portal-jobs.js?v=20261222f"></script>
 <script src="/js/portal-chats.js?v=20261205c"></script>
 <script src="/js/portal-admin-push.js?v=20261203a"></script>
 <script src="/js/portal-enquiries.js?v=20261212a"></script>

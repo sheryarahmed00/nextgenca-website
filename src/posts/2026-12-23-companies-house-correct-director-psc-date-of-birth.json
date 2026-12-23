@@ -1,0 +1,26 @@
+{
+ "slug": "companies-house-correct-director-psc-date-of-birth-identity-verification",
+ "date": "2026-12-23",
+ "sort": "2026-12-21",
+ "label": "Companies House guidance · updated 21 December 2026",
+ "title": "Wrong date of birth on the Companies House register? How to correct it before identity verification",
+ "summary": "If a director's or PSC's date of birth was filed wrongly, identity verification will not match. Companies House updated its guidance on 21 December 2026. The fix depends on which filing first added the person, and processing can take up to 20 working days.",
+ "tags": [
+  "Companies House",
+  "Identity verification",
+  "Directors",
+  "Limited companies"
+ ],
+ "body": "<p>Directors and people with significant control (PSCs) now have to verify their identity with Companies House. For that to work, the details Companies House holds about you must be correct and match its records. A common snag is a date of birth that was typed wrongly when the person was first added to the register. Companies House updated its guidance on correcting a date of birth on 21 December 2026, and it is worth checking now rather than when a verification deadline is close.</p>\n<h2>Start with the filing history</h2>\n<p>You cannot simply overwrite a wrong date of birth. In most cases you must file a replacement for the original filing that contained the mistake. Which route you use depends on how the person was first registered, so look at the company's filing history on the Companies House register and find that first filing.</p>\n<h2>The four routes</h2>\n<p><b>1. Added when the company was formed (form IN01).</b> This has to be done on paper. Send two forms together: form RP01 (replace a document not meeting requirements) and the relevant sections of form IN01. From the 21 December update, Companies House is clear that you must complete only the date of birth sections of the IN01:</p>\n<ul><li>for a director, Section D1 (name and partial date of birth) and Section D3 (full date of birth);</li><li>for a PSC, Section I1 and Section I3;</li><li>if the person is both, both sets of sections.</li></ul>\n<p>Do not fill in the rest of the IN01. Include proof of the correct date of birth, such as a photocopy of a driving licence or passport, and post everything to the 2nd Filings Team, Companies House, Crown Way, Cardiff, CF14 3UZ.</p>\n<p><b>2. Director appointed after formation (form AP01).</b> This can be done online in WebFiling. Go to the all forms tab, choose to replace a previous filing that contained an error or had missing information, then choose the option to replace a previously filed appointment of a director (AP01).</p>\n<p><b>3. PSC added after formation (form PSC01).</b> Use the same WebFiling route and choose to replace a previously filed notice of an individual PSC. If the PSC was instead added through a confirmation statement (CS01), the correction goes on paper: form RP01 plus form PSC01, posted to the 2nd Filings Team at the address above.</p>\n<p><b>4. Director appointed before 1 October 2009.</b> No replacement and no RP01 are needed. Instead file a change of particulars form with a date of change of 30 September 2009 or earlier (or the appointment date, if the error was on the original appointment). The form is 288c for companies in England, Wales and Scotland, 296 for Northern Ireland, and LLP288c for LLP members. Post it to the Capital Team, Companies House, Crown Way, Cardiff, CF14 3UZ. If the company is signed up to PROOF (protected online filing), you must also send the consent form for paper filing, PR03, or the form will be rejected. A padlock icon on the WebFiling company overview shows whether PROOF is on.</p>\n<h2>Allow time before you verify</h2>\n<p>After filing the replacement, wait until it has been processed before you complete identity verification. Companies House says this may take up to 20 working days because of high demand, and recommends filing online where that route is available to avoid delays. If you are signed in to WebFiling, you can check the person's details to see whether the correction has gone through.</p>\n<h2>What we suggest</h2>\n<ul><li>Before anyone at your company starts identity verification, check each director's and PSC's date of birth on the register against their passport or driving licence.</li><li>If something is wrong, work out the route from the filing history and file the correction straight away, given the processing time.</li><li>Keep a copy of what you send, and the proof of date of birth, with the company records.</li></ul>\n<p>If you are not sure which form applies, or the company has a mix of older and newer appointments, get in touch and we can check the register and handle the filings for you.</p>",
+ "sources": [
+  {
+   "title": "Correcting your date of birth with Companies House (GOV.UK, updated 21 December 2026)",
+   "url": "https://www.gov.uk/guidance/correcting-your-date-of-birth-with-companies-house"
+  }
+ ],
+ "related": [
+  "companies-house-filing",
+  "director-and-shareholder-changes",
+  "uk-company-non-resident-director-guide"
+ ]
+}

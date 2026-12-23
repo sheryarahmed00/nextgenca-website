@@ -45,6 +45,11 @@
     meta.orderStatuses.forEach(s => $("orderFilter").append(el("option", { value: s }, s)));
     $("app").classList.remove("hide");
     tabs(document);
+    // tabs opened are noted for Fiza's login only (the server decides whose)
+    if (meta.trackViews) document.addEventListener("click", ev => {
+      const b = ev.target.closest && ev.target.closest(".tabs [data-tab]");
+      if (b) api("/api/admin/view", { method: "POST", body: { tab: b.dataset.tab } }).catch(() => {});
+    }, true);
     loadClients(); loadOrders(); loadAudit(); loadSignups(); loadSettings(); setupQuotes();
   }
 
@@ -890,11 +895,11 @@ function approveForm(c, q) {
     $("newCount").textContent = n ? "(" + n + " new)" : "";
   }
   // ----- activity log: grouped by day, plain-English actions, who each person is
-  const AUDIT_KINDS = { "": "Everything", login: "Logins and security", quote: "Quotes, letters and invoices", doc: "Documents", client: "Clients and work", enquiry: "Enquiries and calls", partner: "Partners", associate: "Outsourcing", chat: "Messages" };
-  const kindOf = a => /login|logout|password|2fa|totp|session|code|kyc|id_check/.test(a) ? (/kyc|id_check/.test(a) ? "client" : "login")
+  const AUDIT_KINDS = { "": "Everything", view: "Pages and clients viewed", login: "Logins and security", quote: "Quotes, letters and invoices", doc: "Documents", client: "Clients and work", enquiry: "Enquiries and calls", partner: "Partners", associate: "Outsourcing", chat: "Messages" };
+  const kindOf = a => /^(portal_opened|tab_viewed|client_opened|chat_viewed)$/.test(a) ? "view" : /login|logout|password|2fa|totp|session|code|kyc|id_check/.test(a) ? (/kyc|id_check/.test(a) ? "client" : "login")
     : /^associate/.test(a) ? "associate" : /partner/.test(a) ? "partner" : /enquir|call|nag/.test(a) ? "enquiry" : /chat|message/.test(a) ? "chat"
     : /quote|invoice|agreement|letter|pay|refund|stripe/.test(a) ? "quote" : /upload|download|doc|file|certificate|approv/.test(a) ? "doc" : "client";
-  const NICE = { login_ok: "Logged in", login_failed: "Login failed", logout: "Logged out", firm_upload: "Sent a document to a client", client_upload: "Client uploaded a document",
+  const NICE = { portal_opened: "Opened the portal", tab_viewed: "Looked at a tab", client_opened: "Opened a client", chat_viewed: "Read a client's chat", login_ok: "Logged in", login_failed: "Login failed", logout: "Logged out", firm_upload: "Sent a document to a client", client_upload: "Client uploaded a document",
     quote_created: "Quote created", quote_accepted: "Quote accepted", quote_deleted: "Quote deleted", enquiry_updated: "Enquiry updated", agreement_signed: "Agreement signed",
     agreement_sent: "Agreement and invoice sent", kyc_approved_and_agreement_sent: "ID approved, agreement and invoice sent", invoice_paid: "Invoice paid", chat_message: "Client message", chat_reply: "Reply to client" };
   const nice = a => NICE[a] || (a.charAt(0).toUpperCase() + a.slice(1)).replace(/_/g, " ");
@@ -902,11 +907,12 @@ function approveForm(c, q) {
   let auditRows = [], auditWho = {}, auditTimer = null;
   ["auditKind"].forEach(() => Object.entries(AUDIT_KINDS).forEach(([k, v]) => $("auditKind").append(el("option", { value: k }, v))));
   $("auditKind").addEventListener("change", () => drawAudit());
+  $("auditStaff").addEventListener("change", () => loadAudit());
   $("auditSearch").addEventListener("input", () => { clearTimeout(auditTimer); auditTimer = setTimeout(() => loadAudit(), 350); });
   $("auditMore").addEventListener("click", () => loadAudit(true));
   async function loadAudit(more) {
     const last = more && auditRows.length ? auditRows[auditRows.length - 1].id : 0;
-    const r = await api("/api/admin/audit?q=" + encodeURIComponent($("auditSearch").value.trim()) + (last ? "&before=" + last : ""));
+    const r = await api("/api/admin/audit?q=" + encodeURIComponent($("auditSearch").value.trim()) + "&staff=" + $("auditStaff").value + (last ? "&before=" + last : ""));
     auditRows = more ? auditRows.concat(r.items) : r.items; Object.assign(auditWho, r.who || {});
     $("auditMore").classList.toggle("hide", !r.more);
     drawAudit();

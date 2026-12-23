@@ -25,6 +25,35 @@ import { chatList, chatPost, chatUnread, ensureChat, chatTopics, chatThreads, cl
 import { ensureLetters, newLetterId, newLetterKey, cleanLetter, nextLetterRef, letterRow } from "../../_shared/letters.js";
 import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } from "../../_shared/referrals.js";
 import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES, partnerChecklist } from "../../_shared/partners.js";
+// ---- What Fiza looks at (only her login; nobody else's views are recorded). Repeats within the gap are not written again.
+const VIEW_TABS = { tHome: "Home", tClients: "Clients", tSignups: "To do", tJobs: "Jobs", tRenew: "Renewals", tReports: "Reports", tChats: "Chat", tQuotes: "Quotes", tOrders: "Orders",
+  tEnquiries: "Enquiries & Calls", tPartners: "Partners", tAssoc: "Outsourcing", tLetters: "Letters", tContacts: "Contacts", tAudit: "Activity log", tSettings: "Settings" };
+const FIZA_EMAIL = "fiza@nextgenca.co.uk";
+// her email, plus the login name and email if her staff login uses another address
+async function fizaActors(env) {
+  const out = new Set([FIZA_EMAIL]);
+  try { for (const l of (await env.DB.prepare("SELECT username, email FROM staff_logins WHERE LOWER(username) LIKE 'fiza%' OR LOWER(email) = ?").bind(FIZA_EMAIL).all()).results) { out.add(l.username.toLowerCase()); out.add(l.email.toLowerCase()); } } catch (e) {}
+  return [...out];
+}
+async function isFiza(env, email) { return (await fizaActors(env)).includes(String(email || "").toLowerCase()); }
+// gapMin 0 = once a day (UK date)
+async function noteView(env, request, s, action, detail, gapMin) {
+  try {
+    if (!(await isFiza(env, s.email))) return;
+    const last = await env.DB.prepare("SELECT at FROM audit WHERE actor = ? AND action = ? AND COALESCE(detail,'') = ? ORDER BY id DESC LIMIT 1").bind(s.email, action, detail).first();
+    const day = d => new Date(d).toLocaleDateString("en-GB", { timeZone: "Europe/London" });
+    if (last && (gapMin ? Date.now() - Date.parse(last.at) < gapMin * 60000 : day(last.at) === day(Date.now()))) return;
+    await audit(env, request, s.email, action, detail);
+  } catch (e) { /* never block the page on this */ }
+}
+async function noteClientView(env, request, s, action, id) {
+  try {
+    if (!(await isFiza(env, s.email))) return;
+    const c = await env.DB.prepare("SELECT name FROM clients WHERE id = ?").bind(id).first();
+    if (c) await noteView(env, request, s, action, cleanText(`${c.name} (client#${id})`, 200), 30);
+  } catch (e) {}
+}
+
 export async function onRequest(context) {
   const { request, env, params } = context;
   try {
@@ -37,7 +66,8 @@ export async function onRequest(context) {
     const m = request.method;
     let x;
 
-    if (route === "meta" && m === "GET") return json({ services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, reminderDays: REMINDER_DAYS, email: s.email });
+    if (route === "meta" && m === "GET") await noteView(env, request, s, "portal_opened", "", 0);
+    if (route === "meta" && m === "GET") return json({ trackViews: await isFiza(env, s.email), services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, reminderDays: REMINDER_DAYS, email: s.email });
     // steps of a job and the person doing it
     if ((x = route.match(/^jobs\/(\d+)\/step$/)) && m === "PUT") {
       const b = await body(request), inv = await env.DB.prepare("SELECT i.id, i.description, e.service FROM invoices i LEFT JOIN engagements e ON e.id = i.engagement_id WHERE i.id = ?").bind(Number(x[1])).first();
@@ -217,6 +247,7 @@ export async function onRequest(context) {
     }
     if ((x = route.match(/^clients\/(\d+)\/chat$/))) {
       const tp = cleanTopic(new URL(request.url).searchParams.get("topic"));
+      if (m === "GET" && !new URL(request.url).searchParams.get("after")) await noteClientView(env, request, s, "chat_viewed", Number(x[1]));
       if (m === "GET") { const messages = await chatList(env, Number(x[1]), new URL(request.url).searchParams.get("after"), "firm", tp); return json({ messages, ...(await chatMeta(env, Number(x[1]), "firm", tp)) }); }
       if (m === "POST") {
         const r = await chatPost(env, Number(x[1]), "firm", s.email, (await body(request)).text, tp);
@@ -228,7 +259,7 @@ export async function onRequest(context) {
     if (route === "clients" && m === "GET") return await listClients(env, request);
     if (route === "clients" && m === "POST") return await createClient(env, request, s);
     if ((x = route.match(/^clients\/(\d+)$/))) {
-      if (m === "GET") return await getClient(env, Number(x[1]), request);
+      if (m === "GET") { await noteClientView(env, request, s, "client_opened", Number(x[1])); return await getClient(env, Number(x[1]), request); }
       if (m === "PUT") return await updateClient(env, request, s, Number(x[1]));
       if (m === "DELETE") return await deleteClient(env, request, s, Number(x[1]));
     }
@@ -515,11 +546,17 @@ export async function onRequest(context) {
     if (route === "referrals" && m === "GET") return await listReferrals(env, request);
     if ((x = route.match(/^referrals\/(\d+)\/paid$/)) && m === "POST") return await payReferral(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/referrer$/)) && m === "POST") return await setReferrer(env, request, s, Number(x[1]));
+    if (route === "view" && m === "POST") {
+      const tab = VIEW_TABS[String((await body(request)).tab || "")];
+      if (tab) await noteView(env, request, s, "tab_viewed", tab, 30);
+      return json({ ok: true });
+    }
     if (route === "audit" && m === "GET") {
       // newest first, 200 at a time (before = last id shown), optional search; who each person is (staff, client, partner, associate)
       const u = new URL(request.url), before = Number(u.searchParams.get("before")) || 0, q = cleanText(u.searchParams.get("q"), 80).toLowerCase();
       const where = [], vals = [];
       if (before) { where.push("id < ?"); vals.push(before); }
+      if (u.searchParams.get("staff") === "fiza") { const f = await fizaActors(env); where.push("LOWER(actor) IN (" + f.map(() => "?").join(",") + ")"); vals.push(...f); }
       if (q) { where.push("(LOWER(actor) LIKE ? OR LOWER(action) LIKE ? OR LOWER(COALESCE(detail,'')) LIKE ?)"); vals.push("%" + q + "%", "%" + q + "%", "%" + q + "%"); }
       const r = await env.DB.prepare(`SELECT * FROM audit ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT 200`).bind(...vals).all();
       const who = {};

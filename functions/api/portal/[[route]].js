@@ -380,13 +380,17 @@ async function kyc(env, request, s) {
     if (!(await sniffOk(f, chk.ext))) return bad(title + ": this file does not look like a real photo or PDF.");
     checked.push({ f, chk, cat, title });
   }
-  if (!checked.length) return bad("Please choose a photo or PDF.");
+  // finish=1: photo ID is in and the client carries on without a proof of address (they can send it later)
+  const finish = form.get("finish") === "1";
+  if (!checked.length && !finish) return bad("Please choose a photo or PDF.");
   for (const x of checked) await storeUpload(env, request, { clientId: s.client_id, file: x.f, chk: x.chk, title: x.title, category: x.cat, by: "client" });
   const have = await kycHave(env, s.client_id);
-  await audit(env, request, s.email, "kyc_file", checked.map(x => x.cat).join(","));
-  if (!(have.id && have.address)) return json({ ok: true, have, done: false });
+  if (checked.length) await audit(env, request, s.email, "kyc_file", checked.map(x => x.cat).join(","));
+  if (finish && !have.id) return bad("Please add your passport or driving licence first.");
+  if (!have.id || (!have.address && !finish)) return json({ ok: true, have, done: false });
+  const noAddr = !have.address, got = noAddr ? "photo ID (no proof of address yet)" : "photo ID and proof of address";
   await env.DB.prepare("UPDATE clients SET stage = 'review' WHERE id = ?").bind(s.client_id).run();
-  await audit(env, request, s.email, "kyc_submitted");
+  await audit(env, request, s.email, "kyc_submitted", noAddr ? "photo ID only, proof of address to follow" : "");
   // No waiting for staff: with an accepted quote the client goes straight on to sign the letter and pay.
   // Staff still look at the ID photos afterwards (email below).
   try {
@@ -395,12 +399,21 @@ async function kyc(env, request, s) {
       await quoteEvent(env, q.id, "id_uploaded", "photos, moved on without waiting");
       const fresh = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(c.id).first();
       const r = await invoiceFromQuote(env, request, fresh, q, s.email, false);
-      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `ID uploaded: ${c.name} – please check the photos`, `${c.name} <${c.email}> uploaded photo ID and proof of address for ${q.number} (${q.service}).\n\nThey have moved straight on to ${q.kind === "invite" ? "their portal" : "sign the engagement letter and pay the invoice"}${r && r.invoice ? " (" + r.invoice + ")" : ""}. Please look at the ID photos when you can: client file → Documents.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+      if (noAddr) await askAddressLater(env, c.id);
+      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `ID uploaded: ${c.name} – please check the photos`, `${c.name} <${c.email}> uploaded ${got} for ${q.number} (${q.service}).\n\nThey have moved straight on to ${q.kind === "invite" ? "their portal" : "sign the engagement letter and pay the invoice"}${r && r.invoice ? " (" + r.invoice + ")" : ""}. Please look at the ID photos when you can: client file → Documents.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
       return json({ ok: true, have, done: true });
     }
   } catch (e) { console.log("auto next step after ID failed", e && e.message); await env.DB.prepare("UPDATE clients SET stage = 'review' WHERE id = ?").bind(s.client_id).run(); }
-  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `ID ready to check: ${c.name}`, `${c.name} <${c.email}> uploaded photo ID and proof of address for "${c.wanted_service}".\n\nCheck and approve: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+  if (noAddr) await askAddressLater(env, c.id);
+  if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `ID ready to check: ${c.name}`, `${c.name} <${c.email}> uploaded ${got} for "${c.wanted_service}".\n\nCheck and approve: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
   return json({ ok: true, have, done: true });
+}
+// Puts the proof of address on the client's documents list, unless the list already asks for one.
+async function askAddressLater(env, clientId) {
+  try {
+    const has = await env.DB.prepare("SELECT 1 FROM checklist WHERE client_id = ? AND LOWER(label) LIKE '%proof of%address%' LIMIT 1").bind(clientId).first();
+    if (!has) await env.DB.prepare("INSERT INTO checklist (client_id, engagement_id, label, created_at) VALUES (?, NULL, ?, ?)").bind(clientId, "Proof of address from the last 3 months (utility bill, council tax, bank statement or residence certificate)", nowIso()).run();
+  } catch (e) { console.log("address checklist", e && e.message); }
 }
 async function kycHave(env, clientId) {
   const r = (await env.DB.prepare("SELECT DISTINCT category FROM documents WHERE client_id = ? AND category IN ('kyc_id','kyc_address')").bind(clientId).all()).results.map(x => x.category);

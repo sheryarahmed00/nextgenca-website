@@ -180,11 +180,12 @@
       </div>
       <form id="kycForm" novalidate>
         <p class="muted">Tap each box and take a clear photo with your phone (or choose a photo or PDF). Each one is sent as soon as you pick it.</p>
-        <label for="kId" class="big-file">📷 <span><b>Passport or driving licence</b><small>Photo page, all four corners visible</small></span>
+        <label for="kId" class="big-file">📷 <span><b>Passport or driving licence</b><small>Needed. Photo page, all four corners visible</small></span>
           <input id="kId" name="id_file" type="file" accept="image/*,application/pdf" required></label>
-        <label for="kAddr" class="big-file">🏠 <span><b>Proof of address</b><small>Utility bill, council tax or bank statement from the last 3 months</small></span>
-          <input id="kAddr" name="address_file" type="file" accept="image/*,application/pdf" required></label>
+        <label for="kAddr" class="big-file">🏠 <span><b>Proof of address (optional)</b><small>Utility bill, council tax, bank statement or residence certificate from the last 3 months. You can send it later.</small></span>
+          <input id="kAddr" name="address_file" type="file" accept="image/*,application/pdf"></label>
         <div id="kycMsg" role="status" aria-live="polite"></div>
+        <p class="hide" id="kycNextBox" style="margin-top:14px"><button class="btn gold wide" type="button" id="kycNext">Continue</button></p>
       </form>
     </div>
 
@@ -296,7 +297,7 @@
 <script src="/pwa.js?v=1"></script>
 <script src="/js/scan.js?v=20261202a"></script>
 <script src="/js/portal-modern.js?v=20261222b"></script>
-<script src="/js/portal.js?v=20261224a"></script>
+<script src="/js/portal.js?v=20261224b"></script>
 <script src="/js/portal-feedback.js?v=20261205a"></script>
 <script src="/js/portal-home.js?v=20261223a"></script>
 </body>

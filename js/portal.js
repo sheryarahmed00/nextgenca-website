@@ -243,7 +243,7 @@
     catch (e) { // automatic check not available: go straight to the simple photo upload
       ev.target.disabled = false; window.__manualKyc = true;
       $("kycAuto").classList.add("hide"); $("kycForm").classList.remove("hide");
-      msg($("kycMsg"), "Please add a photo of your ID and of a recent bill below. Each one is sent as soon as you choose it.", true);
+      msg($("kycMsg"), "Please add a photo of your ID below. It is sent as soon as you choose it.", true);
       $("kycForm").scrollIntoView({ behavior: "smooth" });
     }
   });
@@ -261,9 +261,17 @@
       const r = await api("/api/portal/kyc", { method: "POST", body: fd });
       sm.textContent = "✓ Received"; lab.classList.add("has");
       if (r.done) { await loadDash(); window.scrollTo(0, 0); }
-      else msg($("kycMsg"), r.have && r.have.id ? "Thank you, ID received. Now add the proof of address." : "Thank you, received. Now add your passport or driving licence.", true);
+      else if (r.have && r.have.id) { $("kycNextBox").classList.remove("hide"); msg($("kycMsg"), "Thank you, ID received. Add a proof of address if you have one, or press Continue and send it later.", true); }
+      else msg($("kycMsg"), "Thank you, received. Now add your passport or driving licence.", true);
     } catch (e) { sm.textContent = "Not sent – tap to try again"; lab.classList.remove("has"); input.value = ""; msg($("kycMsg"), e.message); }
   }
+  // Photo ID is enough to carry on; the proof of address can follow later from the documents list.
+  $("kycNext").addEventListener("click", async () => {
+    const b = $("kycNext"); b.disabled = true; msg($("kycMsg"), "");
+    try { const fd = new FormData(); fd.append("finish", "1"); await api("/api/portal/kyc", { method: "POST", body: fd }); await loadDash(); window.scrollTo(0, 0); }
+    catch (e) { msg($("kycMsg"), e.message); }
+    b.disabled = false;
+  });
   ["kId", "kAddr"].forEach(id => $(id).addEventListener("change", () => sendKyc($(id))));
   $("kycForm").addEventListener("submit", ev => { ev.preventDefault(); });
 
@@ -531,6 +539,7 @@
     $("steps").classList.toggle("hide", !onboarding);
     [...$("steps").children].forEach((li, i) => { const n = i + 1; li.className = n < now ? "done" : n === now ? "now" : ""; });
     $("kycBox").classList.toggle("hide", c.stage !== "kyc");
+    if (c.stage === "kyc" && data.kycHave) $("kycNextBox").classList.toggle("hide", !data.kycHave.id);
     if (c.stage === "kyc" && data.kycHave) [["kId", data.kycHave.id], ["kAddr", data.kycHave.address]].forEach(([id, ok]) => {
       if (!ok) return; const lab = $(id).closest(".big-file"); lab.classList.add("has"); lab.querySelector("small").textContent = "✓ Received";
     });

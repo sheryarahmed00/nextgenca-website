@@ -1,6 +1,6 @@
 // A proper invoice document for every portal invoice: a printable A4 page (Save as PDF from the browser)
 // and the same invoice inside an HTML email. Used by staff (Billing, Jobs) and by the client (portal).
-import { gbp, getSettings, nowIso, sendEmail, audit } from "./portal.js";
+import { gbp, getSettings, bankOn, nowIso, sendEmail, audit } from "./portal.js";
 
 export const FIRM = {
   name: "NextGen Chartered Accountant",
@@ -37,7 +37,7 @@ export async function invoiceData(env, id, clientId = null) {
     method: String(inv.paid_method || "").replace(/,? ?(?:card |direct debit )?processing fee[^,)]*/i, "").replace(/\(\s*\)/, "").trim(),
     to: { name: inv.name, company: inv.company, email: inv.email, phone: inv.phone }, lines, total,
     paid: inv.status === "paid" ? total : 0, due: inv.status === "unpaid" ? total : 0,
-    bank: inv.status === "unpaid" && st.account_number ? { name: st.account_name, bank: st.bank_name, sort: st.sort_code, account: st.account_number } : null,
+    bank: inv.status === "unpaid" && bankOn(env, st) ? { name: st.account_name, bank: st.bank_name, sort: st.sort_code, account: st.account_number } : null,
     client_id: inv.client_id,
   };
 }
@@ -151,7 +151,7 @@ export async function sendInvoiceEmail(env, request, id, actor, note, reminder =
   const paid = d.status === "paid";
   const subject = paid ? `Your paid invoice ${d.number} – NextGen Chartered Accountant` : reminder ? `Reminder: invoice ${d.number} – ${gbp(d.due)} still to pay` : `Invoice ${d.number} – ${gbp(d.due)} – NextGen Chartered Accountant`;
   const intro = paid ? `Thank you for your payment. Please find your paid invoice below for your records.`
-    : reminder ? `${["A friendly reminder", "A second reminder", "A final reminder"][reminder - 1] || "A reminder"} that the invoice below is still unpaid. We start your work as soon as it is paid. You can pay in a minute in your client portal by card, Apple Pay, Google Pay or Direct Debit, or by bank transfer. If you have already paid, please ignore this email or reply and let us know.`
+    : reminder ? `${["A friendly reminder", "A second reminder", "A final reminder"][reminder - 1] || "A reminder"} that the invoice below is still unpaid. We start your work as soon as it is paid. You can pay in a minute in your client portal by card, Apple Pay, Google Pay or Direct Debit. If you have already paid, please ignore this email or reply and let us know.`
     : `Please find your invoice below. You can pay it in your client portal.`;
   const text = `Dear ${d.to.name},\n\n${intro}\n${note ? "\n" + note + "\n" : ""}\nInvoice ${d.number}\n${d.lines.map(l => "- " + l.title + ": " + gbp(l.pence)).join("\n")}\nTotal: ${gbp(d.total)}${paid ? "\nPaid on " + day(d.paid_at) + (d.method ? " (" + d.method + ")" : "") + "\nBalance due: £0.00" : "\nBalance due: " + gbp(d.due)}\n\nView or download it any time in your portal: ${site}/portal\n\nKind regards,\nNextGen Chartered Accountant\n\n${FIRM.vat}\n${FIRM.legal}`;
   const html = `<div style="background:#f2f4f7;padding:24px 10px;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif">

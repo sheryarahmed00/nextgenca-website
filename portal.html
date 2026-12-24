@@ -236,7 +236,7 @@
         <p class="muted">Take a photo of every page and send it here. We read it and tell you what to do. Letters often have a deadline, so send it as soon as you can.</p>
         <form id="hmrcForm" novalidate>
           <div class="grid2">
-            <div><label for="hmrcFile">Photo or PDF of the letter</label><input id="hmrcFile" type="file" multiple accept="image/*,.pdf"></div>
+            <div><label for="hmrcFile">Photo or PDF of the letter</label><input id="hmrcFile" type="file" multiple accept="image/*,.pdf,.zip"></div>
             <div><label for="hmrcNote">What is it about? (optional)</label><input id="hmrcNote" maxlength="100" placeholder="e.g. late filing penalty"></div>
           </div>
           <p style="margin-top:14px"><button class="btn gold" type="submit">Send the letter</button></p>
@@ -249,7 +249,7 @@
       <p class="muted">Bank statements, receipts, HMRC letters and so on. PDF, JPG, PNG, Excel, Word, CSV, or a ZIP folder of them. Up to 20 MB each – choose as many files as you like at once. Sent a file by mistake or twice? Press Remove next to it above.</p>
       <form id="upForm" novalidate>
         <div class="grid2">
-          <div><label for="upFile">File</label><input id="upFile" name="file" type="file" multiple required accept="image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt,.zip"><div id="upScan"></div></div>
+          <div><label for="upFile">Files or a ZIP</label><input id="upFile" name="file" type="file" multiple required accept="image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt,.zip"><div id="upScan"></div></div>
           <div><label for="upTitle">What is it? *</label><input id="upTitle" name="title" maxlength="120" required placeholder="e.g. Barclays statements April to June"></div>
         </div>
         <p style="margin-top:14px"><button class="btn" type="submit">Upload securely</button></p>
@@ -297,7 +297,7 @@
 <script src="/pwa.js?v=1"></script>
 <script src="/js/scan.js?v=20261202a"></script>
 <script src="/js/portal-modern.js?v=20261222b"></script>
-<script src="/js/portal.js?v=20261224b"></script>
+<script src="/js/portal.js?v=20261224c"></script>
 <script src="/js/portal-feedback.js?v=20261205a"></script>
 <script src="/js/portal-home.js?v=20261223a"></script>
 </body>

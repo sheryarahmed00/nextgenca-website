@@ -354,8 +354,8 @@
       el("h2", {}, "Pay your invoice"),
       el("p", { class: "muted" }, inv.number + " · " + inv.description),
       el("div", { class: "amount" }, gbp(inv.amount_pence)),
-      el("div", { class: "paybox" }, opts, inv.proof ? el("p", { class: "msg ok" }, "Thank you, we received your proof of payment and will confirm it shortly. You can upload your documents below.") : [btn, proofForm], box),
-      el("p", { class: "muted", style: "margin-top:10px;font-size:.8rem" }, bank.stripe_card ? "Card, Apple Pay, Google Pay and Direct Debit payments are handled securely by Stripe and confirmed here automatically. We never see your card details. For a bank transfer, use the invoice number as the reference." : "Use the invoice number as your payment reference. Card, Direct Debit and bank payments are handled by your bank or the payment provider. We never see your card details."));
+      el("div", { class: "paybox" }, opts, inv.proof ? el("p", { class: "msg ok" }, "Thank you, we received your proof of payment and will confirm it shortly. You can upload your documents below.") : bank.account_number || said ? [btn, proofForm] : el("p", { class: "muted", style: "margin-top:10px" }, "Problem paying, or already paid? Email ", el("a", { href: "mailto:info@nextgenca.co.uk?subject=" + encodeURIComponent("Payment for " + inv.number) }, "info@nextgenca.co.uk"), " and we will help."), box),
+      el("p", { class: "muted", style: "margin-top:10px;font-size:.8rem" }, bank.stripe_card ? "Card, Apple Pay, Google Pay and Direct Debit payments are handled securely by Stripe and confirmed here automatically. We never see your card details. " + (bank.account_number ? "For a bank transfer, use the invoice number as the reference." : "") : "Use the invoice number as your payment reference. Card, Direct Debit and bank payments are handled by your bank or the payment provider. We never see your card details."));
   }
   function planCard(p, bank) {
     const m = el("div", { role: "status" });
@@ -387,20 +387,18 @@
       try { await api("/api/portal/checklist/" + it.id + "/answer", { method: "POST", body: { text: ans.value } }); await loadDash(); }
       catch (err) { msg(box, err.message); saveA.disabled = false; }
     });
-    const inp = el("input", { type: "file", name: "file", accept: "image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt", style: "max-width:240px" });
+    const inp = el("input", { type: "file", name: "file", multiple: true, accept: "image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt,.zip", style: "max-width:240px" });
     const f = el("form", { class: "row", novalidate: true }, el("input", { type: "hidden", name: "checklist_id", value: it.id }),
       el("input", { type: "hidden", name: "title", value: it.label }), inp, el("button", { class: "btn small line", type: "submit" }, "Upload"));
     f.addEventListener("submit", async ev => {
       ev.preventDefault();
       if (!inp.files[0]) { msg(box, "Choose a file or take a photo first."); return; }
-      busy(f, true);
-      try { await api("/api/portal/upload", { method: "POST", body: new FormData(f) }); await loadDash(); }
-      catch (err) { msg(box, err.message); busy(f, false); }
+      await sendFiles(f, inp, box, { checklist_id: it.id, title: it.label });
     });
     f.append(window.P.scanButton(inp, { name: it.label }));
     return el("div", { class: "todo ck-open" }, el("b", {}, it.label),
       el("div", { class: "ck-way" }, ans, saveA),
-      el("small", { class: "muted ck-or" }, "or upload a file / take a photo:"), f, box);
+      el("small", { class: "muted ck-or" }, "or upload files / take a photo (several files or a ZIP are fine):"), f, box);
   }
   // "What we need" tab: the whole checklist, always there while something is open
   function drawNeed(items) {
@@ -414,24 +412,40 @@
       el("p", { class: open.length ? "ck-sum" : "msg ok" }, open.length ? open.length + " of " + items.length + " still needed. Type the answer or upload a file for each one – it is ticked off straight away." : "Thank you – we have everything on the list."),
       ...open.map(ckRow), ...(items.filter(x => x.done_at).length ? [el("h3", { style: "margin-top:20px" }, "Received"), ...items.filter(x => x.done_at).map(ckRow)] : []));
   }
+  // Several files (or a ZIP) for one item: one upload each, so one bad file never stops the others.
+  // Files we already hold count as sent. If something failed the list stays open so the client can read why.
+  async function sendFiles(form, input, box, fields) {
+    const list = [...input.files], failed = []; let done = 0;
+    busy(form, true);
+    for (const file of list) {
+      msg(box, list.length > 1 ? "Uploading " + (done + failed.length + 1) + " of " + list.length + "…" : "Uploading…", true);
+      if (file.size > 20 * 1024 * 1024) { failed.push(file.name + " is over 20 MB."); continue; }
+      const fd = new FormData(); fd.append("file", file);
+      for (const k in fields) fd.append(k, fields[k]);
+      try { await api("/api/portal/upload", { method: "POST", body: fd }); done++; }
+      catch (e) { if (e.status === 409 && list.length > 1) done++; else failed.push(e.status === 409 ? e.message : file.name + ": " + e.message); }
+    }
+    if (!failed.length) return loadDash();
+    busy(form, false); input.value = "";
+    msg(box, (done ? done + " uploaded. " : "") + "Not uploaded: " + failed.join(" · "));
+    if (done) box.append(el("button", { class: "btn small", type: "button", style: "margin-top:8px", onclick: () => loadDash() }, "OK, continue"));
+  }
   function checklistCard(items) {
     const rows = items.map(ckRow);
     // Anything not on the list: the client must say what it is.
     const oBox = el("div", { role: "status", style: "width:100%" });
     const oWhat = el("input", { name: "title", maxlength: 120, required: true, placeholder: "What is this document? e.g. Mortgage statement 2025", "aria-label": "What is this document?" });
-    const oFile = el("input", { type: "file", name: "file", accept: "image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt", style: "max-width:240px" });
+    const oFile = el("input", { type: "file", name: "file", multiple: true, accept: "image/*,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt,.zip", style: "max-width:240px" });
     const oForm = el("form", { novalidate: true, style: "display:grid;gap:8px;width:100%" }, el("input", { type: "hidden", name: "other", value: "1" }), oWhat,
       el("div", { class: "row" }, oFile, el("button", { class: "btn small", type: "submit" }, "Upload")), window.P.scanButton(oFile, { name: "Document" }));
     oForm.addEventListener("submit", async ev => {
       ev.preventDefault();
       if (oWhat.value.trim().length < 3) { msg(oBox, "Please write what this document is first."); oWhat.focus(); return; }
       if (!oFile.files[0]) { msg(oBox, "Choose a file or take a photo first."); return; }
-      busy(oForm, true);
-      try { await api("/api/portal/upload", { method: "POST", body: new FormData(oForm) }); await loadDash(); }
-      catch (err) { msg(oBox, err.message); busy(oForm, false); }
+      await sendFiles(oForm, oFile, oBox, { other: "1", title: oWhat.value.trim() });
     });
     const others = (data.documents || []).filter(d => d.uploaded_by !== "firm" && /^Other: /.test(d.title));
-    rows.push(el("div", { class: "todo" }, el("b", {}, "Other documents"), el("small", { class: "muted" }, "Anything else we should see. Tell us what it is, then add the file. You can upload as many as you need."),
+    rows.push(el("div", { class: "todo" }, el("b", {}, "Other documents"), el("small", { class: "muted" }, "Anything else we should see. Tell us what it is, then add the files. Choose several at once, or send one ZIP."),
       others.length ? el("ul", { class: "otherlist" }, others.map(d => el("li", {}, "✓ " + d.title.replace(/^Other: /, "") + " · " + d.filename + " · " + date(d.created_at)))) : null, oForm, oBox));
     // Done uploading: send everything to NextGen and open the full portal.
     const missing = items.filter(x => !x.done_at).length;
@@ -443,7 +457,7 @@
       catch (err) { msg(sBox, err.message); sBtn.disabled = false; }
     } }, "I have uploaded my documents – submit");
     return el("div", { class: "card action" }, el("h2", {}, "Send us your documents"),
-      el("p", { class: "muted" }, "Take a photo or choose a file for each item. You can come back and finish later."), rows,
+      el("p", { class: "muted" }, "Take a photo or choose files for each item: several at once, or a ZIP folder. Up to 20 MB each. You can come back and finish later."), rows,
       el("div", { class: "submitbox" }, el("p", { class: "muted", style: "margin:0 0 8px" }, missing ? missing + " of " + items.length + " items still to upload. When you are done, press submit and we will start reviewing." : "All items uploaded. Press submit and we will start reviewing."), sBtn, sBox));
   }
 

@@ -966,10 +966,14 @@ async function uploadDoc(env, request, s, clientId) {
   if (list.length > 10) return bad("Send up to 10 files at a time.");
   if (list.reduce((a, f) => a + f.size, 0) > 80 * 1024 * 1024) return bad("These files are too large together (80 MB at most). Send them in two goes.");
   const checks = [];
+  // the client must be able to open and read what they approve, so a ZIP is only for files that need no approval
+  const forApproval = form.get("type") === "draft" || form.get("type") === "certificate" || (form.get("type") === "final" && form.get("approval") === "1");
   for (const file of list) {
-    const chk = checkUpload(file);
+    const chk = checkUpload(file, { allowZip: true });
     if (chk.error) return bad(list.length > 1 ? `${file.name}: ${chk.error}` : chk.error);
-    if (!(await sniffOk(file, chk.ext))) return bad(`${list.length > 1 ? file.name + ": " : ""}This file does not look like a real ${chk.ext.toUpperCase()} file.`);
+    if (chk.ext === "zip" && forApproval) return bad("Drafts, certificates and files the client must approve cannot go in a ZIP. Choose the files themselves (up to 10 at once).");
+    if (chk.ext === "zip" && !(await sniffOk(file, "zip"))) return bad(`${file.name}: a ZIP can only hold documents (PDF, photos, Excel, Word, CSV, TXT).`);
+    if (chk.ext !== "zip" && !(await sniffOk(file, chk.ext))) return bad(`${list.length > 1 ? file.name + ": " : ""}This file does not look like a real ${chk.ext.toUpperCase()} file.`);
     checks.push(chk);
   }
   const type = FIRM_DOC_TYPES[form.get("type")] ? form.get("type") : "general";
@@ -1103,7 +1107,7 @@ async function updateOrder(env, request, s, id) {
 
 async function saveSettings(env, request, s) {
   const b = await body(request);
-  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, chase_on: 1, chase_days: 20, invoice_auto_send: 1, auto_quote: 1, auto_quote_days: 20, auto_checklist: 1, ai_docs: 1, digest_on: 1, google_review_url: 300 };
+  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, bank_transfer_on: 1, chase_on: 1, chase_days: 20, invoice_auto_send: 1, auto_quote: 1, auto_quote_days: 20, auto_checklist: 1, ai_docs: 1, digest_on: 1, google_review_url: 300 };
   const stmts = [];
   for (const [k, max] of Object.entries(keys)) {
     if (b[k] === undefined) continue;
@@ -1114,7 +1118,7 @@ async function saveSettings(env, request, s) {
     if (k === "account_number" && v && !/^\d{8}$/.test(v)) return bad("Account number should be 8 digits.");
     if (k === "biz_card_fee") { v = v.replace(/[%\s]/g, ""); if (v === "") v = "2.5"; if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 5) return bad("Business card fee should be a percentage from 0 to 5, e.g. 2.5 (0 switches it off)."); }
     if (k === "letter_template" && !v.trim()) v = DEFAULT_LETTER;
-    if (["chase_on", "invoice_auto_send", "auto_quote", "auto_checklist", "ai_docs", "digest_on"].includes(k)) v = v === "1" ? "1" : "0";
+    if (["bank_transfer_on", "chase_on", "invoice_auto_send", "auto_quote", "auto_checklist", "ai_docs", "digest_on"].includes(k)) v = v === "1" ? "1" : "0";
     if (k === "auto_quote_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 60); if (!d.length) return bad("Quote follow-up days should be numbers like 2, 5, 9."); v = [...new Set(d)].sort((a, b) => a - b).slice(0, 3).join(","); }
     if (k === "google_review_url" && v && !/^https:\/\/[^\s<>"']+$/.test(v)) return bad("The Google review link must start with https://");
     if (k === "chase_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 90); if (!d.length) return bad("Chase days should be numbers like 3, 7, 14."); v = [...new Set(d)].sort((a, b) => a - b).join(","); }
@@ -1208,7 +1212,7 @@ async function sendQuoteEmail(env, q, token) {
     ? ["Quote and engagement letter: read both on the same page, then accept and sign in one go", idStep]
     : ["Form: confirm your details and accept the quote", idStep, "Engagement letter: read and sign it online"];
   if (q.no_kyc) steps.splice(1, 1);
-  if (!q.prepaid) steps.push("Payment: pay securely by card, Apple Pay, Google Pay or bank transfer");
+  if (!q.prepaid) steps.push("Payment: pay securely by card, Apple Pay or Google Pay");
   await sendEmail(env, q.email, `Your quote from NextGen Chartered Accountant (${q.number})`,
     `Dear ${q.name},\n\nThank you for speaking with us. Here is your quote:\n\nService: ${q.service}${q.period ? " (" + q.period + ")" : ""}\nFee: ${gbp(q.fee_pence)} (NextGen is not VAT registered, so no VAT is added)${q.prepaid ? "\nPayment: already received, thank you" : ""}\n${q.scope ? "\nWhat is included:\n" + q.scope + "\n" : ""}\nValid until: ${until}\n${q.with_letter ? "\nYour engagement letter comes with this quote: you can read the terms on the same page before you accept, and sign both at once.\n" : ""}\nTo get started, open this link:\n${site}/portal?quote=${token}\n\nIt takes a few minutes on your phone, in ${["", "one", "two", "three", "four"][steps.length]} steps:\n${list(steps)}\n\nAfter that you can upload your documents securely in the portal.\n\n${sign}`);
 }

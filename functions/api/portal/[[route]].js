@@ -7,7 +7,7 @@ import { clientTracker } from "../../_shared/tracking.js";
 import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, clientIp, isAdminEmail, rateLimit, audit,
   randomCode, randomToken, hmac, safeEqual, createSession, getSession, destroySession, sessionCookie, sendEmail,
-  checkUpload, sniffOk, downloadResponse, nowIso, getSettings, storeUpload, gbp,
+  checkUpload, sniffOk, downloadResponse, nowIso, getSettings, bankOn, storeUpload, gbp,
   SERVICES, OTP_TTL_MS, OTP_MAX_ATTEMPTS, SESSION_MAX_MS, files, ensureDocExtras,
 } from "../../_shared/portal.js";
 import { plansFor, planCheckout, SUB_LABEL } from "../../_shared/monthly.js";
@@ -305,7 +305,8 @@ async function dashboard(env, s) {
   let bank = null;
   if (inv.some(i => i.status === "unpaid")) {
     const st = await getSettings(env);
-    bank = { bank_name: st.bank_name, account_name: st.account_name, sort_code: st.sort_code, account_number: st.account_number, pay_link: st.pay_link, dd_link: st.dd_link, stripe_card: !!env.STRIPE_SECRET_KEY, stripe_dd: !!env.STRIPE_SECRET_KEY && env.STRIPE_BACS === "1", biz_card_rate: bizCardRate(st) };
+    const showBank = bankOn(env, st);
+    bank = { ...(showBank ? { bank_name: st.bank_name, account_name: st.account_name, sort_code: st.sort_code, account_number: st.account_number } : {}), pay_link: st.pay_link, dd_link: st.dd_link, stripe_card: !!env.STRIPE_SECRET_KEY, stripe_dd: !!env.STRIPE_SECRET_KEY && env.STRIPE_BACS === "1", biz_card_rate: bizCardRate(st) };
     if (bank.biz_card_rate) inv.forEach(i => { if (i.status === "unpaid") { i.card_fee_pence = bizCardFee(st, i.amount_pence); i.dd_fee_pence = ddFee(st, i.amount_pence); } });
   }
   return json({
@@ -583,7 +584,7 @@ async function download(env, request, s, id) {
 
 // Starts a Stripe Checkout payment for one invoice. Amount comes from our database, never from the browser.
 async function checkout(env, request, s, id) {
-  if (!env.STRIPE_SECRET_KEY) return bad("Card payments are not switched on yet. Please pay by bank transfer.");
+  if (!env.STRIPE_SECRET_KEY) return bad("Card payments are not switched on yet. Please message us.");
   if (!(await rateLimit(env, "checkout:" + s.client_id, 20, 60 * 60 * 1000))) return bad("Too many attempts. Please try again later.", 429);
   const inv = await env.DB.prepare("SELECT * FROM invoices WHERE id = ? AND client_id = ?").bind(id, s.client_id).first();
   if (!inv || inv.status !== "unpaid") return bad("This invoice is not open for payment.", 404);
@@ -615,7 +616,7 @@ async function checkout(env, request, s, id) {
   try { session = await stripePost(env, "checkout/sessions", params); }
   catch (e) {
     await audit(env, request, s.email, "stripe_checkout_failed", `${inv.number} ${kind} ${String(e && e.message || e).replace(/[sr]k_[A-Za-z0-9_*.]+/g, "[key]").slice(0, 300)}`);
-    return bad("The payment page could not open just now. Please try again in a few minutes, or pay by bank transfer below.", 400);
+    return bad("The payment page could not open just now. Please try again in a few minutes, or email info@nextgenca.co.uk.", 400);
   }
   await audit(env, request, s.email, "stripe_checkout_started", `${inv.number} ${kind}${fee ? " fee " + gbp(fee) : ""} ${session.id}`);
   return json({ url: session.url });

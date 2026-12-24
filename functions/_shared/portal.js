@@ -468,6 +468,11 @@ export function parsePence(v) {
   const n = Number(String(v ?? "").replace(/[£,\s]/g, ""));
   return Number.isFinite(n) && n > 0 && n < 1000000 ? Math.round(n * 100) : null;
 }
+// Clients pay online (card, Apple Pay, Google Pay). Bank transfer is shown to them only when it is ticked in Settings,
+// or when no online payment is set up at all, so an unpaid invoice can always be paid somehow.
+export function bankOn(env, st) {
+  return !!st.account_number && (st.bank_transfer_on === "1" || !(env.STRIPE_SECRET_KEY || st.pay_link));
+}
 export async function getSettings(env) {
   const r = await env.DB.prepare("SELECT k, v FROM settings").all();
   const o = { bank_name: "", account_name: "", sort_code: "", account_number: "", pay_link: "", dd_link: "", letter_template: DEFAULT_LETTER };

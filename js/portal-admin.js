@@ -186,7 +186,7 @@
       { label: "Please log in to the portal", text: "Hi " + first + ", there is an update for you in your NextGen client portal. Please log in here: https://nextgenca.co.uk/portal" + sign },
       { label: "Documents needed", text: "Hi " + first + ", to carry on with your work we need some documents from you. Please upload them in your client portal: https://nextgenca.co.uk/portal" + sign },
       { label: "Agreement ready to sign", text: "Hi " + first + ", your engagement letter is ready to sign in your client portal: https://nextgenca.co.uk/portal" + sign },
-      { label: "Invoice / payment reminder", text: "Hi " + first + ", a friendly reminder that your invoice is waiting in your client portal. You can pay by card, Apple Pay, Google Pay, Direct Debit or bank transfer: https://nextgenca.co.uk/portal" + sign },
+      { label: "Invoice / payment reminder", text: "Hi " + first + ", a friendly reminder that your invoice is waiting in your client portal. You can pay by card, Apple Pay, Google Pay or Direct Debit: https://nextgenca.co.uk/portal" + sign },
       { label: "Work completed", text: "Hi " + first + ", good news: your work is complete. You can see it and download your documents in your client portal: https://nextgenca.co.uk/portal" + sign },
       { label: "Please complete ID check", text: "Hi " + first + ", please complete your ID check in your client portal so we can start your work: https://nextgenca.co.uk/portal" + sign },
     ];
@@ -259,7 +259,7 @@
       el("div", { class: "grid2" },
         el("div", {}, el("label", {}, "Type of document *"), typeSel),
         el("div", {}, el("label", {}, "Title *"), el("input", { name: "title", maxlength: 120, placeholder: "e.g. Accounts year ended 31 March 2026" })),
-        el("div", {}, el("label", {}, "Files * (one or more)"), el("input", { type: "file", name: "file", multiple: true, accept: ".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.docx,.doc,.csv,.txt" }), el("small", { class: "muted fcount" }, "Hold Cmd (Mac) or Ctrl (Windows) to pick several. Up to 10 files.")),
+        el("div", {}, el("label", {}, "Files * (one or more)"), el("input", { type: "file", name: "file", multiple: true, accept: ".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.docx,.doc,.csv,.txt,.zip" }), el("small", { class: "muted fcount" }, "Hold Cmd (Mac) or Ctrl (Windows) to pick several. Up to 10 files, or a ZIP.")),
         el("div", {}, el("label", {}, "Link to work"), el("select", { name: "service_id" }, el("option", { value: "" }, "None"), d.services.map(x => el("option", { value: x.id }, x.service + (x.period ? " · " + x.period : ""))))),
         validRow),
       hint,
@@ -268,7 +268,7 @@
       el("label", { class: "row", style: "font-weight:600" }, el("input", { type: "checkbox", name: "notify", value: "1", checked: true, style: "width:auto" }), " Email the client"),
       el("p", { style: "margin-top:12px" }, el("button", { class: "btn gold", type: "submit" }, "Send to client")), el("div", { class: "m" }));
     syncType();
-    up.file.addEventListener("change", () => { const n = up.file.files.length; up.querySelector(".fcount").textContent = n > 1 ? n + " files chosen: " + [...up.file.files].map(f => f.name).join(", ") + ". Each is sent as its own document, with one email." : "Hold Cmd (Mac) or Ctrl (Windows) to pick several. Up to 10 files."; });
+    up.file.addEventListener("change", () => { const n = up.file.files.length; up.querySelector(".fcount").textContent = n > 1 ? n + " files chosen: " + [...up.file.files].map(f => f.name).join(", ") + ". Each is sent as its own document, with one email." : "Hold Cmd (Mac) or Ctrl (Windows) to pick several. Up to 10 files, or a ZIP."; });
     up.addEventListener("submit", async ev => {
       ev.preventDefault();
       if (up.title.value.trim().length < 3) { msg(up.querySelector(".m"), "Give the document a title."); return; }
@@ -353,7 +353,7 @@
           el("div", { class: "row", style: "gap:6px;margin-top:6px;flex-wrap:wrap" },
             el("button", { class: "btn line small", type: "button", onclick: ev => reviseLetter(ev.currentTarget.closest("tr"), e, i) }, "Revise letter"))); }],
       ["WhatsApp", i => i.status === "unpaid" && P.waNumber(c.phone) ? el("a", { class: "btn small wa-inv", target: "_blank", rel: "noopener",
-          href: P.waLink(c.phone, "Hi " + first + ", your invoice " + i.number + " for " + gbp(i.amount_pence) + " is ready in your NextGen client portal. You can pay by card, Apple Pay, Google Pay, Direct Debit or bank transfer here: https://nextgenca.co.uk/portal\n\nThank you,\nTeam NextGen Chartered Accountant") }, "Send on WhatsApp") : ""],
+          href: P.waLink(c.phone, "Hi " + first + ", your invoice " + i.number + " for " + gbp(i.amount_pence) + " is ready in your NextGen client portal. You can pay by card, Apple Pay, Google Pay or Direct Debit here: https://nextgenca.co.uk/portal\n\nThank you,\nTeam NextGen Chartered Accountant") }, "Send on WhatsApp") : ""],
       ["", i => !i.engagement_id && /recorded by staff/.test(i.paid_method || "") ? el("button", { class: "btn danger small", type: "button", onclick: async () => {
           if (!confirm("Delete the recorded payment " + i.number + " (" + gbp(i.amount_pence) + ")?")) return;
           const work = confirm("Also delete the work line saved with it?\n\nOK = delete both · Cancel = keep the work line");
@@ -641,11 +641,12 @@ function approveForm(c, q) {
     for (const k of ["account_name", "bank_name", "sort_code", "account_number", "pay_link", "dd_link", "letter_template"]) f.elements[k].value = st[k] || "";
     f.elements.biz_card_fee.value = st.biz_card_fee === undefined || st.biz_card_fee === "" ? "2.5" : st.biz_card_fee;
     if (f.elements.referral_percent) f.elements.referral_percent.value = st.referral_percent || "20";
+    f.elements.bank_transfer_on.checked = st.bank_transfer_on === "1";
     if (f.elements.invoice_auto_send) f.elements.invoice_auto_send.checked = st.invoice_auto_send === "1";
   }
   $("settingsForm").addEventListener("submit", async ev => {
     ev.preventDefault(); const f = ev.target; busy(f, true);
-    try { const v = Object.fromEntries(new FormData(f)); if (f.elements.invoice_auto_send) v.invoice_auto_send = f.elements.invoice_auto_send.checked ? "1" : "0"; await api("/api/admin/settings", { method: "PUT", body: v }); msg(f.querySelector(".m"), "Saved.", true); loadSettings(); }
+    try { const v = Object.fromEntries(new FormData(f)); v.bank_transfer_on = f.elements.bank_transfer_on.checked ? "1" : "0"; if (f.elements.invoice_auto_send) v.invoice_auto_send = f.elements.invoice_auto_send.checked ? "1" : "0"; await api("/api/admin/settings", { method: "PUT", body: v }); msg(f.querySelector(".m"), "Saved.", true); loadSettings(); }
     catch (e) { msg(f.querySelector(".m"), e.message); }
     busy(f, false);
   });

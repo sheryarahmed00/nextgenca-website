@@ -1,0 +1,44 @@
+{
+  "slug": "how-long-to-keep-business-records-sole-traders-landlords-limited-companies",
+  "date": "2026-12-24",
+  "sort": "2026-12-24",
+  "label": "Guide · December 2026",
+  "title": "How long to keep business records: sole traders, landlords, limited companies and payroll",
+  "summary": "With tax returns due by 31 January 2027, many people are digging out receipts and bank statements. HMRC sets different minimum periods for keeping records: 5 years after the 31 January deadline for sole traders, 6 years for limited companies, and 3 years for payroll. Here is what applies to you.",
+  "tags": [
+    "Record keeping",
+    "Self Assessment",
+    "Limited companies",
+    "Payroll",
+    "Landlords"
+  ],
+  "body": "<p>January is when many people gather receipts and bank statements for their tax return, and a good time to ask how long all this paperwork must be kept. HMRC sets different minimum periods for the self-employed, for limited companies and for payroll.</p><h2>Sole traders and partners</h2><p>If you are self-employed, or a partner in a business partnership, you must keep records of your business income and expenses for your Self Assessment tax return. GOV.UK says you must keep these records for at least 5 years after the 31 January submission deadline of the relevant tax year.</p><p>GOV.UK gives this example: if you sent your 2022 to 2023 tax return online by 31 January 2024, you must keep your records until at least the end of January 2029. Applied to the return due now, records for the 2025 to 2026 tax year, filed by 31 January 2027, would need to be kept until at least the end of January 2032.</p><p>If you send a tax return more than 4 years after the deadline, the rule changes: you will need to keep your records for 15 months after you send that return.</p><h2>Landlords</h2><p>GOV.UK says that if you get income from renting out property, you must keep records of that income and its costs for longer than ordinary personal records, and points to the 5-year rule above. Rent received, agent statements, repair invoices and mortgage interest statements fall under it.</p><h2>Personal tax records</h2><p>For other records that support a Self Assessment return, such as P60s, P11Ds, bank interest and pension statements, GOV.UK says:</p><ul><li>if you sent the return on or before the deadline, keep your records for at least 22 months after the end of the tax year the return is for</li><li>if you sent the return after the deadline, keep them for at least 15 months after you sent it</li></ul><h2>Limited companies</h2><p>Companies have a longer period. GOV.UK says you must keep records for 6 years from the end of the last company financial year they relate to. You must keep them for longer in some cases, including where:</p><ul><li>they show a transaction that covers more than one of the company's accounting periods</li><li>the company has bought something it expects to last more than 6 years, such as equipment or machinery</li><li>you sent your Company Tax Return late</li><li>HMRC has started a compliance check into your Company Tax Return</li></ul><p>This covers company records (such as shareholders, share buy-backs and loans secured on company assets; tell Companies House if these are not kept at the registered office) and accounting records (all money in and out, assets and debts, year-end stock, and the receipts, invoices and bank statements behind them).</p><p>GOV.UK warns that a company can be fined £3,000 by HMRC, or a director can be disqualified, if accounting records are not kept.</p><h2>Payroll records</h2><p>If you employ staff, including directors on the payroll, you need to keep payroll records for 3 years from the end of the tax year they relate to. These include pay and deductions, reports and payments to HMRC, leave and sickness absence, tax code notices and taxable benefits. Different rules apply to records that prove you have paid the minimum wage and statutory leave.</p><p>If you do not keep full payroll records, HMRC may estimate what you owe and charge a penalty of up to £3,000.</p><h2>If records are lost or destroyed</h2><p>For Self Assessment, do your best to provide figures and tell HMRC when you file whether they are estimated or provisional. A company should recreate its records as far as it can, tell its Corporation Tax office straight away and mention it in the Company Tax Return. Employers should tell HMRC as soon as possible.</p><h2>A practical tip</h2><p>When you file this January, put the year's records in one labelled folder with the date it can be cleared out. If several rules apply to you, for example a director who also lets a property, keep each set to its own deadline.</p><p>If you would like help organising your bookkeeping or preparing your return before 31 January, NextGen Chartered Accountant can help.</p>",
+  "sources": [
+    {
+      "title": "Business records if you're self-employed: how long to keep your records (GOV.UK)",
+      "url": "https://www.gov.uk/self-employed-records/how-long-to-keep-your-records"
+    },
+    {
+      "title": "Business records if you're self-employed: overview (GOV.UK)",
+      "url": "https://www.gov.uk/self-employed-records"
+    },
+    {
+      "title": "Keeping your pay and tax records: how long to keep your records (GOV.UK)",
+      "url": "https://www.gov.uk/keeping-your-pay-tax-records/how-long-to-keep-your-records"
+    },
+    {
+      "title": "Running a limited company: company and accounting records (GOV.UK)",
+      "url": "https://www.gov.uk/running-a-limited-company/company-and-accounting-records"
+    },
+    {
+      "title": "PAYE and payroll for employers: keeping records (GOV.UK)",
+      "url": "https://www.gov.uk/paye-for-employers/keeping-records"
+    }
+  ],
+  "related": [
+    "bookkeeping-and-vat",
+    "sole-trader-accounts",
+    "limited-company-accounts",
+    "payroll"
+  ]
+}

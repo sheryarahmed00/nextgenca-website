@@ -668,6 +668,11 @@ async function viewQuote(env, request, token) {
     q.status = "viewed";
   }
   const out = { quote: publicQuote(q) };
+  // came back to an accepted quote without having chosen a password: the page offers an email code instead of the password box
+  if (["accepted", "invoiced"].includes(q.status)) {
+    let has = null; try { has = await env.DB.prepare("SELECT 1 FROM client_auth a JOIN clients c ON c.id = a.client_id WHERE c.email = ? AND a.enabled = 1").bind(q.email).first(); } catch (e) {}
+    out.quote.needsPassword = !has;
+  }
   if (q.with_letter && ["sent", "viewed"].includes(q.status)) out.letter = await quoteLetter(env, q);
   return json(out);
 }

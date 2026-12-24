@@ -77,6 +77,12 @@
       }
       $("email").value = q.email; $("pEmail").value = q.email;
       show("stepEmail");
+      if (q.needsPassword) {
+        $("emailForm").classList.remove("hide");
+        msg($("emailMsg"), "You have already accepted this quote, thank you. Press the button and we will email you a 6-digit code, then you choose your password and carry on.", true);
+        $("emailForm").scrollIntoView({ block: "center" });
+        return true;
+      }
       msg($("passMsg"), q.status === "accepted" || q.status === "invoiced" ? "You have already accepted this quote. Log in below to continue." : "This quote is no longer open (" + q.status + "). Please contact us.", q.status === "accepted" || q.status === "invoiced");
       return true;
     } catch (e) {

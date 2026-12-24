@@ -96,7 +96,8 @@ export async function onRequest({ request, env, params }) {
         return bad("Too many attempts. Please try again in an hour.", 429);
       }
       const generic = { ok: true, message: "If this email has a NextGen portal login, a 6-digit reset code is on its way. It expires in 10 minutes." };
-      const c = await env.DB.prepare("SELECT c.id, c.name FROM clients c JOIN client_auth a ON a.client_id = c.id WHERE c.email = ? AND c.active = 1 AND a.enabled = 1").bind(email).first();
+      // also for clients who never got as far as choosing a password: the code lets them in to choose one
+      const c = await env.DB.prepare("SELECT id, name FROM clients WHERE email = ? AND active = 1").bind(email).first();
       if (!c) { await audit(env, request, email, "reset_code_unknown"); return json(generic); }
       const code = randomCode();
       const key = "reset:" + email;
@@ -124,6 +125,7 @@ export async function onRequest({ request, env, params }) {
       await env.DB.prepare("UPDATE otps SET used = 1 WHERE id = ?").bind(otp.id).run();
       const c = await env.DB.prepare("SELECT id, name FROM clients WHERE email = ? AND active = 1").bind(email).first();
       if (!c) return bad("This account is not active.", 403);
+      const had = await env.DB.prepare("SELECT 1 FROM client_auth WHERE client_id = ? AND enabled = 1").bind(c.id).first();
       await env.DB.batch([
         env.DB.prepare("DELETE FROM client_auth WHERE client_id = ?").bind(c.id),
         env.DB.prepare("DELETE FROM sessions WHERE client_id = ?").bind(c.id),
@@ -131,8 +133,8 @@ export async function onRequest({ request, env, params }) {
       try { await env.DB.prepare("DELETE FROM passkeys WHERE client_id = ?").bind(c.id).run(); } catch (e) {}
       const token = await createSession(env, request, email, "client", c.id);
       await audit(env, request, email, "client_login_reset_by_client");
-      await sendEmail(env, email, "Your NextGen portal login was reset", `Dear ${c.name},\n\nYour client portal password and authenticator app were just reset, and you have been asked to set new ones. If this was not you, contact us straight away.\n\nNextGen Chartered Accountant`);
-      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Client reset their portal login: ${email}`, `${c.name} <${email}> reset their password and authenticator using an email code (IP ${clientIp(request)}).`);
+      if (had) await sendEmail(env, email, "Your NextGen portal login was reset", `Dear ${c.name},\n\nYour client portal password and authenticator app were just reset, and you have been asked to set new ones. If this was not you, contact us straight away.\n\nNextGen Chartered Accountant`);
+      if (had && env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `Client reset their portal login: ${email}`, `${c.name} <${email}> reset their password and authenticator using an email code (IP ${clientIp(request)}).`);
       return json({ ok: true }, 200, { "set-cookie": sessionCookie(token, Math.floor(SESSION_MAX_MS / 1000)) });
     }
 

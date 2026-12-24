@@ -252,7 +252,8 @@
   }
 
   (function idleLogout() {
-    const IDLE_MS = 5 * 60 * 1000;
+    // choosing a first password gets 30 minutes, everything else 5
+    const idleMs = () => { const p = document.getElementById("stepSecure"); return (p && p.offsetParent !== null ? 30 : 5) * 60 * 1000; };
     const isAdmin = location.pathname.startsWith("/portal-admin");
     const back = isAdmin ? "/staff-login?timeout=1" : location.pathname.startsWith("/partner") ? "/partner?timeout=1" : location.pathname.startsWith("/associate") ? "/associate?timeout=1" : "/portal?timeout=1";
     let last = Date.now(), lastPing = Date.now(), done = false;
@@ -271,7 +272,7 @@
       // "Keep this computer signed in" (staff, Settings): no idle log-out here; the server decides who may have it
       let keep = false; try { keep = isAdmin && localStorage.getItem("ng_keep") === "1"; } catch (e) {}
       if (keep) return;
-      if (done || !loggedIn() || Date.now() - last < IDLE_MS) return;
+      if (done || !loggedIn() || Date.now() - last < idleMs()) return;
       done = true;
       try { await fetch("/api/portal/logout", { method: "POST", headers: { "x-portal": "1" }, credentials: "same-origin" }); } catch (e) {}
       location.replace(back);

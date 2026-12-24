@@ -11,6 +11,7 @@
 
 export const SESSION_COOKIE = "__Host-ng_portal";
 export const SESSION_IDLE_MS = 5 * 60 * 1000;             // 5 minutes without activity
+export const SESSION_SETUP_IDLE_MS = 30 * 60 * 1000;      // a new client who has not chosen a password yet
 export const SESSION_MAX_MS = 12 * 60 * 60 * 1000;        // 12 hours absolute
 // "Keep this computer signed in" (Settings, only for the people in keepSignedInEmails): that one session stays alive
 // as long as it is used at least once in 30 days. It ends with Log out, switching the option off, or a login reset.
@@ -283,7 +284,11 @@ export async function getSession(env, request) {
   if (!s) return null;
   const now = Date.now();
   const kept = s.keep === 1 && s.role === "admin" && keepSignedInEmails(env).includes(String(s.email).toLowerCase());
-  if (kept ? now - s.last_seen > SESSION_KEEP_IDLE_MS : (now - s.last_seen > SESSION_IDLE_MS || now - s.created_at > SESSION_MAX_MS)) {
+  let idle = SESSION_IDLE_MS;
+  if (s.role === "client" && now - s.last_seen > SESSION_IDLE_MS && now - s.last_seen <= SESSION_SETUP_IDLE_MS) {
+    try { if (!(await env.DB.prepare("SELECT 1 FROM client_auth WHERE client_id = ? AND enabled = 1").bind(s.client_id).first())) idle = SESSION_SETUP_IDLE_MS; } catch (e) {}
+  }
+  if (kept ? now - s.last_seen > SESSION_KEEP_IDLE_MS : (now - s.last_seen > idle || now - s.created_at > SESSION_MAX_MS)) {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(h).run();
     return null;
   }

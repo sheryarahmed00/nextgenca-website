@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261225f">
+<link rel="stylesheet" href="/css/portal.css?v=20261225g">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261204b">
@@ -33,6 +33,7 @@
       <button role="tab" aria-selected="true" data-tab="tHome">Home</button>
       <button role="tab" aria-selected="false" data-tab="tClients">Clients</button>
       <button role="tab" aria-selected="false" data-tab="tSignups">To do <span id="todoCount"></span></button>
+      <button role="tab" aria-selected="false" data-tab="tCrm">CRM <span id="crmCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tJobs">Jobs <span id="jobsCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tRenew">Renewals <span id="renewCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tReports">Reports</button>
@@ -155,6 +156,8 @@
         <select id="orderFilter" class="hide"><option value="">All</option></select>
       </div>
     </div>
+
+    <div class="tab hide" id="tCrm"><div class="hl-tabs" id="crmTabs"></div><div id="crmMain"><p class="muted">Loading…</p></div></div>
 
     <div class="tab hide" id="tEnquiries">
       <div id="enqSum" class="enq-stages" role="tablist" aria-label="Lead stages"></div>
@@ -393,6 +396,8 @@
 <script src="/js/portal-chats.js?v=20261225a"></script>
 <script src="/js/portal-admin-push.js?v=20261203a"></script>
 <script src="/js/portal-enquiries.js?v=20261225c"></script>
+<script src="/js/portal-crm-record.js?v=20261225a"></script>
+<script src="/js/portal-crm.js?v=20261225a"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>
 <script src="/js/portal-partners.js?v=20261206a"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>

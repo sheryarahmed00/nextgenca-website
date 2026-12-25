@@ -21,6 +21,7 @@ import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
 import { makeZip } from "../../_shared/zip.js";
 import { maybeSyncAlert } from "../../_shared/sync.js";
 import { idReview, idApprove, idReject } from "../../_shared/id-review.js";
+import { crmApi } from "../../_shared/crm-api.js";
 import { financeApi, finRole } from "../../_shared/finance.js";
 import { keepInvoice, matchedPence } from "../../_shared/ledger.js";
 import { checkIdFile, idNeedsApproval, approveId, HOLD_MSG } from "../../_shared/kyc.js";
@@ -179,6 +180,7 @@ export async function onRequest(context) {
     if (route === "digest/send" && m === "POST") { const r = await sendDigest(env); return r.sent ? json({ ok: true, sent: r.sent }) : bad("No phone has notifications switched on. Turn them on in the Chat tab first."); }
     if (route === "automation/run" && m === "POST") return json({ ok: true, quotes: await autoQuoteFollowUps(env, request) });
     // Nightly encrypted backup: only Sheryar sets its password (made in his browser; the portal gets the public key and the locked private key)
+    if (route === "crm" || route.startsWith("crm/")) return await crmApi(env, request, s, route.slice(4), finRole(env, s.email, await isFiza(env, s.email)) === "owner");
     if (route === "finance" || route.startsWith("finance/")) return await financeApi(env, request, s, route.slice(8), await isFiza(env, s.email));
     if (route === "backup" && m === "GET") return json({ ...(await backupStatus(env)), owner: !(await isFiza(env, s.email)) });
     if (route === "backup" && (m === "PUT" || m === "POST")) {

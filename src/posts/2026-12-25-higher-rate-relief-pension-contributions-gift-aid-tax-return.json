@@ -1,0 +1,35 @@
+{
+  "slug": "higher-rate-tax-relief-pension-contributions-gift-aid-self-assessment",
+  "date": "2026-12-25",
+  "sort": "2026-12-25",
+  "label": "Guide · December 2026",
+  "title": "Pension contributions and Gift Aid: claiming your higher rate tax relief on your tax return",
+  "summary": "If you pay 40% or 45% tax and pay into a personal pension or give to charity through Gift Aid, only basic rate relief is added automatically. The extra relief has to be claimed, usually on your Self Assessment return due by 31 January 2027. Here is how it works, with HMRC's own examples.",
+  "tags": [
+    "Self Assessment",
+    "Pensions",
+    "Gift Aid",
+    "Higher rate tax",
+    "Tax relief"
+  ],
+  "body": "<p>If you pay into a private pension or give through Gift Aid, the basic rate relief is handled for you, but any higher rate relief is not. With 2025 to 2026 tax returns due by 31 January 2027, check these two areas before you submit.</p><h2>How pension tax relief is normally given</h2><p>GOV.UK explains that you can get tax relief on private pension contributions worth up to 100% of your annual earnings. Relief is usually given automatically in one of two ways:</p><ul><li><b>Net pay:</b> your employer takes workplace pension contributions out of your pay before deducting Income Tax, so you get relief at your highest rate straight away.</li><li><b>Relief at source:</b> your pension provider claims tax relief from the government at the basic 20% rate and adds it to your pension pot.</li></ul><p>If your scheme uses relief at source and you pay tax above the basic rate, the extra relief is not added to your pot. You have to claim it.</p><h2>What higher and additional rate taxpayers can claim</h2><p>In England, Wales and Northern Ireland, GOV.UK says you can claim on your Self Assessment return:</p><ul><li>an extra 20% up to the amount of any income you have paid 40% tax on</li><li>an extra 25% up to the amount of any income you have paid 45% tax on</li></ul><p>GOV.UK gives this example: you earn £60,270 in the 2024 to 2025 tax year and pay £12,000 into a relief at source pension. You can claim an extra 20% relief on £10,000, the same amount you paid 40% tax on. You do not get additional relief on the remaining £2,000.</p><p>Scottish taxpayers have their own bands. GOV.UK lists extra relief of 1% on income taxed at 21%, 22% on income taxed at 42%, 25% on income taxed at 45% and 28% on income taxed at 48%. If your Scottish rate is 19%, your provider still claims 20% and you do not need to pay the difference.</p><h2>How Gift Aid relief works</h2><p>When you give through Gift Aid, charities and community amateur sports clubs can claim an extra 25p for every £1 you give. That covers basic rate tax only. If you pay tax at a higher rate, you can claim the difference yourself.</p><p>GOV.UK's example: you donate £100 and the charity claims Gift Aid to make it £125. You pay 40% tax, so you can personally claim back £25 (£125 x 20%).</p><p>A word of caution: Gift Aid only works if you have paid enough tax. Donations qualify as long as they are not more than 4 times what you have paid in Income Tax or Capital Gains Tax in that tax year. If a charity reclaims more tax than you paid, HMRC may ask you to pay the difference, so tell charities if you stop paying enough tax.</p><h2>Carrying Gift Aid back a year</h2><p>GOV.UK lets you treat donations made in the current tax year, up to the date you send your return, as made in the previous year, for example if you paid higher rate tax last year but will not this year. This is not available if you miss the Self Assessment deadline.</p><h2>How to claim</h2><ul><li><b>If you file Self Assessment:</b> GOV.UK says you must claim pension relief through your tax return, for the current tax year and any previous years. Gift Aid payments also go on the return.</li><li><b>If you do not file a return:</b> you can claim pension relief online through your tax code for the current tax year. You will need proof such as a provider statement, and HMRC says it will reply within 28 working days. For Gift Aid, you can contact HMRC and ask them to amend your tax code; claims of £5,000 or less can be made by phone, larger ones in writing.</li></ul><h2>Before you file</h2><p>Gather your pension statement showing the net amounts paid in during 2025 to 2026 and a dated list of Gift Aid donations.</p><p>If you are not sure whether your pension is net pay or relief at source, or whether you have missed relief in earlier years, we can review your return before 31 January.</p>",
+  "sources": [
+    {
+      "title": "Tax on your private pension contributions: tax relief (GOV.UK)",
+      "url": "https://www.gov.uk/tax-on-your-private-pension/pension-tax-relief"
+    },
+    {
+      "title": "Claim tax relief on your private pension payments (GOV.UK)",
+      "url": "https://www.gov.uk/guidance/claim-tax-relief-on-your-private-pension-payments"
+    },
+    {
+      "title": "Tax relief when you donate to a charity: Gift Aid (GOV.UK)",
+      "url": "https://www.gov.uk/donating-to-charity/gift-aid"
+    }
+  ],
+  "related": [
+    "self-assessment-tax-return",
+    "director-salary-and-dividends",
+    "hmrc-letters-and-penalties"
+  ]
+}

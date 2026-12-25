@@ -28,13 +28,22 @@
       el("div", { class: "hm-top" }, el("h2", {}, d.title), el("span", { class: "row", style: "gap:8px;flex-wrap:wrap" }, df.node, el("button", { class: "btn small line", type: "button", onclick: () => $("homeList").classList.add("hide") }, "Close"))),
       chips.length ? el("div", { class: "hl-tabs" }, chips.map(([k, l]) => el("button", { type: "button", class: "hl-tab" + (listState === k ? " on" : ""), onclick: () => { listState = k; drawList(); } }, l + " " + (k === "new" ? inDate.filter(x => x.fresh).length : k === "review" ? inDate.filter(x => x.review).length : k ? inDate.filter(x => x.state === k).length : inDate.length)))) : "",
       el("p", { class: "muted" }, plural(rows.length, "record") + (sum ? " · " + gbp(sum) : "")),
-      rows.length ? el("div", { class: "hm-rows" }, rows.slice(0, 200).map(x => line(x, x.title, x.sub, x.amount ? gbp(x.amount) : "", x.fresh ? "New" : ""))) : el("p", { class: "muted" }, "Nothing in these dates."),
+      rows.length ? el("div", { class: "hm-rows" }, rows.slice(0, 200).map(x => (x.review ? P_ID : line)(x, x.title, x.sub, x.amount ? gbp(x.amount) : "", x.fresh ? "New" : ""))) : el("p", { class: "muted" }, "Nothing in these dates."),
       rows.length > 200 ? el("p", { class: "muted" }, "Showing the latest 200. Choose dates to see older ones.") : "");
   }
   // one line: who, what, when. The whole line opens the client.
   const line = (x, what, sub, right, flag) => el("button", { type: "button", class: "hm-row", disabled: !x.client_id, onclick: () => client(x.client_id, x.pane) },
     el("span", { class: "hm-main" }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.name || "No name", flag ? el("span", { class: "hm-new" }, flag) : null), el("span", {}, what), sub ? el("small", { class: "muted" }, sub) : null),
     el("span", { class: "hm-when" }, right ? el("b", {}, right) : null, el("small", {}, when(x.at))));
+
+  // an ID waiting for a person: the row opens the photos with Approve and Reject right under it
+  const P_ID = (x, what, sub) => {
+    const box = el("div", { class: "id-box hide" }), b = line(x, what, sub, "", "Check now"); const c = b.cloneNode(true); c.disabled = false; c.setAttribute("aria-expanded", "false");
+    c.addEventListener("click", () => { const shut = box.classList.toggle("hide"); c.setAttribute("aria-expanded", String(!shut)); if (!shut && !box.childNodes.length) window.P.idCheck(box, x.client_id, () => { load(); }); });
+    const w = el("div", { "data-id-client": String(x.client_id) }, c, box); return w;
+  };
+  // from To do or Needs attention: straight to this client's ID
+  document.addEventListener("check-id", async e => { tab("tHome"); await openList("kyc", "", "review"); const w = document.querySelector('[data-id-client="' + Number(e.detail) + '"]'); if (w) { w.querySelector(".id-box").classList.contains("hide") && w.querySelector("button").click(); w.scrollIntoView({ block: "start" }); } else client(Number(e.detail), "overview"); });
 
   // ---------- the page ----------
   function draw(d) {
@@ -58,7 +67,7 @@
     const need = d.need.map(x => el("div", { class: "td-item" }, el("span", { class: "td-txt" }, el("b", {}, x.title), el("small", {}, x.sub + (x.at ? " · " + when(x.at) : ""))),
       el("span", { class: "td-act" }, el("button", { class: "btn small line", type: "button", onclick: () => /^t[A-Z]/.test(x.go) ? tab(x.go) : openList(x.go) }, act[x.type] || "Open"))));
     const todo = d.todo.slice(0, 6).map(x => el("div", { class: "td-item" }, el("span", { class: "td-txt" }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.name), el("span", { class: "td-what" }, x.title), el("small", {}, x.sub + " · " + when(x.at))),
-      el("span", { class: "td-act" }, el("button", { class: "btn small line", type: "button", onclick: () => tab("tSignups") }, "Deal with it"))));
+      el("span", { class: "td-act" }, el("button", { class: "btn small line", type: "button", onclick: () => ["id", "id_review"].includes(x.type) ? document.dispatchEvent(new CustomEvent("check-id", { detail: x.client_id })) : tab("tSignups") }, ["id", "id_review"].includes(x.type) ? "Check ID" : "Deal with it"))));
     $("homeNeed").replaceChildren(...(need.length + todo.length ? [el("div", { class: "td-list" }, need, todo), d.todo.length > 6 ? el("button", { class: "linkbtn", type: "button", onclick: () => tab("tSignups") }, "See all " + d.todo.length + " in To do") : ""] : [el("p", { class: "td-clear" }, "Nothing waiting. All clear.")]));
     $("homeRecent").replaceChildren(...(d.recent.length ? [el("div", { class: "hm-rows" }, d.recent.map(e => line(e, e.text, [e.by, e.service].filter(Boolean).join(" · ")))), el("button", { class: "linkbtn", type: "button", onclick: () => openList("activity") }, "See more activity")] : [el("p", { class: "muted" }, "Nothing yet.")]));
   }

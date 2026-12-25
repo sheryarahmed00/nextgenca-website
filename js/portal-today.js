@@ -8,7 +8,7 @@
 
   // Only what a client has just done: paid, uploaded ID, approved a draft or asked for changes. The rest is in Jobs.
   const TYPES = {
-    says_paid: ["💷", "Check payment", "billing"], paid: ["✅", "Open", "overview"], id: ["🪪", "See ID", "docs"], id_review: ["🪪", "Check ID", "overview"],
+    says_paid: ["💷", "Check payment", "billing"], paid: ["✅", "Open", "overview"], id: ["🪪", "Check ID", "docs"], id_review: ["🪪", "Check ID", "overview"],
     approved: ["👍", "Open", "docs"], changes: ["✏️", "Open", "docs"], letter: ["📮", "See letter", "docs"],
   };
   async function loadTodo() {
@@ -22,8 +22,8 @@
       return el("div", { class: "td-item td-do" },
         el("span", { class: "td-ic", "aria-hidden": "true" }, icon),
         el("span", { class: "td-txt" }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.name), el("span", { class: "td-what" }, x.title), el("small", {}, x.sub + " · " + when(x.at))),
-        el("span", { class: "td-act" }, el("button", { class: "btn small line", type: "button", onclick: () => open(x.client_id, pane) }, go),
-          x.type === "id" ? act("ID looks fine", () => api("/api/admin/clients/" + x.client_id + "/id-checked", { method: "POST" })) : x.key ? act("Done", () => api("/api/admin/todo/seen", { method: "POST", body: { key: x.key } })) : null));
+        el("span", { class: "td-act" }, el("button", { class: "btn small line", type: "button", onclick: () => ["id", "id_review"].includes(x.type) ? document.dispatchEvent(new CustomEvent("check-id", { detail: x.client_id })) : open(x.client_id, pane) }, go),
+          x.key ? act("Done", () => api("/api/admin/todo/seen", { method: "POST", body: { key: x.key } })) : null));
     }))] : [el("p", { class: "td-clear" }, "Nothing waiting. All clear.")]));
   }
   window.ngLoadTodo = loadTodo;

@@ -576,3 +576,6 @@ html[data-theme=dark] .ph-bottom,body.dark .ph-bottom{background:#0f1b30;border-
 .pl-tot{font-weight:700}.pl-end{border-top:2px solid var(--navy);border-bottom:0;font-size:1.12rem;margin-top:8px}.pl-job{padding:10px 14px;background:#fbfaf6;border-bottom:1px solid var(--rule)}.job-costs{margin-top:8px}
 @media (max-width:860px){.exp-form{grid-template-columns:1fr 1fr}}
 @media (max-width:520px){.exp-form{grid-template-columns:1fr}.exp-rec{grid-column:auto}#finPL .hm-fig b{font-size:1.22rem}}
+/* Admin: checking an ID */
+.id-box{padding:12px 14px 16px;background:#fbfaf6;border-bottom:1px solid var(--rule)}.id-pics{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0}.id-pic{margin:0;max-width:100%}.id-pic img{display:block;max-width:min(360px,100%);max-height:300px;border:1px solid var(--rule);border-radius:8px;cursor:zoom-in;background:#fff}.id-pic.big{flex-basis:100%}.id-pic.big img{max-width:100%;max-height:none;cursor:zoom-out}.id-pic figcaption{font-size:.85rem;margin-top:4px}
+.id-act{gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}.id-rej{max-width:520px;margin-top:8px}.id-rej select,.id-rej input{width:100%;margin:6px 0}

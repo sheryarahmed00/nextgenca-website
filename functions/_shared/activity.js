@@ -59,6 +59,7 @@ const EVENTS = {
   checklist_done: ["job", "staff", d => "Ticked: " + cut(s0(d).replace(/^client#\d+\s*/, ""), 90)],
   agreement_revised: ["quote", "staff", () => "Engagement letter revised"],
   id_checked: ["id", "staff", () => "ID approved"],
+  id_rejected: ["id", "staff", d => "ID not accepted, new one asked: " + cut(s0(d).replace(/^client#\d+\s*/, ""), 90)],
   kyc_added_by_staff: ["id", "staff", () => "ID added"],
   quote_created: ["quote", "staff", (d, x) => "Quote sent" + (x.quote ? ": " + x.quote.number + " (" + gbp(x.quote.fee_pence) + ")" : "")],
   client_created: ["client", "staff", () => "Client added"],
@@ -174,10 +175,11 @@ const KYC_WORD = { Approved: "Passed", Declined: "Failed", "In Review": "Flagged
 export async function kycList(env) {
   const q = async sql => { try { return (await env.DB.prepare(sql).all()).results; } catch (e) { return []; } };
   const auto = await q("SELECT k.client_id, k.status, k.summary, k.created_at, k.updated_at, c.name, c.client_no, c.stage, c.id_checked_at FROM kyc_checks k JOIN clients c ON c.id = k.client_id ORDER BY k.updated_at DESC LIMIT 300");
-  const hand = await q(`SELECT c.id AS client_id, c.name, c.client_no, c.stage, c.id_checked_at, MAX(d.created_at) AS at FROM documents d JOIN clients c ON c.id = d.client_id WHERE d.category LIKE 'kyc%' AND d.uploaded_by = 'client' GROUP BY c.id`);
+  const hand = await q(`SELECT c.id AS client_id, c.name, c.client_no, c.stage, c.id_checked_at, MAX(d.created_at) AS at FROM documents d JOIN clients c ON c.id = d.client_id WHERE d.category = 'kyc_id' AND d.uploaded_by = 'client' GROUP BY c.id`);
   const rows = auto.map(k => ({ client_id: k.client_id, name: k.name, client_no: k.client_no, at: k.updated_at, state: KYC_WORD[k.status] || (/expired|abandoned/i.test(k.status) ? "Not finished" : "Pending"), how: "Automatic (Didit)", sub: k.summary || k.status,
     review: ["Declined", "In Review"].includes(k.status) && k.stage === "review" }))
     .concat(hand.map(h => ({ client_id: h.client_id, name: h.name, client_no: h.client_no, at: h.at, state: h.id_checked_at ? "Passed" : "Pending", how: "Photos checked by a person", sub: h.id_checked_at ? "Approved by a person" : "Waiting for a person to look at the ID", review: !h.id_checked_at })));
+  for (const c of await q("SELECT c.id AS client_id, c.name, c.client_no, c.id_again, (SELECT MAX(d.created_at) FROM documents d WHERE d.client_id = c.id AND d.category = 'kyc_rejected') AS at FROM clients c WHERE c.id_again IS NOT NULL AND c.id_checked_at IS NULL")) rows.push({ client_id: c.client_id, name: c.name, client_no: c.client_no, at: c.at, state: "New ID asked", how: "Not accepted", sub: c.id_again, review: false });
   return rows.sort((a, b) => s0(b.at).localeCompare(s0(a.at)));
 }
 const LISTS = {

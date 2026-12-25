@@ -78,14 +78,15 @@ export async function checkIdFile(file, { address = false } = {}) {
 let ready = false;
 export async function ensureKycRule(env) {
   if (ready) return;
-  for (const c of ["id_checked_at TEXT", "id_checked_by TEXT"]) { try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN " + c).run(); } catch (e) { /* already there */ } }
+  for (const c of ["id_checked_at TEXT", "id_checked_by TEXT", "id_again TEXT"]) { try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN " + c).run(); } catch (e) { /* already there */ } }
   await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES ('kyc_rule_from', ?)").bind(nowIso()).run();
   ready = true;
 }
 export async function idNeedsApproval(env, clientId) {
   await ensureKycRule(env);
-  const c = await env.DB.prepare("SELECT id, stage, id_checked_at FROM clients WHERE id = ?").bind(clientId).first();
+  const c = await env.DB.prepare("SELECT id, stage, id_checked_at, id_again FROM clients WHERE id = ?").bind(clientId).first();
   if (!c || c.id_checked_at) return false;
+  if (c.id_again) return true; // the first ID was not accepted and the new one has not come yet
   const from = (await env.DB.prepare("SELECT v FROM settings WHERE k = 'kyc_rule_from'").first()).v;
   const up = await env.DB.prepare("SELECT 1 FROM documents WHERE client_id = ? AND category = 'kyc_id' AND uploaded_by = 'client' AND created_at >= ? LIMIT 1").bind(clientId, from).first();
   if (!up) return false;
@@ -95,7 +96,7 @@ export async function idNeedsApproval(env, clientId) {
 export const HOLD_MSG = "This client's ID has not been approved yet. Open To do, look at the photos and press \"ID looks fine\" first.";
 export async function approveId(env, clientId, by) {
   await ensureKycRule(env);
-  await env.DB.prepare("UPDATE clients SET id_checked_at = ?, id_checked_by = ? WHERE id = ?").bind(nowIso(), by, clientId).run();
+  await env.DB.prepare("UPDATE clients SET id_checked_at = ?, id_checked_by = ?, id_again = NULL WHERE id = ?").bind(nowIso(), by, clientId).run();
 }
 
 // ---------- Didit: credits and availability (alerts to staff only; nothing is ever bought) ----------

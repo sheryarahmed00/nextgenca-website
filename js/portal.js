@@ -558,7 +558,12 @@
     $("steps").classList.toggle("hide", !onboarding);
     if (data.shortFlow) ["Accept & sign", "Your ID", "Pay", "Documents"].forEach((t, i) => { $("steps").children[i].textContent = t; });
     [...$("steps").children].forEach((li, i) => { const n = i + 1; li.className = n < now ? "done" : n === now ? "now" : ""; });
-    $("kycBox").classList.toggle("hide", c.stage !== "kyc");
+    // the ID was not accepted: say why and ask for a new one. An existing client keeps the whole portal meanwhile.
+    const again = data.idAgain && ["kyc", "active"].includes(c.stage);
+    $("kycBox").classList.toggle("hide", c.stage !== "kyc" && !again);
+    $("kycTitle").textContent = again ? "Please send a new photo of your ID" : "Step 2: show us your ID";
+    $("kycAgain").classList.toggle("hide", !again); if (again) $("kycAgain").textContent = "We could not accept the last one: " + data.idAgain;
+    if (again && c.stage === "active") { $("kycForm").classList.remove("hide"); $("kycAuto").classList.add("hide"); $("kycNextBox").classList.add("hide"); $("kAddr").closest(".big-file").classList.add("hide"); }
     if (c.stage === "kyc" && data.kycHave) $("kycNextBox").classList.toggle("hide", !data.kycHave.id);
     if (c.stage === "kyc" && data.kycHave) [["kId", data.kycHave.id], ["kAddr", data.kycHave.address]].forEach(([id, ok]) => {
       if (!ok) return; const lab = $(id).closest(".big-file"); lab.classList.add("has"); lab.querySelector("small").textContent = "✓ Received";

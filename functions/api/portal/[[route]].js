@@ -314,6 +314,7 @@ async function dashboard(env, s) {
   }
   return json({
     client: client.results[0], services: services.results, documents: documents.results.filter(d => !d.category.startsWith("kyc")),
+    idAgain: await env.DB.prepare("SELECT id_again FROM clients WHERE id = ? AND id_checked_at IS NULL").bind(id).first().then(x => (x && x.id_again) || "").catch(() => ""), // why the last ID was not accepted
     kycCount: documents.results.filter(d => d.category.startsWith("kyc")).length,
     kycHave: { id: documents.results.some(d => d.category === "kyc_id"), address: documents.results.some(d => d.category === "kyc_address") },
     orders: orders.results, engagements: engagements.results.map(e => ({ id: e.id, service: e.service, period: e.period, fee_pence: e.fee_pence, letter_text: e.letter_text, letter_hash: e.letter_hash, status: e.status, signed_name: e.signed_name, signed_at: e.signed_at, created_at: e.created_at, revised_at: e.revised_at || null })), invoices: inv,
@@ -376,7 +377,8 @@ async function kyc(env, request, s) {
   files(env);
   await ensureKycRule(env); // before the first file is stored, so the approval rule covers it
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(s.client_id).first();
-  if (c.stage !== "kyc") return bad("Your ID has already been received.");
+  const again = c.stage === "active" && !!c.id_again; // an existing client whose first ID was not accepted: only a new photo, nothing else changes
+  if (c.stage !== "kyc" && !again) return bad("Your ID has already been received.");
   if (!(await rateLimit(env, "kyc:" + s.client_id, 20, 24 * 60 * 60 * 1000))) return bad("Too many uploads today.", 429);
   const form = await request.formData();
   // The two files can come together or one at a time (each is saved as soon as it is picked).
@@ -392,11 +394,20 @@ async function kyc(env, request, s) {
   // finish=1: photo ID is in and the client carries on without a proof of address (they can send it later)
   const finish = form.get("finish") === "1";
   if (!checked.length && !finish) return bad("Please choose a photo or PDF.");
+  if (again) {
+    if (!checked.some(x => x.cat === "kyc_id")) return bad("Please add your passport or driving licence.");
+    for (const x of checked) await storeUpload(env, request, { clientId: s.client_id, file: x.f, chk: x.chk, title: x.title, category: x.cat, by: "client" });
+    await env.DB.prepare("UPDATE clients SET id_again = NULL WHERE id = ?").bind(c.id).run();
+    await audit(env, request, s.email, "kyc_submitted", "new ID");
+    if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `New ID to check: ${c.name}`, `${c.name} <${c.email}> sent a new ID.\n\nCheck and approve: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+    return json({ ok: true, have: { id: true, address: true }, done: true });
+  }
   await ensureQuoteTables(env); await ensureOnboarding(env);
   const notReady = await confirmReady(env, request, s.email, await acceptedQuoteFor(env, c.id, c.email), form.get("ready") === "1");
   if (notReady) return bad(notReady);
   for (const x of checked) await storeUpload(env, request, { clientId: s.client_id, file: x.f, chk: x.chk, title: x.title, category: x.cat, by: "client" });
   const have = await kycHave(env, s.client_id);
+  if (checked.some(x => x.cat === "kyc_id")) await env.DB.prepare("UPDATE clients SET id_again = NULL WHERE id = ?").bind(c.id).run();
   if (checked.length) await audit(env, request, s.email, "kyc_file", checked.map(x => x.cat).join(","));
   if (finish && !have.id) return bad("Please add your passport or driving licence first.");
   if (!have.id || (!have.address && !finish)) return json({ ok: true, have, done: false });

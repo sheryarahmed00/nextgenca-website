@@ -20,6 +20,7 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
 import { makeZip } from "../../_shared/zip.js";
 import { maybeSyncAlert } from "../../_shared/sync.js";
+import { idReview, idApprove, idReject } from "../../_shared/id-review.js";
 import { financeApi, finRole } from "../../_shared/finance.js";
 import { keepInvoice, matchedPence } from "../../_shared/ledger.js";
 import { checkIdFile, idNeedsApproval, approveId, HOLD_MSG } from "../../_shared/kyc.js";
@@ -142,9 +143,9 @@ export async function onRequest(context) {
         (SELECT d.title FROM documents d WHERE d.client_id = c.id AND d.category = 'draft' AND d.approved_at IS NOT NULL AND d.approved_at > datetime('now','-30 days')
            AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')) ORDER BY d.id DESC LIMIT 1) AS draft_approved,
         (SELECT i.number FROM invoices i WHERE i.client_id = c.id AND i.status = 'paid' AND i.paid_at > datetime('now','-7 days') ORDER BY i.paid_at DESC LIMIT 1) AS paid_recent,
-        (SELECT MAX(d.created_at) FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20') AS id_uploaded_at
+        (SELECT MAX(d.created_at) FROM documents d WHERE d.client_id = c.id AND d.category = 'kyc_id' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20') AS id_uploaded_at
         FROM clients c WHERE c.stage IN ('kyc','review')
-          OR (c.id_checked_at IS NULL AND c.stage NOT IN ('kyc','review') AND EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20')) OR EXISTS (SELECT 1 FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid')
+          OR (c.id_checked_at IS NULL AND c.stage NOT IN ('kyc','review') AND EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND d.category = 'kyc_id' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20')) OR EXISTS (SELECT 1 FROM invoices i WHERE i.client_id = c.id AND i.status = 'unpaid')
           OR EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status = 'Under review')
           OR EXISTS (SELECT 1 FROM orders o WHERE o.client_id = c.id AND o.status = 'New')
           OR EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND (d.change_requested = 1 OR (d.category = 'draft' AND d.approved_at > datetime('now','-30 days') AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')))))
@@ -534,6 +535,12 @@ export async function onRequest(context) {
     }
     if ((x = route.match(/^clients\/(\d+)\/documents$/)) && m === "POST") return await uploadDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/kyc-upload$/)) && m === "POST") return await staffKyc(env, request, s, Number(x[1]));
+    // the ID itself, with Approve and Reject
+    if ((x = route.match(/^clients\/(\d+)\/id-review$/)) && m === "GET") { const r = await idReview(env, Number(x[1])); return r ? json(r) : bad("Client not found.", 404); }
+    if ((x = route.match(/^clients\/(\d+)\/id-(approve|reject)$/)) && m === "POST") {
+      const r = x[2] === "approve" ? await idApprove(env, request, Number(x[1]), s.email) : await idReject(env, request, Number(x[1]), s.email, (await body(request)).reason);
+      return r.error ? bad(r.error, r.status || 400) : json(r);
+    }
     if ((x = route.match(/^clients\/(\d+)\/id-checked$/)) && m === "POST") {
       await approveId(env, Number(x[1]), s.email);
       await audit(env, request, s.email, "id_checked", "client#" + x[1]);

@@ -242,9 +242,9 @@ export async function todoList(env) {
     q("SELECT k FROM todo_seen"),
     q(`SELECT i.id, i.number, i.amount_pence, i.client_says_paid_at AS at, ${who} FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.status = 'unpaid' AND i.client_says_paid_at IS NOT NULL`),
     q(`SELECT i.id, i.number, i.amount_pence, i.description, i.paid_method, i.paid_at AS at, ${who} FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.status = 'paid' AND i.paid_at >= '${PAY_FROM}' ORDER BY i.paid_at DESC LIMIT 100`),
-    q(`SELECT ${who}, c.stage, (SELECT MAX(d.created_at) FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client') AS at, c.created_at FROM clients c
+    q(`SELECT ${who}, c.stage, (SELECT MAX(d.created_at) FROM documents d WHERE d.client_id = c.id AND d.category = 'kyc_id' AND d.uploaded_by = 'client') AS at, c.created_at FROM clients c
        WHERE c.active = 1 AND (c.stage = 'review' OR (c.stage NOT IN ('kyc','rejected') AND c.id_checked_at IS NULL
-         AND EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND d.category LIKE 'kyc%' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20')))`),
+         AND EXISTS (SELECT 1 FROM documents d WHERE d.client_id = c.id AND d.category = 'kyc_id' AND d.uploaded_by = 'client' AND d.created_at >= '2026-12-20')))`),
     q(`SELECT d.id, d.title, d.approved_at, COALESCE(d.change_requested,0) AS changes, d.client_reply, COALESCE(d.approved_at, d.replied_at, d.created_at) AS at, ${who} FROM documents d JOIN clients c ON c.id = d.client_id
        WHERE (d.change_requested = 1 AND d.approved_at IS NULL) OR (d.approved_at > datetime('now','-30 days')
          AND EXISTS (SELECT 1 FROM services s WHERE s.client_id = c.id AND s.status NOT IN ('Submitted','Completed','Not started')))`),

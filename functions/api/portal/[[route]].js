@@ -12,6 +12,8 @@ import {
 } from "../../_shared/portal.js";
 import { plansFor, planCheckout, SUB_LABEL } from "../../_shared/monthly.js";
 import { checkIdFile, ensureKycRule, diditAlert } from "../../_shared/kyc.js";
+import { onboardingV2, withCondition, ensureOnboarding, readyAsk, confirmReady } from "../../_shared/onboarding.js";
+import { reuseOrClose, keepSession } from "../../_shared/pay-sessions.js";
 import { stripePost, stripePing, bizCardRate, bizCardFee, ddFee } from "../../_shared/stripe.js";
 import { letterFor, diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, acceptedQuoteFor, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
 
@@ -316,13 +318,18 @@ async function dashboard(env, s) {
     kycHave: { id: documents.results.some(d => d.category === "kyc_id"), address: documents.results.some(d => d.category === "kyc_address") },
     orders: orders.results, engagements: engagements.results.map(e => ({ id: e.id, service: e.service, period: e.period, fee_pence: e.fee_pence, letter_text: e.letter_text, letter_hash: e.letter_hash, status: e.status, signed_name: e.signed_name, signed_at: e.signed_at, created_at: e.created_at, revised_at: e.revised_at || null })), invoices: inv,
     checklist: checklist.results.filter(c => !c.engagement_id || paidEng.has(c.engagement_id)),
-    bank, serviceList: SERVICES, kycAuto: await kycAutoOn(env),
+    bank, serviceList: SERVICES, kycAuto: await kycAutoOn(env), readyAsk: await askFor(env, s, client.results[0]), shortFlow: onboardingV2(await getSettings(env)),
     taxBills: (await billsFor(env, id).catch(() => [])).filter(b => !b.client_paid_at || Date.now() - Date.parse(b.client_paid_at) < 14 * 864e5),
     tracker: await clientTracker(env, id).catch(e => { console.log("tracker failed", e && e.message); return []; }),
     plans: await (async () => { try { const st = await getSettings(env); return (await plansFor(env, s.client_id)).filter(p => p.status !== "cancelled" || p.months_paid).map(p => ({ id: p.id, service: p.service, amount_pence: p.amount_pence, status: p.status, label: SUB_LABEL[p.status], method: p.method, months_paid: p.months_paid, last_paid_at: p.last_paid_at, note: p.note, dd_fee_pence: ddFee(st, p.amount_pence), card_fee_pence: bizCardFee(st, p.amount_pence) })); } catch (e) { return []; } })(),
   });
 }
 
+// "I am ready to pay" on the ID step (only while the client is at that step)
+async function askFor(env, s, c) {
+  if (!c || c.stage !== "kyc") return null;
+  try { await ensureQuoteTables(env); await ensureOnboarding(env); return readyAsk(await getSettings(env), await acceptedQuoteFor(env, s.client_id, s.email)); } catch (e) { console.log("ready ask", e && e.message); return null; }
+}
 async function signup(env, request) {
   const b = await body(request);
   const email = cleanEmail(b.email);
@@ -385,6 +392,9 @@ async function kyc(env, request, s) {
   // finish=1: photo ID is in and the client carries on without a proof of address (they can send it later)
   const finish = form.get("finish") === "1";
   if (!checked.length && !finish) return bad("Please choose a photo or PDF.");
+  await ensureQuoteTables(env); await ensureOnboarding(env);
+  const notReady = await confirmReady(env, request, s.email, await acceptedQuoteFor(env, c.id, c.email), form.get("ready") === "1");
+  if (notReady) return bad(notReady);
   for (const x of checked) await storeUpload(env, request, { clientId: s.client_id, file: x.f, chk: x.chk, title: x.title, category: x.cat, by: "client" });
   const have = await kycHave(env, s.client_id);
   if (checked.length) await audit(env, request, s.email, "kyc_file", checked.map(x => x.cat).join(","));
@@ -396,7 +406,9 @@ async function kyc(env, request, s) {
   // No waiting for staff: with an accepted quote the client goes straight on to sign the letter and pay.
   // A person at NextGen must still approve the photos (To do) before any work can be sent out or finished: see kyc.js.
   // Settings can also make the client wait here until that is done (kyc_wait).
-  if ((await getSettings(env)).kyc_wait !== "1") try {
+  // The shorter onboarding always waits: compliance approval comes before the invoice.
+  const set = await getSettings(env);
+  if (set.kyc_wait !== "1" && !onboardingV2(set)) try {
     const q = await acceptedQuoteFor(env, c.id, c.email);
     if (q) {
       await quoteEvent(env, q.id, "id_uploaded", "photos, moved on without waiting");
@@ -609,13 +621,16 @@ async function checkout(env, request, s, id) {
     metadata: { invoice_id: String(inv.id), invoice_number: inv.number, surcharge_pence: String(fee) },
     payment_intent_data: { description: `NextGen invoice ${inv.number}`, metadata: { invoice_id: String(inv.id), invoice_number: inv.number, surcharge_pence: String(fee) } },
     success_url: `${origin}/portal?paid=${inv.id}`,
-    cancel_url: `${origin}/portal`,
+    cancel_url: `${origin}/portal?unpaid=${inv.id}`, // back without paying: the portal says so and offers to try again
     expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
   };
   if (fee) params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, product_data: { name: kind === "dd" ? "Direct Debit processing fee" : "Card processing fee" } } });
   if (kind === "card") params.payment_method_options = { card: { request_three_d_secure: "automatic" } };
+  // the page this client already has open is used again; a second one could be paid too
+  const again = await reuseOrClose(env, inv.id, kind, inv.amount_pence + fee);
+  if (again) return json({ url: again });
   let session;
-  try { session = await stripePost(env, "checkout/sessions", params); }
+  try { session = await stripePost(env, "checkout/sessions", params); await keepSession(env, inv.id, kind, inv.amount_pence + fee, session); }
   catch (e) {
     await audit(env, request, s.email, "stripe_checkout_failed", `${inv.number} ${kind} ${String(e && e.message || e).replace(/[sr]k_[A-Za-z0-9_*.]+/g, "[key]").slice(0, 300)}`);
     return bad("The payment page could not open just now. Please try again in a few minutes, or email info@nextgenca.co.uk.", 400);
@@ -630,8 +645,18 @@ async function kycStart(env, request, s) {
   if (!(await rateLimit(env, "kycstart:" + s.client_id, 6, 24 * 60 * 60 * 1000))) return bad("Too many attempts today. Please upload photos instead.", 429);
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(s.client_id).first();
   if (c.stage !== "kyc") return bad("Your ID has already been received.");
+  await ensureQuoteTables(env); await ensureKycTable(env); await ensureOnboarding(env);
+  const notReady = await confirmReady(env, request, s.email, await acceptedQuoteFor(env, c.id, c.email), !!(await body(request)).ready);
+  if (notReady) return bad(notReady);
+  // Never pay for the same check twice: one that already passed is used again, and one the client has not finished is opened again.
+  const last = await env.DB.prepare("SELECT * FROM kyc_checks WHERE client_id = ? AND provider = 'didit' ORDER BY id DESC LIMIT 1").bind(c.id).first();
+  if (last && last.status === "Approved") {
+    await diditApply(env, request, last.session_id, "Approved", null, "earlier-check");
+    return json({ done: true });
+  }
+  if (last && last.url && ["Not Started", "In Progress"].includes(last.status) && Date.now() - Date.parse(last.created_at) < 24 * 3600 * 1000) return json({ url: last.url });
   let url;
-  try { url = await diditStart(env, c, new URL(request.url).origin); }
+  try { url = await diditStart(env, c, new URL(request.url).origin); try { await env.DB.prepare("UPDATE kyc_checks SET url = ? WHERE id = (SELECT MAX(id) FROM kyc_checks WHERE client_id = ?)").bind(url, c.id).run(); } catch (e) {} }
   catch (e) {
     const why = String(e && e.message || e);
     await audit(env, request, s.email, "kyc_auto_failed", why.slice(0, 400));
@@ -685,6 +710,7 @@ async function viewQuote(env, request, token) {
     await quoteEvent(env, q.id, "viewed", clientIp(request));
     q.status = "viewed";
   }
+  await letterAlways(env, q);
   const out = { quote: publicQuote(q) };
   // came back to an accepted quote without having chosen a password: the page offers an email code instead of the password box
   if (["accepted", "invoiced"].includes(q.status)) {
@@ -695,7 +721,20 @@ async function viewQuote(env, request, token) {
   return json(out);
 }
 // the letter shown with a quote is dated the day the quote was sent, so the text the client reads is the text they sign
+// shorter onboarding: every quote with a fee is accepted and signed on one screen
+async function letterAlways(env, q) {
+  if (!q.with_letter && q.kind !== "invite" && ["sent", "viewed"].includes(q.status) && onboardingV2(await getSettings(env))) {
+    await env.DB.prepare("UPDATE quotes SET with_letter = 1 WHERE id = ?").bind(q.id).run(); q.with_letter = 1;
+  }
+}
 async function quoteLetter(env, q) {
+  // conditional until the checks are done; a client who has already passed them, or needs none, gets the plain letter
+  const c = await env.DB.prepare("SELECT stage, id_skipped FROM clients WHERE email = ?").bind(q.email).first();
+  const checked = q.no_kyc || (c && c.stage === "active" && !c.id_skipped);
+  const text = await letterText(env, q);
+  return checked ? text : withCondition(text, await getSettings(env));
+}
+async function letterText(env, q) {
   return letterFor(env, { name: q.name, company: q.company, service: q.service, period: q.period, scope: q.scope, pence: q.fee_pence, date: q.created_at });
 }
 async function acceptQuote(env, request, token) {
@@ -709,6 +748,7 @@ async function acceptQuote(env, request, token) {
     const why = { expired: "This quote has expired.", withdrawn: "This quote was withdrawn.", replaced: "A newer quote has been sent to you. Please use the latest email.", invoiced: "This quote has already been accepted. Please log in to your portal." };
     return bad((why[q.status] || "This quote is no longer open.") + " Contact us if you need help.", 410);
   }
+  await letterAlways(env, q);
   const ip = clientIp(request);
   let signedLetter = null;
   if (q.with_letter && q.status !== "accepted") {

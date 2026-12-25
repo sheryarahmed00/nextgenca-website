@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261225a">
+<link rel="stylesheet" href="/css/portal.css?v=20261225b">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261204b">
@@ -227,6 +227,9 @@
         <p class="muted" style="margin-top:-6px">When the automatic check (Didit) is not available, clients upload a photo and someone here must approve it in To do. Until then no draft, final file or certificate can be sent and the job cannot be finished.</p>
         <label style="display:flex;gap:8px;align-items:flex-start;font-weight:700"><input type="checkbox" id="kycWait" style="width:auto;margin-top:4px;flex:none"> <span> Also make the client wait: no invoice and no document upload until the ID is approved</span></label>
         <label for="diditLow" style="margin-top:12px">Tell me when Didit credits fall below ($)</label><input id="diditLow" inputmode="decimal" style="max-width:120px" placeholder="5">
+        <h3 style="margin-top:18px">New client steps</h3>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:700"><input type="checkbox" id="obV2" style="width:auto;margin-top:4px;flex:none"> <span>Shorter steps: the client signs a conditional letter with the quote, confirms they are ready to pay, then does the ID check. The invoice comes after the ID is approved.</span></label>
+        <label for="obCond" style="margin-top:12px">Condition added to the engagement letter (leave empty for the standard text)</label><textarea id="obCond" rows="4" maxlength="2000"></textarea>
         <p style="margin-top:12px"><button class="btn" type="button" id="kycSave">Save</button></p><div class="m" role="status" id="kycMsg2"></div>
       </div>
       <div class="card" id="backupCard">
@@ -346,16 +349,16 @@
 <script src="/js/portal-team.js?v=20261205a"></script>
 <script src="/js/portal-extras.js?v=20261223a"></script>
 <script src="/js/vendor/qrcode.js?v=1"></script>
-<script src="/js/portal-backup.js?v=20261225a"></script>
-<script src="/js/portal-rules.js?v=20261225a"></script>
+<script src="/js/portal-backup.js?v=20261225b"></script>
+<script src="/js/portal-rules.js?v=20261225b"></script>
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261225b"></script>
 <script src="/js/portal-practice.js?v=20261223a"></script>
-<script src="/js/portal-jobs.js?v=20261225a"></script>
+<script src="/js/portal-jobs.js?v=20261225b"></script>
 <script src="/js/portal-chats.js?v=20261205c"></script>
 <script src="/js/portal-admin-push.js?v=20261203a"></script>
-<script src="/js/portal-enquiries.js?v=20261225a"></script>
+<script src="/js/portal-enquiries.js?v=20261225b"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>
 <script src="/js/portal-partners.js?v=20261206a"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>

@@ -239,7 +239,8 @@
 
   $("kycAutoBtn").addEventListener("click", async ev => {
     ev.target.disabled = true; msg($("kycAutoMsg"), "");
-    try { const r = await api("/api/portal/kyc/start", { method: "POST" }); location.href = r.url; }
+    if (needReady() && !$("kycReady").checked) { ev.target.disabled = false; msg($("kycReadyMsg"), "Please tick the box first."); return; }
+    try { const r = await api("/api/portal/kyc/start", { method: "POST", body: { ready: isReady() } }); if (r.done) { await loadDash(); return; } location.href = r.url; }
     catch (e) { // automatic check not available: go straight to the simple photo upload
       ev.target.disabled = false; window.__manualKyc = true;
       $("kycAuto").classList.add("hide"); $("kycForm").classList.remove("hide");
@@ -251,11 +252,14 @@
     ev.preventDefault(); window.__manualKyc = true; $("kycForm").classList.remove("hide"); $("kycForm").scrollIntoView({ behavior: "smooth" });
   });
 
+  // Shorter onboarding: the client confirms they are ready to pay before the ID check starts
+  const needReady = () => !$("kycReadyBox").classList.contains("hide"), isReady = () => needReady() && $("kycReady").checked;
   // Each KYC file is sent as soon as it is picked: no "both at once" needed.
   async function sendKyc(input) {
     if (!input.files[0]) return;
     const lab = input.closest(".big-file"), sm = lab.querySelector("small");
-    const fd = new FormData(); fd.append(input.name, input.files[0]);
+    if (needReady() && !isReady()) { input.value = ""; msg($("kycReadyMsg"), "Please tick the box first."); $("kycReadyBox").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    const fd = new FormData(); fd.append(input.name, input.files[0]); if (isReady()) fd.append("ready", "1");
     sm.textContent = "Sending…"; msg($("kycMsg"), "");
     try {
       const r = await api("/api/portal/kyc", { method: "POST", body: fd });
@@ -268,7 +272,7 @@
   // Photo ID is enough to carry on; the proof of address can follow later from the documents list.
   $("kycNext").addEventListener("click", async () => {
     const b = $("kycNext"); b.disabled = true; msg($("kycMsg"), "");
-    try { const fd = new FormData(); fd.append("finish", "1"); await api("/api/portal/kyc", { method: "POST", body: fd }); await loadDash(); window.scrollTo(0, 0); }
+    try { const fd = new FormData(); fd.append("finish", "1"); if (isReady()) fd.append("ready", "1"); await api("/api/portal/kyc", { method: "POST", body: fd }); await loadDash(); window.scrollTo(0, 0); }
     catch (e) { msg($("kycMsg"), e.message); }
     b.disabled = false;
   });
@@ -323,6 +327,7 @@
     if (bank.stripe_dd) tiles.push(tile("dd", "Direct Debit", df ? "Fee " + gbp(df) + " added · total " + gbp(inv.amount_pence + df) : "Pay from your bank account", { onclick: go("dd") }));
     else if (bank.dd_link) tiles.push(tile("dd", "Direct Debit", "Pay from your bank account", { href: bank.dd_link, target: "_blank", rel: "noopener" }));
     if (bank.account_number) tiles.push(tile("bank", "Bank transfer", "0 charges · you pay exactly " + gbp(inv.amount_pence), { onclick: () => { const d = document.getElementById("bankDetails" + inv.id); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); } }));
+    if (new URLSearchParams(location.search).get("unpaid") === String(inv.id)) opts.push(el("p", { class: "msg", role: "alert" }, "Your card payment was not completed, and this invoice is still open. If your card was refused, please try again, use another card, or ask your bank. " + (bank.account_number ? "You can also pay by bank transfer below." : "")));
     if (tiles.length) opts.push(el("div", { class: "paytiles" }, tiles), payMsg);
     if (bank.account_number) {
       opts.push(el("p", { class: "muted", style: "margin:8px 0 0" }, "Or pay by bank transfer (0 charges):"));
@@ -551,6 +556,7 @@
     else if (openEng || signedUnpaid.length) now = 3; else if (!submitted && (todo.length || data.checklist.length || c.wanted_service)) now = 4;
     const onboarding = !!c.wanted_service && now < 5;
     $("steps").classList.toggle("hide", !onboarding);
+    if (data.shortFlow) ["Accept & sign", "Your ID", "Pay", "Documents"].forEach((t, i) => { $("steps").children[i].textContent = t; });
     [...$("steps").children].forEach((li, i) => { const n = i + 1; li.className = n < now ? "done" : n === now ? "now" : ""; });
     $("kycBox").classList.toggle("hide", c.stage !== "kyc");
     if (c.stage === "kyc" && data.kycHave) $("kycNextBox").classList.toggle("hide", !data.kycHave.id);
@@ -568,6 +574,9 @@
         msg($("kycAutoMsg"), "We have not received the result yet. If you finished the check, it may take a few minutes. You can also try again.");
       }
     } else if (c.stage !== "kyc" && new URLSearchParams(location.search).get("kyc")) history.replaceState(null, "", "/portal");
+    const ask = c.stage === "kyc" && data.readyAsk;
+    $("kycReadyBox").classList.toggle("hide", !ask || ask.ready);
+    if (ask) $("kycReadyText").textContent = "I am ready to pay " + gbp(ask.fee_pence) + " for " + ask.service + " once my ID is approved. Nothing is taken now.";
     $("reviewBox").classList.toggle("hide", c.stage !== "review");
     const locked = c.stage === "kyc" || c.stage === "review" || (onboarding && !data.services.length && !data.documents.length && !data.orders.length);
     document.querySelectorAll("#dash .tabs, #dash .tab, #stats, #trackBox, #taxBox").forEach(x => x.classList.toggle("hide-locked", locked));
@@ -592,6 +601,8 @@
       } else history.replaceState(null, "", "/portal");
     }
     $("actionBox").replaceChildren(...cards);
+    // shorter steps: once the ID is approved the client lands on the payment, not on the menu
+    if (data.shortFlow && onboarding && now === 3 && signedUnpaid.length && !window.__toPay || new URLSearchParams(location.search).get("unpaid") && signedUnpaid.length && !window.__toPay) { window.__toPay = true; setTimeout(() => $("actionBox").scrollIntoView({ block: "start" }), 600); }
 
     const cnt = st => data.services.filter(s => st.includes(s.status)).length;
     const openOrders = data.orders.filter(o => ["New", "Accepted", "In progress"].includes(o.status)).length;

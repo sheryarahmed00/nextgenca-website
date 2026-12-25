@@ -1,11 +1,12 @@
 // Stripe webhook: /api/stripe-webhook
 // Events to send from Stripe: checkout.session.completed,
-// checkout.session.async_payment_succeeded, checkout.session.async_payment_failed
+// checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, payment_intent.payment_failed (why a card was refused)
 // Monthly plans also need: invoice.paid, invoice.payment_failed, customer.subscription.updated, customer.subscription.deleted
 import { ensureSchema, sendEmail, audit, gbp } from "../_shared/portal.js";
 import { verifyStripe, markInvoicePaid } from "../_shared/stripe.js";
 import { ensurePartnerSchema, creditTopup } from "../_shared/partners.js";
 import { monthlyWebhook } from "../_shared/monthly.js";
+import { cardFailed, closeAll, paidTwice } from "../_shared/pay-sessions.js";
 
 const ok = () => new Response("ok", { status: 200 });
 
@@ -23,6 +24,7 @@ export async function onRequestPost({ request, env }) {
     try { await monthlyWebhook(env, request, event); } catch (e) { console.log("monthly webhook failed", e && e.message); return new Response("retry", { status: 500 }); }
     return ok();
   }
+  if (event.type === "payment_intent.payment_failed") { await ensureSchema(env); await cardFailed(env, request, session); return ok(); }
   if (!session || session.object !== "checkout.session") return ok();
   // a partner topping up its prepaid balance by card
   const partnerId = Number(session.metadata && session.metadata.partner_topup);
@@ -61,7 +63,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   if ((event.type === "checkout.session.completed" && session.payment_status === "paid") || event.type === "checkout.session.async_payment_succeeded") {
+    if (inv.status === "paid" || inv.status === "cancelled") { await paidTwice(env, request, inv, session, Number(session.amount_total)); return ok(); }
     const r = await markInvoicePaid(env, request, invoiceId, method, actor, session.payment_intent || session.id);
+    await closeAll(env, invoiceId, session.id);
     if (r.ok && !r.already && env.NOTIFY_EMAIL) {
       await sendEmail(env, env.NOTIFY_EMAIL, `Paid by Stripe: ${inv.number} (${gbp(inv.amount_pence)})`, `${inv.name} <${inv.email}> paid ${inv.number} by ${method}. The client has been asked to upload their documents.`);
     }

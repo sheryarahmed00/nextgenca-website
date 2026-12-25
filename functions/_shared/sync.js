@@ -40,7 +40,7 @@ export async function syncStatus(env) {
   const rows = Object.fromEntries((await env.DB.prepare("SELECT * FROM mail_sync").all()).results.map(r => [r.mailbox, r]));
   const out = [];
   for (const name of Object.keys(MAILBOXES)) {
-    const r = rows[name] || {}, ok = await lastOk(env, name), late = !ok || Date.now() - Date.parse(ok) > LATE, silent = !r.last_seen || Date.now() - Date.parse(r.last_seen) > 10 * 60000;
+    const r = rows[name] || {}, ok = await lastOk(env, name), late = !ok || Date.now() - Date.parse(ok) > LATE, silent = !r.last_seen || Date.now() - Date.parse(r.last_seen) > 10 * 60000 && !((r.version || 1) < 2 && !late); // version 1 does not report every minute
     out.push({ mailbox: name, lastOk: ok, state: silent ? "silent" : r.state === "paused" || r.state === "error" ? r.state : late ? "late" : r.state || "ok", late, pending: r.pending || 0, skipped: r.skipped || 0,
       error: r.error || "", retryAt: r.state === "paused" ? r.retry_at : null, used: r.used, version: r.version || 1, asked: !!r.asked_at });
   }

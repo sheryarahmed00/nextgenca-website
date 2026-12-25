@@ -1131,7 +1131,7 @@ async function updateOrder(env, request, s, id) {
 
 async function saveSettings(env, request, s) {
   const b = await body(request);
-  const keys = { kyc_wait: 1, deadline_rules: 2000, didit_low: 8, bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, bank_transfer_on: 1, chase_on: 1, chase_days: 20, invoice_auto_send: 1, auto_quote: 1, auto_quote_days: 20, auto_checklist: 1, ai_docs: 1, digest_on: 1, google_review_url: 300 };
+  const keys = { onboarding_v2: 1, letter_condition: 2000, kyc_wait: 1, deadline_rules: 2000, didit_low: 8, bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, bank_transfer_on: 1, chase_on: 1, chase_days: 20, invoice_auto_send: 1, auto_quote: 1, auto_quote_days: 20, auto_checklist: 1, ai_docs: 1, digest_on: 1, google_review_url: 300 };
   const stmts = [];
   for (const [k, max] of Object.entries(keys)) {
     if (b[k] === undefined) continue;
@@ -1142,7 +1142,7 @@ async function saveSettings(env, request, s) {
     if (k === "account_number" && v && !/^\d{8}$/.test(v)) return bad("Account number should be 8 digits.");
     if (k === "biz_card_fee") { v = v.replace(/[%\s]/g, ""); if (v === "") v = "2.5"; if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 5) return bad("Business card fee should be a percentage from 0 to 5, e.g. 2.5 (0 switches it off)."); }
     if (k === "letter_template" && !v.trim()) v = DEFAULT_LETTER;
-    if (["bank_transfer_on", "chase_on", "invoice_auto_send", "auto_quote", "auto_checklist", "ai_docs", "digest_on", "kyc_wait"].includes(k)) v = v === "1" ? "1" : "0";
+    if (["bank_transfer_on", "chase_on", "invoice_auto_send", "auto_quote", "auto_checklist", "ai_docs", "digest_on", "kyc_wait", "onboarding_v2"].includes(k)) v = v === "1" ? "1" : "0";
     if (k === "deadline_rules") { v = cleanRules(b[k]); if (!v) return bad("The deadline rules could not be read."); }
     if (k === "didit_low") { v = String(Math.max(0, Math.min(1000, Number(String(v).replace(/[^0-9.]/g, "")) || 5))); }
     if (k === "auto_quote_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 60); if (!d.length) return bad("Quote follow-up days should be numbers like 2, 5, 9."); v = [...new Set(d)].sort((a, b) => a - b).slice(0, 3).join(","); }
@@ -1206,6 +1206,7 @@ async function updateInvoice(env, request, s, id) {
   if (!["paid", "unpaid", "cancelled"].includes(status)) return bad("Bad status.");
   const method = status === "paid" ? (cleanText(b.method, 40) || "Bank transfer") : null;
   await env.DB.prepare("UPDATE invoices SET status = ?, paid_at = ?, paid_method = ? WHERE id = ?").bind(status, status === "paid" ? nowIso() : null, method, id).run();
+  if (status !== "unpaid") await (await import("../../_shared/pay-sessions.js")).closeAll(env, id, null); // no card page may stay open for a settled invoice
   await audit(env, request, s.email, "invoice_" + status, `${inv.number} ${gbp(inv.amount_pence)} ${method || ""}`);
   if (status === "paid" && inv.status !== "paid") {
     try { await autoChecklistOnPaid(env, inv); } catch (e) { console.log("auto checklist on payment", e && e.message); }

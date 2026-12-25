@@ -55,6 +55,7 @@ const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim
 export async function listJobs(env, opts = {}) {
   await ensure(env);
   try { const { ensureClientNumbers } = await import("./portal.js"); await ensureClientNumbers(env); } catch (e) {}
+  try { const { ensureEnquirySchema } = await import("./enquiries.js"); await ensureEnquirySchema(env); } catch (e) {}
   const q = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results; } catch (e) { console.log("jobs", e && e.message); return []; } };
   // "(@)" becomes the list of values, at most 90 at a time (D1 allows 100 values per query)
   const qin = async (sql, vals) => { const out = []; for (let i = 0; i < vals.length; i += 90) { const part = vals.slice(i, i + 90); out.push(...await q(sql.replace("(@)", "(" + part.map(() => "?").join(",") + ")"), ...part)); } return out; };

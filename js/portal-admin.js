@@ -101,14 +101,18 @@
     drawClients(); loadHealth();
   }
   document.addEventListener("admin-refresh", () => loadHealth(true));
+  const clientDf = window.P.dateFilter($("clientDate"), () => drawClients());
+  $("clientSort").addEventListener("change", () => drawClients());
   function drawClients() {
     const n = l => clientItems.filter(c => hOf(c).level === l).length;
     $("healthTabs").replaceChildren(...[["all", "All", clientItems.length], ["red", HEALTH.red, n("red")], ["amber", HEALTH.amber, n("amber")], ["green", HEALTH.green, n("green")]].map(([k, l, x]) =>
       el("button", { type: "button", class: "hl-tab hl-" + k + (healthTab === k ? " on" : ""), "aria-pressed": healthTab === k ? "true" : "false", onclick: () => { healthTab = k; drawClients(); } }, k === "all" ? null : el("i", { class: "hl-dot " + k }), l + " " + x)));
-    const list = healthTab === "all" ? clientItems : clientItems.filter(c => hOf(c).level === healthTab);
+    const by = $("clientSort").value, at = c => c.last_activity ? c.last_activity.at : c.created_at;
+    const list = clientItems.filter(c => (healthTab === "all" || hOf(c).level === healthTab) && clientDf.ok(at(c)));
+    if (by === "no") list.sort((a, b) => (b.client_no || 0) - (a.client_no || 0)); else if (by === "name") list.sort((a, b) => a.name.localeCompare(b.name)); else list.sort((a, b) => String(at(b)).localeCompare(String(at(a))));
     $("clientList").replaceChildren(...(list.length ? list.map(c => el("button", {
       type: "button", "data-id": c.id, "aria-current": c.id === currentId ? "true" : "false", onclick: () => openClient(c.id),
-    }, el("b", {}, c.client_no ? el("span", { class: "cno" }, "#" + c.client_no) : null, hOf(c).level !== "none" ? el("i", { class: "hl-dot " + hOf(c).level, role: "img", "aria-label": HEALTH[hOf(c).level], title: HEALTH[hOf(c).level] }) : null, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), hOf(c).reasons.length ? el("small", { class: "hl-why " + hOf(c).level }, hOf(c).reasons.slice(0, 2).join(" · ") + (hOf(c).reasons.length > 2 ? " · +" + (hOf(c).reasons.length - 2) + " more" : "")) : "", el("small", {}, c.email), el("small", {},
+    }, el("b", {}, c.client_no ? el("span", { class: "cno" }, "#" + c.client_no) : null, hOf(c).level !== "none" ? el("i", { class: "hl-dot " + hOf(c).level, role: "img", "aria-label": HEALTH[hOf(c).level], title: HEALTH[hOf(c).level] }) : null, c.name + (c.active ? "" : " (off)"), c.stage !== "active" ? " · " + (STAGE[c.stage] || c.stage) : ""), c.last_activity ? el("small", { class: "cl-last" }, el("b", {}, window.P.when(c.last_activity.at)), " · " + (c.last_activity.by ? c.last_activity.by + ": " : "") + c.last_activity.text) : "", hOf(c).reasons.length ? el("small", { class: "hl-why " + hOf(c).level }, hOf(c).reasons.slice(0, 2).join(" · ") + (hOf(c).reasons.length > 2 ? " · +" + (hOf(c).reasons.length - 2) + " more" : "")) : "", el("small", {}, c.email), el("small", {},
       (c.company ? c.company + " · " : "") + c.n_services + " services · " + c.n_docs + " docs" + (c.n_open ? " · " + c.n_open + " open orders" : "")),
       c.paid_pence || c.last_service || c.wanted_service ? el("small", { class: "paid-line" }, (c.paid_pence ? "Paid " + gbp(c.paid_pence) : "Nothing recorded as paid") + " · " + (c.last_service || c.wanted_service || "")) : "", c.n_chat ? el("small", { class: "chat-new" }, "● " + c.n_chat + " new message" + (c.n_chat > 1 ? "s" : "")) : "", c.partner_name ? el("small", { class: "via-partner" }, "Partner: " + c.partner_name) : ""))
       : [el("p", { class: "muted", style: "padding:12px" }, clientItems.length ? "No clients here." : "No clients yet.")]));
@@ -178,6 +182,7 @@
       }
     }
     const d = await api("/api/admin/clients/" + id);
+    api("/api/admin/clients/" + id + "/docs-seen", { method: "POST", body: {} }).catch(() => {}); // its documents are no longer "new"
     const c = d.client;
     const first = String(c.name || "").trim().split(/\s+/)[0] || "there";
     const sign = "\n\nThank you,\nTeam NextGen Chartered Accountant";
@@ -720,13 +725,15 @@ function approveForm(c, q) {
     ["unpaid", "Waiting for payment", q => q.status === "invoiced" && q.kind !== "invite" && q.inv_status !== "paid" && q.inv_status !== "cancelled"], ["paid", "Payment received", q => q.inv_status === "paid"],
     ["invite", "Portal invites", q => q.kind === "invite"], ["ended", "Cancelled / replaced / expired", q => ["expired", "withdrawn", "replaced", "declined"].includes(q.status)]];
   $("quoteSearch").addEventListener("input", () => drawQuotes());
+  const quoteDf = window.P.dateFilter($("quoteDate"), () => drawQuotes());
+  document.addEventListener("admin-show", ev => { const d = ev.detail; if (d.tab !== "tQuotes") return; quoteTab = d.view || "all"; quoteDf.set(d.date || ""); $("quoteSearch").value = ""; drawQuotes(); });
   function drawQuotes() {
     const s = $("quoteSearch").value.trim().toLowerCase();
-    const hit = q => !s || [q.number, q.name, q.email, q.company, q.service, q.invoice_number].join(" ").toLowerCase().includes(s);
+    const hit = q => quoteDf.ok(q.created_at) && (!s || [q.number, q.name, q.email, q.company, q.service, q.invoice_number].join(" ").toLowerCase().includes(s));
     $("quoteTabs").replaceChildren(...QTABS.map(([k, l, f]) => el("button", { type: "button", class: "btn small" + (k === quoteTab ? "" : " line"), onclick: () => { quoteTab = k; drawQuotes(); } }, l + " (" + quoteItems.filter(q => f(q) && hit(q)).length + ")")));
     const items = quoteItems.filter(q => QTABS.find(t => t[0] === quoteTab)[2](q) && hit(q));
     $("quotesBox").replaceChildren(table([
-      ["Quote", q => el("span", {}, el("b", {}, q.number), el("div", { class: "muted" }, date(q.created_at)))],
+      ["Quote", q => el("span", {}, el("b", {}, q.number), el("div", { class: "muted" }, window.P.when(q.created_at)))],
       ["Client", q => el("span", {}, el("b", {}, q.name), el("div", { class: "muted" }, q.email))],
       ["Service", q => q.service], ["Fee", q => q.kind === "invite" ? el("span", { class: "muted" }, "Invite only") : el("span", {}, gbp(q.fee_pence), q.prepaid ? el("div", { class: "muted" }, "Already paid") : null, q.no_kyc ? el("div", { class: "muted" }, "No ID check") : null, q.with_letter ? el("div", { class: "muted" }, q.letter_signed_at ? "Letter signed with quote" : "Letter sent with quote") : null)],
       ["Status", q => el("span", {}, el("span", { class: "pill " + (q.inv_status === "paid" ? "Paid" : q.status === "invoiced" && q.kind !== "invite" ? "Waiting" : "") }, qLabel(q, q.inv_status)),
@@ -861,15 +868,16 @@ function approveForm(c, q) {
   // all orders with amounts; tabs All / Awaiting payment / In progress / Monthly / Closed
   let orderTab = "all", orderData = null;
   $("orderSearch").addEventListener("input", () => orderData && showOrders());
+  const orderDf = window.P.dateFilter($("orderDate"), () => orderData && showOrders());
   function showOrders() {
     const r = orderData, q = $("orderSearch").value.trim().toLowerCase();
     const tabs = [["all", "All"], ["Awaiting payment", "Awaiting payment"], ["In progress", "In progress"], ["Monthly", "Monthly"], ["Closed", "Closed"]];
     $("orderTabs").replaceChildren(...tabs.map(([k, l]) => el("button", { type: "button", class: "btn small" + (k === orderTab ? "" : " line"), style: "margin-right:6px", onclick: () => { orderTab = k; showOrders(); } }, l + " (" + r.totals[k].n + ")")));
     const t = r.totals[orderTab];
     $("orderTotals").textContent = t.n + " order" + (t.n === 1 ? "" : "s") + " · total " + gbp(t.total) + " · paid " + gbp(t.paid) + " · still to collect " + gbp(t.total - t.paid);
-    const items = r.items.filter(o => (orderTab === "all" || o.state === orderTab) && (!q || [o.ref, o.client, o.company, o.email, o.service, o.period, o.source].join(" ").toLowerCase().includes(q)));
+    const items = r.items.filter(o => (orderTab === "all" || o.state === orderTab) && orderDf.ok(o.placed) && (!q || [o.ref, o.client, o.company, o.email, o.service, o.period, o.source].join(" ").toLowerCase().includes(q)));
     $("ordersBox").replaceChildren(table([
-      ["Order", o => el("span", {}, el("b", {}, o.ref), el("br"), el("small", { class: "muted" }, date(o.placed)), el("br"), el("small", { class: "muted" }, o.source))],
+      ["Order", o => el("span", {}, el("b", {}, o.ref), el("br"), el("small", { class: "muted" }, window.P.when(o.placed)), el("br"), el("small", { class: "muted" }, o.source))],
       ["Client", o => el("span", {}, o.client_id ? el("button", { class: "btn line small", type: "button", onclick: () => { document.querySelector('[data-tab="tClients"]').click(); openClient(o.client_id); } }, o.client || "Client") : el("b", {}, o.client || "–"), o.company ? el("div", { class: "muted" }, o.company) : null)],
       ["Service", o => el("span", {}, o.service, o.period ? el("div", { class: "muted" }, o.period) : null)],
       ["Amount", o => el("span", {}, el("b", {}, o.amount == null ? "–" : gbp(o.amount)), el("div", {}, o.paid ? pill("Paid") : el("small", { class: "muted" }, o.pay)), o.paid_at ? el("small", { class: "muted" }, date(o.paid_at)) : null)],
@@ -909,11 +917,12 @@ function approveForm(c, q) {
   ["auditKind"].forEach(() => Object.entries(AUDIT_KINDS).forEach(([k, v]) => $("auditKind").append(el("option", { value: k }, v))));
   $("auditKind").addEventListener("change", () => drawAudit());
   $("auditStaff").addEventListener("change", () => loadAudit());
+  const auditDf = window.P.dateFilter($("auditDate"), () => loadAudit());
   $("auditSearch").addEventListener("input", () => { clearTimeout(auditTimer); auditTimer = setTimeout(() => loadAudit(), 350); });
   $("auditMore").addEventListener("click", () => loadAudit(true));
   async function loadAudit(more) {
     const last = more && auditRows.length ? auditRows[auditRows.length - 1].id : 0;
-    const r = await api("/api/admin/audit?q=" + encodeURIComponent($("auditSearch").value.trim()) + "&staff=" + $("auditStaff").value + (last ? "&before=" + last : ""));
+    const r = await api("/api/admin/audit?q=" + encodeURIComponent($("auditSearch").value.trim()) + "&staff=" + $("auditStaff").value + auditDf.range().map((x, i) => x == null ? "" : (i ? "&to=" : "&from=") + new Date(x).toISOString()).join("") + (last ? "&before=" + last : ""));
     auditRows = more ? auditRows.concat(r.items) : r.items; Object.assign(auditWho, r.who || {});
     $("auditMore").classList.toggle("hide", !r.more);
     drawAudit();

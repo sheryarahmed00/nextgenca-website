@@ -343,16 +343,20 @@
     return wrap;
   }
 
+  // when something really happened with this person (never the time of a sync)
+  const latestAt = e => fromHome ? t(e.form_at) : Math.max(t(e.sheryar_last_at), t(e.fiza_last_at), t(e.form_at), t(e.call_booked_at)) || t(e.created_at);
+  let fromHome = false;
+  const df = P.dateFilter($("enqDate"), () => { fromHome = false; render(); });
+  document.addEventListener("admin-show", ev => { const d = ev.detail; if (d.tab !== "tEnquiries") return; view = "all"; fromHome = true; df.set(d.date || ""); $("enqSearch").value = ""; render(); });
   function filtered() {
     const q = $("enqSearch").value.trim().toLowerCase();
     const stage = STAGES.find(x => x[0] === view) || STAGES[0];
     return items.filter(e => {
       if (q && ![ref(e), e.name, e.email, e.service, e.phone].join(" ").toLowerCase().includes(q)) return false;
-      return stage[2](e);
+      return stage[2](e) && df.ok(latestAt(e));
     }).sort((a, b) => {
       // newest email first (from either inbox, or the website form), then newest call booking
-      const latest = e => Math.max(t(e.sheryar_last_at), t(e.fiza_last_at), t(e.form_at)) || t(e.updated_at);
-      return (latest(b) - latest(a)) || (t(b.call_booked_at) - t(a.call_booked_at));
+      return (latestAt(b) - latestAt(a)) || (t(b.call_booked_at) - t(a.call_booked_at));
     });
   }
 

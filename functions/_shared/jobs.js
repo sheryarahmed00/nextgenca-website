@@ -41,7 +41,7 @@ export function scopeTasks(scope) {
 export const JOB_STAGES = ["Waiting for documents", "Working on it", "Draft with client", "Approved – to file", "Submitted", "Done"];
 
 let ready = false;
-async function ensure(env) {
+export async function ensure(env) {
   if (ready) return;
   for (const col of ["invoice_id INTEGER", "due_date TEXT", "due_label TEXT"]) {
     try { await env.DB.prepare("ALTER TABLE services ADD COLUMN " + col).run(); } catch (e) { /* already there */ }
@@ -54,7 +54,7 @@ const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim
 // opts.clientId: only that client's jobs (used for the tracker in their portal)
 export async function listJobs(env, opts = {}) {
   await ensure(env);
-  try { const { ensureClientNumbers } = await import("./portal.js"); await ensureClientNumbers(env); } catch (e) {}
+  try { const { ensureClientNumbers, ensureDocExtras } = await import("./portal.js"); await ensureClientNumbers(env); await ensureDocExtras(env); } catch (e) {}
   try { const { ensureEnquirySchema } = await import("./enquiries.js"); await ensureEnquirySchema(env); } catch (e) {}
   const q = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results; } catch (e) { console.log("jobs", e && e.message); return []; } };
   // "(@)" becomes the list of values, at most 90 at a time (D1 allows 100 values per query)

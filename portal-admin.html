@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261225b">
+<link rel="stylesheet" href="/css/portal.css?v=20261225c">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261204b">
@@ -30,7 +30,8 @@
   <section id="app" class="hide">
     <div class="gsearch"><input id="gSearch" type="search" autocomplete="off" placeholder="Search everything: client, invoice, quote, enquiry" aria-label="Search everything"><div id="gResults" class="gresults hide" role="listbox"></div></div>
     <div class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-tab="tClients">Clients</button>
+      <button role="tab" aria-selected="true" data-tab="tHome">Home</button>
+      <button role="tab" aria-selected="false" data-tab="tClients">Clients</button>
       <button role="tab" aria-selected="false" data-tab="tSignups">To do <span id="todoCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tJobs">Jobs <span id="jobsCount"></span></button>
       <button role="tab" aria-selected="false" data-tab="tRenew">Renewals <span id="renewCount"></span></button>
@@ -49,11 +50,22 @@
       <button type="button" class="btn line small refresh-btn" id="refreshBtn" title="Load the latest data">↻ Refresh</button>
     </div>
 
-    <div class="tab" id="tClients">
+    <div class="tab" id="tHome">
+      <div class="card hm-card"><h2>Today</h2><div id="homeToday" class="hm-figs"><p class="muted">Loading…</p></div>
+        <h2 style="margin-top:18px">Right now</h2><div id="homeNow" class="hm-figs"></div></div>
+      <div id="homeList" class="card hide"></div>
+      <div class="hm-two">
+        <div class="card"><h2>Needs attention</h2><div id="homeNeed"></div></div>
+        <div class="card"><h2>Recent activity</h2><div id="homeRecent"></div></div>
+      </div>
+    </div>
+
+    <div class="tab hide" id="tClients">
       <div class="split">
         <div>
           <div class="card" style="padding:14px">
             <input id="search" type="search" placeholder="Search name, email, company or #number" aria-label="Search clients">
+            <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><select id="clientSort" aria-label="Sort clients" style="width:auto"><option value="recent">Most recent activity</option><option value="no">Client number</option><option value="name">Name (A–Z)</option></select><span id="clientDate"></span></div>
             <p style="margin-top:10px"><button class="btn gold small" id="newClientBtn" type="button">+ Add client</button></p>
           </div>
           <div id="healthTabs" class="hl-tabs" aria-label="Filter clients by health"></div>
@@ -84,7 +96,7 @@
         <div class="ct-side">
           <h2 style="margin:0 0 8px">Chat</h2>
           <div id="pushStaff" class="push-staff"></div>
-          <input id="chatsSearch" type="search" placeholder="Search clients" style="margin-bottom:8px">
+          <input id="chatsSearch" type="search" placeholder="Search clients" style="margin-bottom:8px"><div id="chatsDate" style="margin-bottom:8px"></div>
           <div id="chatsList" class="ct-list"><p class="muted">Loading…</p></div>
         </div>
         <div id="chatsPane" class="ct-pane"><div id="chatsThread"><p class="muted" style="margin:40px auto;text-align:center">Pick a client on the left, then the order you want to talk about.</p></div></div>
@@ -96,7 +108,7 @@
       <div class="card">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Jobs – paid orders</h2>
           <div class="row" style="gap:8px;flex-wrap:wrap"><input id="jobsSearch" type="search" placeholder="Search client, service, invoice" style="width:240px">
-            <select id="jobsSort" aria-label="Sort" style="width:auto"><option value="promise">Promised date first</option><option value="due">Deadline first</option><option value="old">Waiting longest</option><option value="new">Newest paid</option></select></div></div>
+            <select id="jobsSort" aria-label="Sort" style="width:auto"><option value="recent">Most recent activity</option><option value="new">Newest created</option><option value="old">Oldest created</option><option value="name">Client name (A–Z)</option><option value="due">Deadline first</option><option value="promise">Promised date first</option></select><span id="jobsDate"></span></div></div>
         <p class="muted">Every order a client has paid for, with what we must deliver, the documents received or missing, the draft, the deadline and the next step. Change a work status here and the client sees it in their portal.</p>
         <div id="jobsPeople" class="hl-tabs" style="margin:10px 0 0" aria-label="Whose work"></div>
         <div id="jobsTabs" style="margin:10px 0 4px"></div>
@@ -119,7 +131,7 @@
     <div class="tab hide" id="tOrders">
       <div class="card">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap"><h2>Orders</h2>
-          <input id="orderSearch" placeholder="Search client, service or number" style="max-width:280px"></div>
+          <span class="row" style="gap:8px;flex-wrap:wrap"><span id="orderDate"></span><input id="orderSearch" placeholder="Search client, service or number" style="max-width:280px"></span></div>
         <p class="muted" style="margin-top:-4px">Every order placed with us: accepted quotes and agreements, requests from the client portal, and partner firms' orders. Accepted quotes wait under Awaiting payment until the invoice is paid, then move to In progress by themselves. You can also mark an order In progress, Monthly or Closed.</p>
         <div id="orderTabs" style="margin:10px 0;display:flex;flex-wrap:wrap;gap:6px"></div>
         <div id="orderTotals" class="muted" style="margin-bottom:8px"></div>
@@ -132,7 +144,7 @@
       <div id="enqSum" class="enq-stages" role="tablist" aria-label="Lead stages"></div>
       <p id="enqWait" class="enq-wait"></p>
       <div class="card" style="padding:14px">
-        <input id="enqSearch" type="search" placeholder="Search by number (E-0012), name, email, phone or service" aria-label="Search enquiries">
+        <input id="enqSearch" type="search" placeholder="Search by number (E-0012), name, email, phone or service" aria-label="Search enquiries"><div id="enqDate" style="margin-top:8px"></div>
         <div class="muted" id="enqSync" style="margin:8px 0 0"></div>
       </div>
       <div id="enqBox"></div>
@@ -141,7 +153,7 @@
     <div class="tab hide" id="tQuotes">
       <div class="card">
         <div class="row" style="justify-content:space-between"><h2>Quotes</h2>
-          <span class="row"><input id="quoteSearch" placeholder="Search name, email, service or number" style="width:260px"><select id="quoteFilter" class="hide"><option value="">All</option></select>
+          <span class="row" style="flex-wrap:wrap"><span id="quoteDate"></span><input id="quoteSearch" placeholder="Search name, email, service or number" style="width:260px"><select id="quoteFilter" class="hide"><option value="">All</option></select>
           <button class="btn gold small" id="newQuoteBtn" type="button">+ New quote or invite</button></span></div>
         <div id="newQuote" class="hide" style="margin-top:14px">
           <form id="newQuoteForm" novalidate>
@@ -224,6 +236,7 @@
       </div>
       <div class="card" id="kycCard">
         <h2>ID checks</h2>
+        <div id="kycStatus"></div>
         <p class="muted" style="margin-top:-6px">When the automatic check (Didit) is not available, clients upload a photo and someone here must approve it in To do. Until then no draft, final file or certificate can be sent and the job cannot be finished.</p>
         <label style="display:flex;gap:8px;align-items:flex-start;font-weight:700"><input type="checkbox" id="kycWait" style="width:auto;margin-top:4px;flex:none"> <span> Also make the client wait: no invoice and no document upload until the ID is approved</span></label>
         <label for="diditLow" style="margin-top:12px">Tell me when Didit credits fall below ($)</label><input id="diditLow" inputmode="decimal" style="max-width:120px" placeholder="5">
@@ -334,7 +347,7 @@
     <div class="tab hide" id="tAudit">
       <div class="card">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Activity log</h2>
-          <div class="row" style="gap:8px;flex-wrap:wrap"><select id="auditStaff" aria-label="Whose activity" style="width:auto"><option value="">Everyone</option><option value="fiza">Fiza only</option></select><select id="auditKind" style="width:auto"></select><input id="auditSearch" placeholder="Search person, client or detail" style="width:240px"></div></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><select id="auditStaff" aria-label="Whose activity" style="width:auto"><option value="">Everyone</option><option value="fiza">Fiza only</option></select><select id="auditKind" style="width:auto"></select><span id="auditDate"></span><input id="auditSearch" placeholder="Search person, client or detail" style="width:240px"></div></div>
         <p class="muted">Every login, upload, download and change, newest first. For Fiza's login it also shows the tabs, clients and chats she opened (a repeat within 30 minutes is not listed again).</p>
         <div id="auditBox"></div>
         <p style="text-align:center;margin-top:12px"><button class="btn line small hide" id="auditMore" type="button">Show older</button></p>
@@ -343,7 +356,9 @@
   </section>
 </main>
 <script src="/js/portal-common.js?v=20261224a"></script>
-<script src="/js/portal-admin.js?v=20261224a"></script>
+<script src="/js/portal-dates.js?v=20261225a"></script>
+<script src="/js/portal-admin.js?v=20261225a"></script>
+<script src="/js/portal-dash.js?v=20261225a"></script>
 <script src="/js/portal-today.js?v=20261223a"></script>
 <script src="/js/passkey-ui.js?v=1"></script>
 <script src="/js/portal-team.js?v=20261205a"></script>
@@ -355,10 +370,10 @@
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261225b"></script>
 <script src="/js/portal-practice.js?v=20261223a"></script>
-<script src="/js/portal-jobs.js?v=20261225b"></script>
-<script src="/js/portal-chats.js?v=20261205c"></script>
+<script src="/js/portal-jobs.js?v=20261225c"></script>
+<script src="/js/portal-chats.js?v=20261225a"></script>
 <script src="/js/portal-admin-push.js?v=20261203a"></script>
-<script src="/js/portal-enquiries.js?v=20261225b"></script>
+<script src="/js/portal-enquiries.js?v=20261225c"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>
 <script src="/js/portal-partners.js?v=20261206a"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>

@@ -1,6 +1,7 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
 import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice, remindPayment } from "../../_shared/invoice-doc.js";
 import { listJobs, ensureJobMeta, ensureJobTasks } from "../../_shared/jobs.js";
+import { decorateJobs, lastByClient, home, homeList, docsSeen } from "../../_shared/activity.js";
 import { addSteps, setStep, setAssignee, stepsFor, PEOPLE, billsFor, addBill, BILL_KINDS, mtdList, setMtdIncome, moneyReport, readDoc, docReads } from "../../_shared/practice.js";
 import { clientHealth, renewals, skipRenewal, todoList, todoSeen } from "../../_shared/tracking.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
@@ -378,7 +379,20 @@ export async function onRequest(context) {
       await ensureDeadlines(env);
       r.deadline_rules = rulesOf(await getSettings(env));
       r.items = withDeadlines(r.items, (await env.DB.prepare("SELECT * FROM job_meta").all()).results, r.deadline_rules);
+      try { r.items = await decorateJobs(env, r.items); } catch (e) { console.log("job activity failed", e && e.message); }
       return json(r);
+    }
+    // Home page: today's figures, what needs a person, and what happened last
+    if (route === "home" && m === "GET") return json(await home(env, (await listJobs(env)).items));
+    if (route === "home/list" && m === "GET") { const l = await homeList(env, new URL(request.url).searchParams.get("what")); return l ? json(l) : bad("Unknown list.", 404); }
+    // staff looked at this client's documents: they are no longer "new"
+    if ((x = route.match(/^clients\/(\d+)\/docs-seen$/)) && m === "POST") { await docsSeen(env, Number(x[1])); return json({ ok: true }); }
+    // Didit at a glance for Settings (nothing is bought or started here)
+    if (route === "kyc-status" && m === "GET") {
+      const { diditBalance, KYC_PRICE } = await import("../../_shared/kyc.js");
+      let b = { ok: false, status: "off" }; try { if (env.DIDIT_API_KEY) b = await diditBalance(env); } catch (e) { b = { ok: false, status: "no answer" }; }
+      let paused = false; try { paused = !!(env.DOCS_KV && await env.DOCS_KV.get("didit_off")); } catch (e) {}
+      return json({ balance: b.ok ? b.balance : null, price: KYC_PRICE, left: b.ok ? Math.floor(b.balance / KYC_PRICE + 1e-9) : null, error: b.ok ? "" : String(b.status), paused });
     }
     if (route === "jobs/deadline-rules" && m === "GET") return json({ rules: rulesOf(await getSettings(env)) });
     // statutory and internal deadline of a job: always set or confirmed by a person, never emailed to the client
@@ -581,6 +595,7 @@ export async function onRequest(context) {
       const u = new URL(request.url), before = Number(u.searchParams.get("before")) || 0, q = cleanText(u.searchParams.get("q"), 80).toLowerCase();
       const where = [], vals = [];
       if (before) { where.push("id < ?"); vals.push(before); }
+      for (const [k, op] of [["from", ">="], ["to", "<"]]) { const v = u.searchParams.get(k) || ""; if (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(v)) { where.push("at " + op + " ?"); vals.push(v); } }
       if (u.searchParams.get("staff") === "fiza") { const f = await fizaActors(env); where.push("LOWER(actor) IN (" + f.map(() => "?").join(",") + ")"); vals.push(...f); }
       if (q) { where.push("(LOWER(actor) LIKE ? OR LOWER(action) LIKE ? OR LOWER(COALESCE(detail,'')) LIKE ?)"); vals.push("%" + q + "%", "%" + q + "%", "%" + q + "%"); }
       const r = await env.DB.prepare(`SELECT * FROM audit ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT 200`).bind(...vals).all();
@@ -742,6 +757,12 @@ async function listClients(env, request) {
       (SELECT p.name FROM partner_cases pc JOIN partners p ON p.id = pc.partner_id WHERE pc.applicant_email = c.email ORDER BY pc.id DESC LIMIT 1) AS partner_name
     FROM clients c WHERE (? = '%%' OR lower(c.name) LIKE ? OR lower(c.email) LIKE ? OR lower(COALESCE(c.company,'')) LIKE ? OR CAST(c.client_no AS TEXT) = ?)
     ORDER BY c.client_no DESC, c.id DESC LIMIT 500`).bind(like, like, like, like, q.replace(/^#|^no\.?\s*/i, "")).all();
+  // the client something happened with last comes first
+  try {
+    const last = await lastByClient(env);
+    for (const c of r.results) c.last_activity = last.get(c.id) || { at: c.created_at, text: "Client added", by: "", side: "staff" };
+    r.results.sort((a, b) => String(b.last_activity.at).localeCompare(String(a.last_activity.at)));
+  } catch (e) { console.log("client activity failed", e && e.message); }
   return json({ items: r.results });
 }
 

@@ -109,6 +109,7 @@ export async function diditBalance(env) {
 }
 const get = async (env, k) => { const x = await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(k).first(); return x ? x.v : ""; };
 const put = (env, k, v) => env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, String(v)).run();
+export const KYC_PRICE = 0.47; // what one ID + face match + AML check costs at Didit
 // kind: "low" | "down". One email when it starts, one when it is over.
 export async function diditAlert(env, kind, on, detail) {
   const k = "didit_alert_" + kind, open = await get(env, k);
@@ -127,6 +128,8 @@ export async function diditWatch(env) {
   if (!b.ok) { if (b.status === 401 || b.status === 403 || Number(b.status) >= 500) await diditAlert(env, "down", true, "it answered " + b.status); return { ok: false, detail: "balance not available (" + b.status + ")" }; }
   const money = "$" + b.balance.toFixed(2);
   await diditAlert(env, "low", b.balance < limit, money);
+  // topped up again: the automatic check is offered at once, not after the pause
+  if (b.balance > KYC_PRICE && env.DOCS_KV) try { if ((await env.DOCS_KV.get("didit_off")) === "credit") await env.DOCS_KV.delete("didit_off"); } catch (e) {}
   if (b.balance > 0) await diditAlert(env, "down", false, "");
   return { ok: b.balance >= limit, detail: (b.balance < limit ? "credits are low: " : "credits: ") + money };
 }

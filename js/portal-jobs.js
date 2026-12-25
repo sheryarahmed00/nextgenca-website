@@ -1,13 +1,14 @@
 // Admin: Jobs tab – every paid client order as one card: what was paid for, what to deliver,
 // documents in / missing, draft, progress steps, deadline and the next thing to do.
 (function () {
-  const { api, el, date, pill } = window.P;
+  const { api, el, date, pill, when } = window.P;
   const $ = id => document.getElementById(id);
   if (!$("jobsBox")) return;
   const STATUSES = ["Not started", "Waiting for client", "Under review", "In progress", "Submitted", "Completed"];
   const STEPS = ["Paid", "Documents", "Working", "Draft sent", "Approved", "Submitted", "Done"];
   const openIds = new Set(), openSteps = new Set();
-  let data = { items: [], stages: [], counts: {} }, tab = "active", sort = "due", person = "", loaded = false, span = "month";
+  let data = { items: [], stages: [], counts: {} }, tab = "active", sort = "recent", person = "", loaded = false, span = "month";
+  const seen = id => { const j = data.items.find(x => x.id === id); if (!j || !j.new_docs) return; api("/api/admin/clients/" + j.client_id + "/docs-seen", { method: "POST", body: {} }).then(() => data.items.forEach(x => { if (x.client_id === j.client_id) x.new_docs = 0; })).catch(() => {}); };
   const money = p => "£" + Math.round(p / 100).toLocaleString("en-GB");
   const goTab = id => { const b = document.querySelector('[data-tab="' + id + '"]'); if (b) b.click(); };
   function pipe() {
@@ -72,6 +73,8 @@
   const dueTxt = j => j.days_left == null ? null : j.days_left < 0 ? Math.abs(j.days_left) + " days overdue" : j.days_left === 0 ? "due today" : j.days_left + " days left";
   const dueCls = j => j.days_left == null ? "" : j.days_left < 0 ? "jb-late" : j.days_left <= 14 ? "jb-soon" : "jb-ok";
 
+  const lastAt = j => j.last_activity ? j.last_activity.at : j.paid_at;
+  const df = window.P.dateFilter($("jobsDate"), () => show());
   function show() {
     const miss = j => (j.deadline_missing || []).length > 0;
     const tabs = [["active", "All open", data.items.filter(j => j.stage !== "Done").length]].concat(data.items.some(miss) || tab === "nodate" ? [["nodate", "⚠ Missing deadline", data.items.filter(miss).length]] : []).concat(data.stages.map(s => [s, s, data.counts[s] || 0]));
@@ -81,12 +84,10 @@
     const openJobs = data.items.filter(j => j.stage !== "Done");
     $("jobsPeople").replaceChildren(...[["", "Everyone"], ...(data.people || []).map(p => [p, p]), ["-", "Not given to anyone"]].map(([k, l]) => el("button", { type: "button", class: "hl-tab" + (person === k ? " on" : ""), "aria-pressed": person === k ? "true" : "false", onclick: () => { person = k; show(); } },
       l + " " + openJobs.filter(j => !k || (k === "-" ? !j.assignee : j.assignee === k)).length)));
-    let rows = data.items.filter(j => (!person || (person === "-" ? !j.assignee : j.assignee === person)) && (tab === "active" ? j.stage !== "Done" : tab === "nodate" ? miss(j) : j.stage === tab) &&
+    let rows = data.items.filter(j => (!person || (person === "-" ? !j.assignee : j.assignee === person)) && (tab === "active" ? j.stage !== "Done" : tab === "nodate" ? miss(j) : j.stage === tab) && df.ok(lastAt(j)) &&
       (!q || ["#" + j.client_no, j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
-    const key = { promise: j => j.promise_date || "9999", due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
+    const key = { recent: j => -Date.parse(lastAt(j)) || 0, name: j => String(j.client || "").toLowerCase(), promise: j => j.promise_date || "9999", due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
     rows = rows.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
-    // Done: the most recently finished job first
-    if (tab === "Done") rows.sort((a, b) => String(b.done_at || b.paid_at || "").localeCompare(String(a.done_at || a.paid_at || "")));
     const total = rows.reduce((t, j) => t + j.amount_pence, 0);
     $("jobsSum").textContent = rows.length + " job" + (rows.length === 1 ? "" : "s") + " · £" + (total / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + " paid";
     $("jobsBox").replaceChildren(...(rows.length ? rows.map(card) : [el("p", { class: "muted" }, tab === "active" ? "No open jobs. Every paid order is finished." : "Nothing here.")]));
@@ -186,17 +187,19 @@
     const isOpen = openIds.has(j.id);
     const mini = el("span", { class: "jb-mini", "aria-hidden": "true" }, STEPS.map((x, i) => el("i", { class: i < step ? "done" : i === step ? "now" : "" })));
     const nextShort = j.next.length > 110 ? j.next.slice(0, 107) + "…" : j.next;
-    const summary = el("button", { type: "button", class: "jb-sum", "aria-expanded": isOpen ? "true" : "false", onclick: () => { if (openIds.has(j.id)) openIds.delete(j.id); else openIds.add(j.id); show(); } },
+    const summary = el("button", { type: "button", class: "jb-sum", "aria-expanded": isOpen ? "true" : "false", onclick: () => { if (openIds.has(j.id)) openIds.delete(j.id); else { openIds.add(j.id); seen(j.id); } show(); } },
       el("span", { class: "jb-sum-main" },
         el("b", {}, j.client_no ? el("span", { class: "cno", title: "Client number " + j.client_no + " (the order clients first came to us)" }, "#" + j.client_no) : null, j.client + (j.company ? " · " + j.company : "")),
         el("span", { class: "muted" }, j.service + (j.period ? " · " + j.period : "") + " · " + j.amount + " · paid " + date(j.paid_at) + ((j.tasks || []).length ? " · tasks " + (j.tasks.length - j.tasks_open) + "/" + j.tasks.length + " done" : ""))),
       el("span", { class: "jb-sum-prog" }, mini, el("small", {}, j.stage)),
-      el("span", { class: "jb-sum-tags" }, j.assignee ? el("span", { class: "jb-due jb-person" }, j.assignee) : "",
+      el("span", { class: "jb-sum-tags" }, j.unread ? el("span", { class: "jb-due jb-new" }, j.unread + " new message" + (j.unread > 1 ? "s" : "")) : "", j.new_docs ? el("span", { class: "jb-due jb-new" }, j.new_docs + " new document" + (j.new_docs > 1 ? "s" : "")) : "",
+        el("span", { class: "jb-due jb-person" }, j.assignee || "Not given to anyone"),
         j.promise_date && j.stage !== "Done" ? el("span", { class: "jb-due " + (j.promise_left < 0 ? "jb-late" : j.promise_left <= 3 ? "jb-soon" : "jb-ok"), title: "Promised to client" }, j.promise_left < 0 ? "Promise late" : "Promised " + date(j.promise_date)) : "",
         (j.deadline_missing || []).length ? el("span", { class: "jb-due jb-miss", title: "Missing: " + j.deadline_missing.join(" and ") + " deadline" }, "No " + j.deadline_missing.join(" / ") + " date") : "",
         j.internal_date && !["Done", "Submitted"].includes(j.stage) ? el("span", { class: "jb-due " + (j.internal_left < 0 ? "jb-late" : j.internal_left <= 3 ? "jb-soon" : "jb-ok"), title: "Our internal date" }, j.internal_left < 0 ? "Internal date passed" : "Internal " + date(j.internal_date)) : "",
         dueTxt(j) && j.stage !== "Done" ? el("span", { class: "jb-due " + dueCls(j), title: "Statutory deadline" }, dueTxt(j)) : ""),
       el("span", { class: "jb-chev" }, isOpen ? "▴" : "▾"),
+      j.last_activity ? el("span", { class: "jb-sum-last" }, el("b", {}, when(j.last_activity.at)), " · " + (j.last_activity.by ? j.last_activity.by + ": " : j.last_activity.side === "client" ? "Client: " : "") + j.last_activity.text) : "",
       el("span", { class: "jb-sum-next" }, el("b", {}, "Next: "), nextShort, j.docs_reminded_n && j.stage === "Waiting for documents" ? el("span", { class: "muted" }, " · reminded " + date(j.docs_reminded_at)) : ""));
     if (!isOpen) return el("div", { class: "card jb-card jb-closed " + (j.stage === "Done" ? "jb-done" : "") }, summary);
     return el("div", { class: "card jb-card " + (j.stage === "Done" ? "jb-done" : "") }, summary,
@@ -240,6 +243,8 @@
         phone ? el("a", { class: "btn small line", href: "https://wa.me/" + phone.replace(/\D/g, ""), target: "_blank", rel: "noopener" }, "WhatsApp") : ""));
   }
 
+  // opened from Home with a filter already chosen
+  document.addEventListener("admin-show", ev => { const d = ev.detail; if (d.tab !== "tJobs") return; tab = d.view || "active"; df.set(d.date || ""); $("jobsSearch").value = ""; person = ""; if (loaded) show(); });
   let t;
   $("jobsSearch").addEventListener("input", () => { clearTimeout(t); t = setTimeout(show, 200); });
   $("jobsSort").addEventListener("change", e => { sort = e.target.value; show(); });

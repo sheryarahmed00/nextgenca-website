@@ -665,7 +665,7 @@ async function kycStart(env, request, s) {
     if (env.DOCS_KV) {
       try {
         if (!(await env.DOCS_KV.get("didit_off"))) {
-          await env.DOCS_KV.put("didit_off", "1", { expirationTtl: /credit|top up|40[123]/i.test(why) ? 24 * 3600 : 3600 });
+          await env.DOCS_KV.put("didit_off", /credit|top up/i.test(why) ? "credit" : "1", { expirationTtl: /credit|top up|40[123]/i.test(why) ? 24 * 3600 : 3600 });
           await diditAlert(env, "down", true, why.slice(0, 300));
         }
       } catch (x) {}

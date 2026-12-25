@@ -1,7 +1,7 @@
 // Admin: Chat tab – every client's portal chat in one place. Pick a client, then the order to talk about
 // (General or one of their orders); each order has its own conversation.
 (function () {
-  const { api, el, date } = window.P;
+  const { api, el, when } = window.P;
   const $ = id => document.getElementById(id);
   if (!$("chatsList")) return;
   const tab = document.querySelector('[data-tab="tChats"]');
@@ -14,12 +14,13 @@
       $("chatsCount").textContent = n ? "(" + n + ")" : "";
     } catch (e) { $("chatsList").replaceChildren(el("p", { class: "msg err" }, e.message)); }
   }
+  const df = window.P.dateFilter($("chatsDate"), () => drawList());
   function drawList() {
     const q = $("chatsSearch").value.trim().toLowerCase();
-    const rows = threads.filter(t => !q || [t.name, t.company, t.email].join(" ").toLowerCase().includes(q));
+    const rows = threads.filter(t => !q || [t.name, t.company, t.email].join(" ").toLowerCase().includes(q)).filter(t => df.ok(t.last_at));
     $("chatsList").replaceChildren(...(rows.length ? rows.map(t => el("button", { type: "button", class: "ct-item" + (cur && cur.id === t.id ? " on" : ""), onclick: () => openClient(t) },
-      el("span", { class: "ct-top" }, el("b", {}, t.name, t.online ? el("span", { class: "ct-dot", title: "Online now" }) : ""), t.unread ? el("span", { class: "ct-badge" }, String(t.unread)) : t.last_at ? el("small", {}, date(t.last_at)) : ""),
-      t.company ? el("small", { class: "muted" }, t.company) : "",
+      el("span", { class: "ct-top" }, el("b", {}, t.name, t.online ? el("span", { class: "ct-dot", title: "Online now" }) : ""), t.unread ? el("span", { class: "ct-badge" }, String(t.unread)) : ""),
+      t.last_at ? el("small", { class: "muted" }, when(t.last_at)) : "", t.company ? el("small", { class: "muted" }, t.company) : "",
       el("small", { class: "ct-last" }, t.last_body ? (t.last_side === "firm" ? "You: " : "") + t.last_body : "No messages yet"))) : [el("p", { class: "muted", style: "padding:12px" }, "No clients found.")]));
   }
   async function openClient(t, tp) {

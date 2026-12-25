@@ -1,4 +1,4 @@
-// Nightly encrypted backup. A Google Apps Script in Sheryar's account (backup/Code.gs) collects it and keeps it in his Drive.
+// Nightly encrypted backup. A Google Apps Script in Sheryar's account (functions/_apps-script/backup.gs) collects it and keeps it in his Drive.
 // Everything is encrypted here before it leaves: the portal holds only the PUBLIC key, so neither the portal, the script nor
 // Drive can open a backup. The private key is locked with a password that only Sheryar knows (made in his browser, never sent).
 import { nowIso, cleanText } from "./portal.js";

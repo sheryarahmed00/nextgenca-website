@@ -123,5 +123,22 @@
     mark("tDocs", todo + toApprove); mark("tOrders", unpaid);
     void c;
   }
-  window.NGHome = { render };
+  // ---------- phones: a bar at the bottom, so Documents and Messages are always one tap away ----------
+  const BAR = [["tHome", "home", "Home"], ["tDocs", "docs", "Documents"], ["tChat", "chat", "Messages"], ["tServices", "work", "My work"], ["tOrders", "invoice", "Payments"]];
+  const barBtns = BAR.map(([tab, ic, label]) => { const b = el("button", { type: "button", onclick: () => { open(tab); if (tab === "tHome") window.scrollTo({ top: 0 }); } }, icon(ic), el("span", {}, label)); b.dataset.go = tab; return b; });
+  const bottom = el("nav", { class: "ph-bottom", "aria-label": "Quick menu" }, barBtns);
+  dash.append(bottom);
+  // cards that ask for a rating or a set-up belong to Home; on every other tab the content comes first
+  const where = () => {
+    const now = (tabsBar.querySelector('[data-tab][aria-selected="true"]') || homeBtn).dataset.tab;
+    shell.classList.toggle("ph-away", now !== "tHome");
+    barBtns.forEach(b => { if (b.dataset.go === now) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    bottom.classList.toggle("hide", tabsBar.classList.contains("hide") || shell.classList.contains("ph-locked"));
+    [["tDocs", "tDocs"], ["tOrders", "tOrders"]].forEach(([go, tab]) => { const m = tabsBar.querySelector('[data-tab="' + tab + '"] .ph-mbadge'); setBadge(go, m ? m.textContent : ""); });
+    const cb = $("chatBadge"); setBadge("tChat", cb && !cb.classList.contains("hide") ? cb.textContent : "");
+  };
+  function setBadge(go, n) { const b = barBtns.find(x => x.dataset.go === go); let s = b.querySelector("i"); if (!n) { if (s) s.remove(); return; } if (!s) { s = el("i"); b.append(s); } if (s.textContent !== String(n)) s.textContent = n; }
+  new MutationObserver(where).observe(tabsBar, { subtree: true, attributes: true, attributeFilter: ["aria-selected", "class"], childList: true });
+  where();
+  window.NGHome = { render: d => { render(d); where(); } };
 })();

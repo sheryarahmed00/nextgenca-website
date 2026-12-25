@@ -375,13 +375,32 @@
       : el("div", { class: "card" }, el("p", { class: "muted" }, "Nothing in this tab right now.")));
   }
 
+  // Each mailbox: when it was last read, what is wrong if it is not up to date, and "Sync now"
+  let syncTimer;
+  function syncLine(list) {
+    const say = s => s.state === "ok" ? "up to date" : s.state === "catching_up" ? "catching up, " + s.pending + " conversations to go"
+      : s.state === "paused" ? "paused: Gmail's daily limit was reached" + (s.retryAt ? ", tries again " + dayTime(s.retryAt) : "")
+      : s.state === "silent" ? "the script in this Google account is not answering" : s.state === "error" ? "problem: " + (s.error || "not known") : "not up to date";
+    const box = $("enqSync"), m = el("span", { class: "muted", role: "status" });
+    const waiting = list.some(s => s.asked);
+    const btn = el("button", { class: "btn line small", type: "button", disabled: waiting }, waiting ? "Sync asked…" : "Sync now");
+    btn.addEventListener("click", async () => {
+      btn.disabled = true; btn.textContent = "Sync asked…"; m.textContent = " It starts within about a minute.";
+      try { await api("/api/admin/enquiries/sync", { method: "POST" }); poll(0); } catch (e) { m.textContent = " " + e.message; btn.disabled = false; btn.textContent = "Sync now"; }
+    });
+    box.replaceChildren(...list.map(s => el("span", { class: "sync-row" + (s.late || s.state === "error" ? " bad" : ""), style: "display:block" }, el("b", {}, s.mailbox + ": "), say(s) + " · last read " + (s.lastOk ? ago(s.lastOk) + " (" + dayTime(s.lastOk) + ")" : "never") + (s.skipped ? " · " + s.skipped + " conversation(s) could not be read" : ""))),
+      el("span", { class: "row", style: "gap:8px;margin-top:6px" }, btn, m));
+  }
+  function poll(n) {
+    clearTimeout(syncTimer); if (n > 12) return;
+    syncTimer = setTimeout(async () => { try { const r = await api("/api/admin/enquiries/sync"); if (r.sync.some(s => s.asked)) return poll(n + 1); await load(); } catch (e) { /* the next load shows it */ } }, 15000);
+  }
+
   async function load() {
     try {
       const r = await api("/api/admin/enquiries");
       statuses = r.statuses; items = r.items;
-      $("enqSync").textContent = r.lastSync
-        ? "Updated " + ago(r.lastSync) + " from Sheryar's and Fiza's Gmail and calendar (new emails are picked up within about a minute). Tap a client to see the details."
-        : "Waiting for the first update from Gmail.";
+      syncLine(r.sync || []);
       render();
     } catch (err) { msg($("enqBox"), err.message); }
   }

@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261223a">
+<link rel="stylesheet" href="/css/portal.css?v=20261225a">
 <link rel="stylesheet" href="/css/portal-modern.css?v=20261202b">
 <link rel="stylesheet" href="/css/portal-home.css?v=20261203c">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -180,8 +180,8 @@
       </div>
       <form id="kycForm" novalidate>
         <p class="muted">Tap each box and take a clear photo with your phone (or choose a photo or PDF). Each one is sent as soon as you pick it.</p>
-        <label for="kId" class="big-file">📷 <span><b>Passport or driving licence</b><small>Needed. Photo page, all four corners visible</small></span>
-          <input id="kId" name="id_file" type="file" accept="image/*,application/pdf" required></label>
+        <label for="kId" class="big-file">📷 <span><b>Passport or driving licence</b><small>Needed. Photo page, all four corners visible. Photo or PDF only</small></span>
+          <input id="kId" name="id_file" type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/*,application/pdf" required></label>
         <label for="kAddr" class="big-file">🏠 <span><b>Proof of address (optional)</b><small>Utility bill, council tax, bank statement or residence certificate from the last 3 months. You can send it later.</small></span>
           <input id="kAddr" name="address_file" type="file" accept="image/*,application/pdf"></label>
         <div id="kycMsg" role="status" aria-live="polite"></div>
@@ -296,9 +296,9 @@
 <script src="/js/portal-common.js?v=20261224a"></script>
 <script src="/pwa.js?v=1"></script>
 <script src="/js/scan.js?v=20261202a"></script>
-<script src="/js/portal-modern.js?v=20261222b"></script>
+<script src="/js/portal-modern.js?v=20261225a"></script>
 <script src="/js/portal.js?v=20261225a"></script>
-<script src="/js/portal-feedback.js?v=20261205a"></script>
-<script src="/js/portal-home.js?v=20261223a"></script>
+<script src="/js/portal-feedback.js?v=20261225a"></script>
+<script src="/js/portal-home.js?v=20261225a"></script>
 </body>
 </html>

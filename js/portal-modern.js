@@ -244,19 +244,8 @@
     // all deadlines as round clocks side by side, soonest first
     $("deadlineBox").replaceChildren(...(due.length ? [el("h2", { class: "sec-title" }, "Your deadlines"), el("div", { class: "dl-rings card" }, due.map(s => el("div", { class: "dl-ring-one", title: (s.due_label || s.service) + " · due " + date(s.due_date) },
       window.P.dueRing(s.left, { size: 76 }), el("b", {}, short(s)), el("span", { class: "muted" }, date(s.due_date)))))] : []));
-    // review request after finished work (once per device unless they ask to be reminded)
-    const finished = data.services.some(s => ["Completed", "Submitted"].includes(s.status));
-    const rv = store.get("ngReview");
+    // (the review request after finished work lives in portal-feedback.js: one card at a time)
     const cards = [];
-    if (finished && rv !== "done" && !(rv && Date.now() - Number(rv) < 14 * 864e5) && c.stage === "active") {
-      const card = el("div", { class: "card nudge review-nudge" }, el("div", { class: "nudge-ic" }, "⭐"),
-        el("div", {}, el("h3", {}, "Happy with our work?"), el("p", { class: "muted" }, "A short review helps other people find an accountant they can trust. It takes one minute."),
-          el("div", { class: "row" },
-            el("a", { class: "btn gold small", href: "https://share.google/Knub9YY8K1jrWxVF2", target: "_blank", rel: "noopener", onclick: () => { store.set("ngReview", "done"); } }, "Review on Google"),
-            el("a", { class: "btn line small", href: "https://www.trustpilot.com/evaluate/nextgenca.co.uk", target: "_blank", rel: "noopener", onclick: () => { store.set("ngReview", "done"); } }, "Review on Trustpilot"),
-            el("button", { class: "linkbtn", type: "button", onclick: () => { store.set("ngReview", String(Date.now())); card.remove(); } }, "Later"))));
-      cards.push(card);
-    }
     // one-time nudge for Face ID login and notifications
     if (c.stage === "active" && !store.get("ngNudge") && (canPasskey() || "PushManager" in window)) {
       const card = el("div", { class: "card nudge" }, el("div", { class: "nudge-ic" }, "✨"),
@@ -266,6 +255,7 @@
       cards.push(card);
     }
     $("nudgeBox").replaceChildren(...cards);
+    if (window.ngFeedback) window.ngFeedback(data);
     refreshAccount();
   }
   function openTab(id) { const b = document.querySelector('#dash [data-tab="' + id + '"]'); if (b) { b.click(); b.scrollIntoView({ behavior: "smooth", block: "start" }); } }

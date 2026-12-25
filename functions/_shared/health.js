@@ -126,6 +126,23 @@ export async function runHealth(env, request) {
     return r ? true : { ok: false, detail: "enquiries table not writable" };
   });
 
+  // Open jobs without a deadline they must have (Settings, Job deadlines)
+  await check("Job deadlines", async () => {
+    const { listJobs } = await import("./jobs.js"), { ensureDeadlines, withDeadlines, rulesOf, missingDeadlines } = await import("./deadlines.js"), { getSettings } = await import("./portal.js");
+    await ensureDeadlines(env);
+    const items = withDeadlines((await listJobs(env)).items, (await env.DB.prepare("SELECT * FROM job_meta").all()).results, rulesOf(await getSettings(env))), m = await missingDeadlines(env, items);
+    const late = items.filter(j => j.stage !== "Done" && j.internal_left != null && j.internal_left < 0);
+    if (!m.length && !late.length) return true;
+    return { ok: false, detail: [m.length ? `${m.length} open job(s) without a deadline: ` + m.slice(0, 8).map(j => `#${j.client_no} ${j.service.slice(0, 40)} (${j.deadline_missing.join(" and ")})`).join("; ") : "", late.length ? `${late.length} past our internal date: ` + late.slice(0, 8).map(j => "#" + j.client_no).join(", ") : ""].filter(Boolean).join(". ") };
+  }, { warnOnly: true });
+
+  // Didit credits (an alert is emailed once when they run low)
+  await check("Didit credits", async () => {
+    const { diditWatch } = await import("./kyc.js");
+    if (!diditOn(env) || (env.DEV_MODE === "1" && !env.DIDIT_TEST_URL)) return { ok: true, detail: "not checked" };
+    return await diditWatch(env);
+  }, { warnOnly: true });
+
   // Nightly backup to Google Drive (see backup.js)
   await check("Backup", () => backupHealth(env));
 

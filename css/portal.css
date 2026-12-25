@@ -509,3 +509,24 @@ html[data-theme="dark"] .wt-you .wt-tag{background:#4a3a10;color:#f6dc9a}html[da
 .hmrc-box{scroll-margin-top:150px}.hmrc-box summary{cursor:pointer;font-weight:700;color:var(--navy);font-size:1.05rem}
 .jb-steps-box .cx-item{display:flex;align-items:center;gap:10px;margin:0}
 @media (max-width:600px){.rp-bars{gap:4px}.rp-bar{flex:1 1 0;min-width:0;font-size:.7rem}}
+
+/* header on phones: a long email address is shortened, "Log out" always stays on the screen */
+.top .in>*{min-width:0}.top .brand{flex:0 0 auto}.who{min-width:0}.who span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}.who .btn{flex:0 0 auto}
+@media (max-width:700px){.top .in{padding:12px 14px;gap:10px}.who{flex:1 1 auto;flex-direction:column;align-items:flex-end;flex-wrap:nowrap;gap:5px}.who span{max-width:100%;font-size:.78rem}.top .theme-btn{flex:0 0 auto}}
+/* rating and set-up cards only on Home */
+.ph-away #fbBox,.ph-away #nudgeBox{display:none}
+/* phones: quick menu at the bottom */
+.ph-bottom{display:none}
+@media (max-width:899px){
+  .ph-bottom:not(.hide){position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;background:#fff;border-top:1px solid #dfe4ec;box-shadow:0 -4px 14px rgba(15,37,71,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .ph-bottom button{flex:1 1 0;min-width:0;min-height:52px;background:none;border:0;font:inherit;font-size:.7rem;font-weight:600;color:#475467;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative;cursor:pointer;border-radius:10px}
+  .ph-bottom button[aria-current]{color:var(--navy-deep,#0f2547);background:#f4efe3}
+  .ph-bottom .ph-ic{width:22px;height:22px}
+  .ph-bottom i{position:absolute;top:3px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:#c0392b;color:#fff;font-style:normal;font-size:.68rem;line-height:18px;text-align:center;padding:0 4px}
+  .ph-shell{padding-bottom:76px}
+}
+html[data-theme=dark] .ph-bottom,body.dark .ph-bottom{background:#0f1b30;border-color:#26364f}html[data-theme=dark] .ph-bottom button,body.dark .ph-bottom button{color:#c9d3e3}html[data-theme=dark] .ph-bottom button[aria-current],body.dark .ph-bottom button[aria-current]{background:#1c2c47;color:#fff}
+/* job deadlines */
+.jb-dl{border:1px solid #e4e7ec;border-radius:10px;padding:10px 12px;margin:10px 0;display:grid;gap:10px}.jb-dl-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.jb-dl-row b{min-width:170px}.jb-dl.miss{border-color:#f4c2bf;background:#fff7f6}
+.jb-miss{background:#fdeceb;color:#b42318}.dl-rules{width:100%;border-collapse:collapse}.dl-rules td,.dl-rules th{padding:7px 6px;border-bottom:1px solid #eef0f4;text-align:left;font-size:.9rem}.dl-rules td+td,.dl-rules th+th{text-align:center;width:90px}
+.sync-row.bad{color:#b42318}

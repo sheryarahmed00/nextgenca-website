@@ -1,7 +1,20 @@
-// Client portal: after work is finished, ask "How did we do?" (1–5 stars + a comment), then offer the Google review link.
+// Client portal: after work is finished, ask "How did we do?" (1–5 stars + a comment), then offer the public review links.
+// Only one of these is ever on the screen: the rating first; a public review request later, and only if it was not done yet.
 (function () {
   const { api, el, msg } = window.P;
   const host = document.getElementById("fbBox"); if (!host) return;
+  const GOOGLE = "https://share.google/Knub9YY8K1jrWxVF2", TRUSTPILOT = "https://www.trustpilot.com/evaluate/nextgenca.co.uk", WAIT = 14 * 864e5;
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+  const links = url => el("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+    el("a", { class: "btn gold small", href: url || GOOGLE, target: "_blank", rel: "noopener noreferrer", onclick: () => store.set("ngReview", "done") }, "Review on Google"),
+    el("a", { class: "btn line small", href: TRUSTPILOT, target: "_blank", rel: "noopener noreferrer", onclick: () => store.set("ngReview", "done") }, "Review on Trustpilot"),
+    el("button", { class: "linkbtn", type: "button", onclick: () => { store.set("ngReview", String(Date.now())); host.replaceChildren(); show(); } }, "Later"));
+  function review(url) {
+    return el("div", { class: "card nudge review-nudge" }, el("div", { class: "nudge-ic" }, "⭐"),
+      el("div", {}, el("h3", {}, "Happy with our work?"), el("p", { class: "muted" }, "A short review helps other people find an accountant they can trust. It takes one minute."), links(url)));
+  }
+  // the "make your portal faster" card waits until this one is gone
+  function show() { const n = document.getElementById("nudgeBox"); if (n) n.classList.toggle("hide", host.children.length > 0); }
   function card(sv, reviewUrl) {
     let stars = 0;
     const row = el("div", { class: "fb-stars", role: "radiogroup", "aria-label": "Your rating" });
@@ -18,14 +31,22 @@
       try {
         const r = await api("/api/portal/feedback", { method: "POST", body: { service_id: sv.id, stars, comment: txt.value } });
         box.replaceChildren(el("h2", {}, "Thank you!"), el("p", {}, "We have your " + r.stars + "-star rating."),
-          el("p", { class: "muted" }, "If you have a minute, a public Google review helps other people find us."),
-          el("p", {}, el("a", { class: "btn gold", href: r.review_url || reviewUrl, target: "_blank", rel: "noopener noreferrer" }, "Leave a Google review")));
+          el("p", { class: "muted" }, "If you have a minute, a public review helps other people find us."), links(r.review_url || reviewUrl));
+        store.set("ngReview", String(Date.now())); // asked now: not again for two weeks
       } catch (e) { msg(m, e.message); send.disabled = false; }
     });
     return box;
   }
-  async function load() {
-    try { const r = await api("/api/portal/feedback"); host.replaceChildren(...r.ask.slice(0, 1).map(sv => card(sv, r.review_url))); } catch (e) {}
+  let busy = false;
+  async function load(data) {
+    if (busy) return; busy = true;
+    try {
+      const r = await api("/api/portal/feedback"), rv = store.get("ngReview");
+      const finished = (data && data.services || []).some(s => ["Completed", "Submitted"].includes(s.status));
+      const later = rv === "done" || (rv && Date.now() - Number(rv) < WAIT);
+      host.replaceChildren(...(r.ask.length ? [card(r.ask[0], r.review_url)] : finished && !later && data.client && data.client.stage === "active" ? [review(r.review_url)] : []));
+    } catch (e) { /* only a request for feedback */ }
+    busy = false; show();
   }
-  const wait = setInterval(() => { const d = document.getElementById("dash"); if (d && !d.classList.contains("hide")) { clearInterval(wait); load(); } }, 600);
+  window.ngFeedback = load; // called by portal-modern.js each time the dashboard has loaded
 })();

@@ -9,6 +9,7 @@
 import { json, bad, ensureSchema, safeEqual, nowIso, isAdminEmail } from "../_shared/portal.js";
 import { maybeRunReminders } from "../_shared/reminders.js";
 import { verifyGoogleIdToken } from "../_shared/google-id.js";
+import { ensureSync, syncReport, markOk, maybeSyncAlert } from "../_shared/sync.js";
 
 const SENDERS = { "sheryar@nextgenca.co.uk": "Sheryar", "fiza@nextgenca.co.uk": "Fiza", "info@nextgenca.co.uk": "Fiza" };
 import { ensureEnquirySchema, enqEmail, enqText, enqBody, enqDate, enqLink, MAILBOXES, maybeNagWaiting } from "../_shared/enquiries.js";
@@ -42,6 +43,9 @@ export async function onRequestPost({ request, env }) {
     const box = MAILBOXES[mailbox];
     if (!box) return bad("Unknown mailbox.");
 
+    await ensureSync(env);
+    const sync_now = await syncReport(env, mailbox, b);
+
     // replies written in the portal: report the ones just sent, then hand over the ones waiting for this mailbox
     if (Array.isArray(b.sent)) {
       for (const x of b.sent.slice(0, 20)) {
@@ -56,7 +60,7 @@ export async function onRequestPost({ request, env }) {
       outbox = [];
       for (const o of q.results) {
         // claim it first: a reply is handed out once only, so it can never be sent twice
-        const r = await env.DB.prepare("UPDATE enquiry_outbox SET status = 'sending' WHERE id = ? AND status = 'queued'").bind(o.id).run();
+        const r = await env.DB.prepare("UPDATE enquiry_outbox SET status = 'sending', sending_at = ? WHERE id = ? AND status = 'queued'").bind(nowIso(), o.id).run();
         if (r.meta.changes) outbox.push(o);
       }
     }
@@ -84,7 +88,13 @@ export async function onRequestPost({ request, env }) {
     const now = nowIso();
     let saved = 0;
     for (let i = 0; i < rows.length; i += 50) {
-      const chunk = rows.slice(i, i + 50).map(r => clean(r)).filter(Boolean);
+      let chunk = rows.slice(i, i + 50).map(r => clean(r)).filter(Boolean);
+      // someone we have not answered yet: kept only when the portal already knows them (an enquiry or a client)
+      const ask = chunk.filter(r => r.known_only).map(r => r.email);
+      if (ask.length) {
+        const marks = ask.map(() => "?").join(","), known = new Set((await env.DB.prepare(`SELECT email FROM enquiries WHERE email IN (${marks}) UNION SELECT lower(email) FROM clients WHERE lower(email) IN (${marks})`).bind(...ask, ...ask).all()).results.map(x => x.email));
+        chunk = chunk.filter(r => !r.known_only || known.has(r.email));
+      }
       if (!chunk.length) continue;
       const emails = chunk.map(r => r.email);
       const existing = await env.DB.prepare(`SELECT * FROM enquiries WHERE email IN (${emails.map(() => "?").join(",")})`)
@@ -108,7 +118,7 @@ export async function onRequestPost({ request, env }) {
         if (status === "New" && m.call_at) status = "Call booked";
 
         const mailCols = [`${box}_last_at`, `${box}_last_from`, `${box}_said`, `${box}_count`, `${box}_link`];
-        const mailVals = r.last_at
+        const mailVals = r.last_at && !(r.partial && e[`${box}_last_at`] > r.last_at) // a part never puts an older email over a newer one
           ? [r.last_at, r.last_from, r.said, r.count ?? e[`${box}_count`] ?? null, r.link || e[`${box}_link`] || null]
           : mailCols.map(c => e[c] ?? null);
 
@@ -138,22 +148,26 @@ export async function onRequestPost({ request, env }) {
       // what Gmail no longer has in that period (an unsent draft, a deleted email) is removed here too
       const gone = [];
       for (const r of chunk) {
-        if (!r.messages.length) continue;
+        if (!r.messages.length || r.partial) continue; // only a complete reading of a period can show what was deleted
         const from = r.messages.reduce((a, m) => (m.at < a ? m.at : a), r.messages[0].at);
         gone.push(env.DB.prepare(`DELETE FROM enquiry_messages WHERE email = ? AND mailbox = ? AND at >= ? AND msg_id NOT IN (${r.messages.map(() => "?").join(",")})`)
           .bind(r.email, b.mailbox, from, ...r.messages.map(m => m.id)));
       }
       for (let j = 0; j < gone.length; j += 40) await env.DB.batch(gone.slice(j, j + 40));
+      const parts = chunk.filter(r => r.partial && r.messages.length);
+      if (parts.length) await env.DB.batch(parts.map(r => env.DB.prepare(`UPDATE enquiries SET ${box}_count = MAX(COALESCE(${box}_count, 0), (SELECT COUNT(*) FROM enquiry_messages m WHERE m.email = enquiries.email AND m.mailbox = ?)) WHERE email = ?`).bind(mailbox, r.email)));
     }
     // when each mailbox last reported in: the "client is waiting" reminder only trusts fresh mailboxes
     // Only a post that follows a real read of the inbox counts: the every-minute outbox check also posts here, and it
     // still arrives when Gmail refuses the script (daily limit), which made an unsynced inbox look up to date.
-    if (rows.length || b.read_ok === true) await env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind("mailbox_sync_" + mailbox, nowIso()).run();
+    // (version 2 of the script says so itself in its status)
+    if (!(b.v >= 2) && (rows.length || b.read_ok === true)) await markOk(env, mailbox);
+    await maybeSyncAlert(env);
     await maybeRunReminders(env, request);
     try { const { maybeRunChatEmails } = await import("../_shared/chat.js"); await maybeRunChatEmails(env, request); } catch (e) { console.log("chat emails failed", e && e.message); }
     await autoRefund(env); await maybeSendStatements(env); // partner portal housekeeping
     await maybeNagWaiting(env, { force: env.DEV_MODE === "1" && b.nag_force === true });
-    return json({ ok: true, saved, outbox, cancel_calls });
+    return json({ ok: true, saved, outbox, cancel_calls, sync_now });
   } catch (e) {
     console.log("enquiries-sync error", e && e.message);
     return bad("Server error.", 500);
@@ -169,7 +183,7 @@ function clean(r) {
     email,
     name: enqText(r.name, 120), phone: enqText(r.phone, 40), service: enqText(r.service, 150), query: enqBody(r.query, 6000),
     form_at: enqDate(r.form_at), call_at: enqDate(r.call_at), call_booked_at: enqDate(r.call_booked_at),
-    last_at: enqDate(r.last_at), last_from: lastFrom, said: enqText(r.said, 400), count, link: enqLink(r.link),
+    last_at: enqDate(r.last_at), last_from: lastFrom, partial: r.partial === true, known_only: r.known_only === true, said: enqText(r.said, 400), count, link: enqLink(r.link),
     messages: (Array.isArray(r.messages) ? r.messages.slice(0, 60) : []).map(m => ({
       id: /^[A-Za-z0-9]{6,40}$/.test(String(m && m.id)) ? String(m.id) : null,
       at: enqDate(m && m.at),

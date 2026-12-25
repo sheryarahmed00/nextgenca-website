@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261223a">
+<link rel="stylesheet" href="/css/portal.css?v=20261225a">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261204b">
@@ -133,7 +133,7 @@
       <p id="enqWait" class="enq-wait"></p>
       <div class="card" style="padding:14px">
         <input id="enqSearch" type="search" placeholder="Search by number (E-0012), name, email, phone or service" aria-label="Search enquiries">
-        <p class="muted" id="enqSync" style="margin:8px 0 0"></p>
+        <div class="muted" id="enqSync" style="margin:8px 0 0"></div>
       </div>
       <div id="enqBox"></div>
     </div>
@@ -215,6 +215,19 @@
         <label for="reviewUrl" style="margin-top:14px">Google review link (shown to clients after they rate finished work)</label><input id="reviewUrl" type="url" placeholder="Leave empty to use NextGen's Google review page">
         <p class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="autoSave">Save</button><button class="btn line" type="button" id="digestNow">Send today's summary now</button></p>
         <div class="m" role="status" id="autoMsg"></div>
+      </div>
+      <div class="card" id="dlCard">
+        <h2>Job deadlines</h2>
+        <p class="muted" style="margin-top:-6px">Choose which dates each kind of work must have. A job without one is marked in Jobs and listed in the daily check email. Statutory means an HMRC or Companies House date: the portal never fills it in by itself.</p>
+        <div id="dlRules"><p class="muted">Loading…</p></div>
+        <p style="margin-top:12px"><button class="btn" type="button" id="dlSave">Save</button></p><div class="m" role="status" id="dlMsg"></div>
+      </div>
+      <div class="card" id="kycCard">
+        <h2>ID checks</h2>
+        <p class="muted" style="margin-top:-6px">When the automatic check (Didit) is not available, clients upload a photo and someone here must approve it in To do. Until then no draft, final file or certificate can be sent and the job cannot be finished.</p>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:700"><input type="checkbox" id="kycWait" style="width:auto;margin-top:4px;flex:none"> <span> Also make the client wait: no invoice and no document upload until the ID is approved</span></label>
+        <label for="diditLow" style="margin-top:12px">Tell me when Didit credits fall below ($)</label><input id="diditLow" inputmode="decimal" style="max-width:120px" placeholder="5">
+        <p style="margin-top:12px"><button class="btn" type="button" id="kycSave">Save</button></p><div class="m" role="status" id="kycMsg2"></div>
       </div>
       <div class="card" id="backupCard">
         <h2>Backup</h2>
@@ -334,14 +347,15 @@
 <script src="/js/portal-extras.js?v=20261223a"></script>
 <script src="/js/vendor/qrcode.js?v=1"></script>
 <script src="/js/portal-backup.js?v=20261225a"></script>
+<script src="/js/portal-rules.js?v=20261225a"></script>
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261225b"></script>
 <script src="/js/portal-practice.js?v=20261223a"></script>
-<script src="/js/portal-jobs.js?v=20261223a"></script>
+<script src="/js/portal-jobs.js?v=20261225a"></script>
 <script src="/js/portal-chats.js?v=20261205c"></script>
 <script src="/js/portal-admin-push.js?v=20261203a"></script>
-<script src="/js/portal-enquiries.js?v=20261212a"></script>
+<script src="/js/portal-enquiries.js?v=20261225a"></script>
 <script src="/js/portal-associates.js?v=20261201a"></script>
 <script src="/js/portal-partners.js?v=20261206a"></script>
 <script src="/js/portal-staff.js?v=20261128d"></script>

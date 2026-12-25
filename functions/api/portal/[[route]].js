@@ -11,6 +11,7 @@ import {
   SERVICES, OTP_TTL_MS, OTP_MAX_ATTEMPTS, SESSION_MAX_MS, files, ensureDocExtras,
 } from "../../_shared/portal.js";
 import { plansFor, planCheckout, SUB_LABEL } from "../../_shared/monthly.js";
+import { checkIdFile, ensureKycRule, diditAlert } from "../../_shared/kyc.js";
 import { stripePost, stripePing, bizCardRate, bizCardFee, ddFee } from "../../_shared/stripe.js";
 import { letterFor, diditPing, diditState, diditOn, diditStart, diditDecision, diditApply, ensureKycTable, acceptedQuoteFor, ensureQuoteTables, quoteEvent, expireQuotes, invoiceFromQuote } from "../../_shared/autoflow.js";
 
@@ -366,6 +367,7 @@ async function signup(env, request) {
 
 async function kyc(env, request, s) {
   files(env);
+  await ensureKycRule(env); // before the first file is stored, so the approval rule covers it
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(s.client_id).first();
   if (c.stage !== "kyc") return bad("Your ID has already been received.");
   if (!(await rateLimit(env, "kyc:" + s.client_id, 20, 24 * 60 * 60 * 1000))) return bad("Too many uploads today.", 429);
@@ -376,9 +378,8 @@ async function kyc(env, request, s) {
   for (const [field, cat, title] of kycFiles) {
     const f = form.get(field);
     if (!f || typeof f === "string" || !f.size) continue;
-    const chk = checkUpload(f);
+    const chk = await checkIdFile(f, { address: cat === "kyc_address" }); // looks inside the file, not at its name
     if (chk.error) return bad(title + ": " + chk.error);
-    if (!(await sniffOk(f, chk.ext))) return bad(title + ": this file does not look like a real photo or PDF.");
     checked.push({ f, chk, cat, title });
   }
   // finish=1: photo ID is in and the client carries on without a proof of address (they can send it later)
@@ -393,15 +394,16 @@ async function kyc(env, request, s) {
   await env.DB.prepare("UPDATE clients SET stage = 'review' WHERE id = ?").bind(s.client_id).run();
   await audit(env, request, s.email, "kyc_submitted", noAddr ? "photo ID only, proof of address to follow" : "");
   // No waiting for staff: with an accepted quote the client goes straight on to sign the letter and pay.
-  // Staff still look at the ID photos afterwards (email below).
-  try {
+  // A person at NextGen must still approve the photos (To do) before any work can be sent out or finished: see kyc.js.
+  // Settings can also make the client wait here until that is done (kyc_wait).
+  if ((await getSettings(env)).kyc_wait !== "1") try {
     const q = await acceptedQuoteFor(env, c.id, c.email);
     if (q) {
       await quoteEvent(env, q.id, "id_uploaded", "photos, moved on without waiting");
       const fresh = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(c.id).first();
       const r = await invoiceFromQuote(env, request, fresh, q, s.email, false);
       if (noAddr) await askAddressLater(env, c.id);
-      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `ID uploaded: ${c.name} – please check the photos`, `${c.name} <${c.email}> uploaded ${got} for ${q.number} (${q.service}).\n\nThey have moved straight on to ${q.kind === "invite" ? "their portal" : "sign the engagement letter and pay the invoice"}${r && r.invoice ? " (" + r.invoice + ")" : ""}. Please look at the ID photos when you can: client file → Documents.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
+      if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, `ID uploaded: ${c.name} – please check the photos`, `${c.name} <${c.email}> uploaded ${got} for ${q.number} (${q.service}).\n\nThey have moved straight on to ${q.kind === "invite" ? "their portal" : "sign the engagement letter and pay the invoice"}${r && r.invoice ? " (" + r.invoice + ")" : ""}. Please approve the ID photos in To do. Until then no draft or final work can be sent to this client: client file → Documents.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal-admin`);
       return json({ ok: true, have, done: true });
     }
   } catch (e) { console.log("auto next step after ID failed", e && e.message); await env.DB.prepare("UPDATE clients SET stage = 'review' WHERE id = ?").bind(s.client_id).run(); }
@@ -634,17 +636,19 @@ async function kycStart(env, request, s) {
     const why = String(e && e.message || e);
     await audit(env, request, s.email, "kyc_auto_failed", why.slice(0, 400));
     // Didit out of credits or the key refused: stop offering it for a day and tell the firm once.
-    if (/credit|top up|40[123]/i.test(why) && env.DOCS_KV) {
+    // Anything else (Didit down, no answer): photo upload for an hour, then try again. The firm is told either way.
+    if (env.DOCS_KV) {
       try {
         if (!(await env.DOCS_KV.get("didit_off"))) {
-          await env.DOCS_KV.put("didit_off", "1", { expirationTtl: 24 * 3600 });
-          if (env.NOTIFY_EMAIL) await sendEmail(env, env.NOTIFY_EMAIL, "Automatic ID check paused (Didit)", `Didit refused an ID check: ${why.slice(0, 300)}\n\nClients now see the simple photo upload instead for the next 24 hours. Top up at https://business.didit.me if you want the automatic check back.`);
+          await env.DOCS_KV.put("didit_off", "1", { expirationTtl: /credit|top up|40[123]/i.test(why) ? 24 * 3600 : 3600 });
+          await diditAlert(env, "down", true, why.slice(0, 300));
         }
       } catch (x) {}
     }
     return json({ error: "Please upload a photo of your ID below instead.", fallback: true }, 400);
   }
   await audit(env, request, s.email, "kyc_auto_started", "didit");
+  try { await diditAlert(env, "down", false, ""); } catch (e) { /* only a notice */ }
   return json({ url });
 }
 // Called when the client returns from Didit: asks Didit for the result in case the webhook has not arrived yet.

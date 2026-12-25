@@ -18,6 +18,9 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 
 import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
 import { makeZip } from "../../_shared/zip.js";
+import { maybeSyncAlert } from "../../_shared/sync.js";
+import { checkIdFile, idNeedsApproval, approveId, HOLD_MSG } from "../../_shared/kyc.js";
+import { ensureDeadlines, withDeadlines, rulesOf, cleanRules, setDeadline } from "../../_shared/deadlines.js";
 import { backupStatus, saveKey, setState } from "../../_shared/backup.js";
 import { aiReady, suggestReply } from "../../_shared/ai.js";
 import { rateLimit } from "../../_shared/portal.js";
@@ -189,7 +192,7 @@ export async function onRequest(context) {
     if ((x = route.match(/^invoices\/(\d+)\/send$/)) && m === "POST") { const r = await sendInvoiceEmail(env, request, Number(x[1]), s.email, cleanText((await body(request)).note, 1000)); return r.error ? bad(r.error) : json(r); }
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "PUT") return await updateInvoice(env, request, s, Number(x[1]));
     if ((x = route.match(/^invoices\/(\d+)$/)) && m === "DELETE") return await deleteRecordedPayment(env, request, s, Number(x[1]));
-    if (route === "chat/unread" && m === "GET") { await touchPresence(env, "firm"); await maybeRunChatEmails(env, request); return json({ items: await chatUnread(env) }); }
+    if (route === "chat/unread" && m === "GET") { await touchPresence(env, "firm"); await maybeRunChatEmails(env, request); await maybeSyncAlert(env); return json({ items: await chatUnread(env) }); }
     // phone notifications for staff (admin portal installed as an app)
     if (route === "push/key" && m === "GET") { await ensurePushSchema(env); return json({ key: (await vapid(env)).pub }); }
     if (route === "push/subscribe" && m === "POST") {
@@ -372,7 +375,18 @@ export async function onRequest(context) {
       const r = await listJobs(env);
       try { r.renewals = await renewals(env, r.items); } catch (e) { console.log("renewals failed", e && e.message); r.renewals = { items: [], due: 0 }; }
       try { await addSteps(env, r.items); r.people = PEOPLE; } catch (e) { console.log("steps failed", e && e.message); }
+      await ensureDeadlines(env);
+      r.deadline_rules = rulesOf(await getSettings(env));
+      r.items = withDeadlines(r.items, (await env.DB.prepare("SELECT * FROM job_meta").all()).results, r.deadline_rules);
       return json(r);
+    }
+    if (route === "jobs/deadline-rules" && m === "GET") return json({ rules: rulesOf(await getSettings(env)) });
+    // statutory and internal deadline of a job: always set or confirmed by a person, never emailed to the client
+    if ((x = route.match(/^jobs\/(\d+)\/deadline$/)) && m === "PUT") {
+      const b = await body(request), err = await setDeadline(env, Number(x[1]), b, s.email);
+      if (err) return bad(err);
+      await audit(env, request, s.email, "job_deadline", `invoice#${x[1]} ${b.type} ${b.none ? "none applies" : b.date || "cleared"}${b.confirmed ? " (suggestion confirmed)" : ""}`);
+      return json({ ok: true });
     }
     // red / amber / green per client, and "not needed" for a client's next-year work
     if (route === "client-health" && m === "GET") return json({ items: await clientHealth(env) });
@@ -388,6 +402,7 @@ export async function onRequest(context) {
       const inv = await env.DB.prepare("SELECT i.*, e.service AS e_service, e.period AS e_period FROM invoices i LEFT JOIN engagements e ON e.id = i.engagement_id WHERE i.id = ?").bind(Number(x[1])).first();
       if (!inv) return bad("Job not found.", 404);
       await listJobs(env); // makes sure older work lines are tied to this job
+      if (x[2] === "complete" && await idNeedsApproval(env, inv.client_id)) return bad(HOLD_MSG, 409);
       const today = nowIso().slice(0, 10), now = nowIso();
       if (x[2] === "complete") {
         const r = await env.DB.prepare("UPDATE services SET status = 'Completed', completed_date = COALESCE(completed_date, ?), updated_at = ? WHERE invoice_id = ? AND status NOT IN ('Completed','Submitted')").bind(today, now, inv.id).run();
@@ -482,6 +497,7 @@ export async function onRequest(context) {
       const sv = await env.DB.prepare("SELECT * FROM services WHERE id = ?").bind(Number(x[1])).first();
       if (!sv) return bad("Not found.", 404);
       const done = ["Completed", "Submitted"].includes(st);
+      if (done && await idNeedsApproval(env, sv.client_id)) return bad(HOLD_MSG, 409);
       await env.DB.prepare("UPDATE services SET status = ?, completed_date = CASE WHEN ? THEN COALESCE(completed_date, ?) ELSE completed_date END, updated_at = ? WHERE id = ?").bind(st, done ? 1 : 0, nowIso().slice(0, 10), nowIso(), sv.id).run();
       await audit(env, request, s.email, "service_updated", `#${sv.id} client#${sv.client_id} ${sv.service} ${sv.status} -> ${st}`);
       return json({ ok: true });
@@ -501,8 +517,7 @@ export async function onRequest(context) {
     if ((x = route.match(/^clients\/(\d+)\/documents$/)) && m === "POST") return await uploadDoc(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/kyc-upload$/)) && m === "POST") return await staffKyc(env, request, s, Number(x[1]));
     if ((x = route.match(/^clients\/(\d+)\/id-checked$/)) && m === "POST") {
-      try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_checked_at TEXT").run(); } catch (e) {}
-      await env.DB.prepare("UPDATE clients SET id_checked_at = ? WHERE id = ?").bind(nowIso(), Number(x[1])).run();
+      await approveId(env, Number(x[1]), s.email);
       await audit(env, request, s.email, "id_checked", "client#" + x[1]);
       return json({ ok: true });
     }
@@ -941,17 +956,15 @@ async function staffKyc(env, request, s, clientId) {
   for (const [field, cat, title] of [["id_file", "kyc_id", "Photo ID"], ["address_file", "kyc_address", "Proof of address"]]) {
     const f = form.get(field);
     if (!f || typeof f === "string" || !f.size) continue;
-    const chk = checkUpload(f);
+    const chk = await checkIdFile(f);
     if (chk.error) return bad(title + ": " + chk.error);
-    if (!(await sniffOk(f, chk.ext))) return bad(title + ": this file does not look like a real photo or PDF.");
     await storeUpload(env, request, { clientId, file: f, chk, title: title + " (received by email)", category: cat, by: "staff" });
     saved.push(title);
   }
   const hasId = await env.DB.prepare("SELECT id FROM documents WHERE client_id = ? AND category = 'kyc_id' LIMIT 1").bind(clientId).first();
   if (!hasId) return bad("Add the photo ID (passport or driving licence).");
   await audit(env, request, s.email, "kyc_added_by_staff", `client#${clientId} ${saved.join(", ")}`);
-  try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_checked_at TEXT").run(); } catch (e) {}
-  await env.DB.prepare("UPDATE clients SET id_checked_at = ? WHERE id = ?").bind(nowIso(), clientId).run();
+  await approveId(env, clientId, s.email);
   if (c.stage !== "kyc" && c.stage !== "review") return json({ ok: true, saved, moved: false });
   await env.DB.prepare("UPDATE clients SET stage = 'review', id_skipped = 0 WHERE id = ?").bind(clientId).run();
   const q = await acceptedQuoteFor(env, c.id, c.email);
@@ -987,6 +1000,7 @@ async function uploadDoc(env, request, s, clientId) {
     checks.push(chk);
   }
   const type = FIRM_DOC_TYPES[form.get("type")] ? form.get("type") : "general";
+  if (["draft", "final", "certificate"].includes(type) && await idNeedsApproval(env, clientId)) return bad(HOLD_MSG, 409);
   const title = cleanText(form.get("title"), 120);
   if (title.length < 3) return bad("Give the document a title, e.g. 'Accounts year ended 31 March 2026'.");
   let serviceId = Number(form.get("service_id")) || null;
@@ -1117,7 +1131,7 @@ async function updateOrder(env, request, s, id) {
 
 async function saveSettings(env, request, s) {
   const b = await body(request);
-  const keys = { bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, bank_transfer_on: 1, chase_on: 1, chase_days: 20, invoice_auto_send: 1, auto_quote: 1, auto_quote_days: 20, auto_checklist: 1, ai_docs: 1, digest_on: 1, google_review_url: 300 };
+  const keys = { kyc_wait: 1, deadline_rules: 2000, didit_low: 8, bank_name: 80, account_name: 120, sort_code: 12, account_number: 12, pay_link: 300, dd_link: 300, biz_card_fee: 6, letter_template: 20000, referral_percent: 3, bank_transfer_on: 1, chase_on: 1, chase_days: 20, invoice_auto_send: 1, auto_quote: 1, auto_quote_days: 20, auto_checklist: 1, ai_docs: 1, digest_on: 1, google_review_url: 300 };
   const stmts = [];
   for (const [k, max] of Object.entries(keys)) {
     if (b[k] === undefined) continue;
@@ -1128,7 +1142,9 @@ async function saveSettings(env, request, s) {
     if (k === "account_number" && v && !/^\d{8}$/.test(v)) return bad("Account number should be 8 digits.");
     if (k === "biz_card_fee") { v = v.replace(/[%\s]/g, ""); if (v === "") v = "2.5"; if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 5) return bad("Business card fee should be a percentage from 0 to 5, e.g. 2.5 (0 switches it off)."); }
     if (k === "letter_template" && !v.trim()) v = DEFAULT_LETTER;
-    if (["bank_transfer_on", "chase_on", "invoice_auto_send", "auto_quote", "auto_checklist", "ai_docs", "digest_on"].includes(k)) v = v === "1" ? "1" : "0";
+    if (["bank_transfer_on", "chase_on", "invoice_auto_send", "auto_quote", "auto_checklist", "ai_docs", "digest_on", "kyc_wait"].includes(k)) v = v === "1" ? "1" : "0";
+    if (k === "deadline_rules") { v = cleanRules(b[k]); if (!v) return bad("The deadline rules could not be read."); }
+    if (k === "didit_low") { v = String(Math.max(0, Math.min(1000, Number(String(v).replace(/[^0-9.]/g, "")) || 5))); }
     if (k === "auto_quote_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 60); if (!d.length) return bad("Quote follow-up days should be numbers like 2, 5, 9."); v = [...new Set(d)].sort((a, b) => a - b).slice(0, 3).join(","); }
     if (k === "google_review_url" && v && !/^https:\/\/[^\s<>"']+$/.test(v)) return bad("The Google review link must start with https://");
     if (k === "chase_days") { const d = v.split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 90); if (!d.length) return bad("Chase days should be numbers like 3, 7, 14."); v = [...new Set(d)].sort((a, b) => a - b).join(","); }
@@ -1146,6 +1162,7 @@ async function approve(env, request, s, id) {
   if (!c) return bad("Client not found.", 404);
   if (c.stage === "kyc") return bad("The client has not uploaded ID yet.");
   if (c.stage === "review") { try { await env.DB.prepare("UPDATE clients SET id_skipped = 0 WHERE id = ?").bind(c.id).run(); } catch (e) {} }
+  if (c.stage === "review") await approveId(env, c.id, s.email); // approving the client here is the manual ID approval
   const inv = await acceptedQuoteFor(env, c.id, c.email);
   if (inv && inv.kind === "invite") { await activateFromInvite(env, request, c, inv, s.email, true); return json({ ok: true, invite: true }); }
   const b = await body(request);

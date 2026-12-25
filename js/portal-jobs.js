@@ -73,14 +73,15 @@
   const dueCls = j => j.days_left == null ? "" : j.days_left < 0 ? "jb-late" : j.days_left <= 14 ? "jb-soon" : "jb-ok";
 
   function show() {
-    const tabs = [["active", "All open", data.items.filter(j => j.stage !== "Done").length]].concat(data.stages.map(s => [s, s, data.counts[s] || 0]));
+    const miss = j => (j.deadline_missing || []).length > 0;
+    const tabs = [["active", "All open", data.items.filter(j => j.stage !== "Done").length]].concat(data.items.some(miss) || tab === "nodate" ? [["nodate", "⚠ Missing deadline", data.items.filter(miss).length]] : []).concat(data.stages.map(s => [s, s, data.counts[s] || 0]));
     $("jobsTabs").replaceChildren(...tabs.map(([k, l, n]) => el("button", { type: "button", class: "btn small" + (k === tab ? "" : " line"), style: "margin:0 6px 6px 0", onclick: () => { tab = k; show(); } }, l + " (" + n + ")")));
     const q = $("jobsSearch").value.trim().toLowerCase();
     // whose work: everyone, one person, or jobs nobody has taken yet
     const openJobs = data.items.filter(j => j.stage !== "Done");
     $("jobsPeople").replaceChildren(...[["", "Everyone"], ...(data.people || []).map(p => [p, p]), ["-", "Not given to anyone"]].map(([k, l]) => el("button", { type: "button", class: "hl-tab" + (person === k ? " on" : ""), "aria-pressed": person === k ? "true" : "false", onclick: () => { person = k; show(); } },
       l + " " + openJobs.filter(j => !k || (k === "-" ? !j.assignee : j.assignee === k)).length)));
-    let rows = data.items.filter(j => (!person || (person === "-" ? !j.assignee : j.assignee === person)) && (tab === "active" ? j.stage !== "Done" : j.stage === tab) &&
+    let rows = data.items.filter(j => (!person || (person === "-" ? !j.assignee : j.assignee === person)) && (tab === "active" ? j.stage !== "Done" : tab === "nodate" ? miss(j) : j.stage === tab) &&
       (!q || ["#" + j.client_no, j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
     const key = { promise: j => j.promise_date || "9999", due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
     rows = rows.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
@@ -89,6 +90,23 @@
     const total = rows.reduce((t, j) => t + j.amount_pence, 0);
     $("jobsSum").textContent = rows.length + " job" + (rows.length === 1 ? "" : "s") + " · £" + (total / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + " paid";
     $("jobsBox").replaceChildren(...(rows.length ? rows.map(card) : [el("p", { class: "muted" }, tab === "active" ? "No open jobs. Every paid order is finished." : "Nothing here.")]));
+  }
+
+  // Statutory (HMRC, Companies House) and internal dates are kept apart. A suggested date counts only after someone confirms it.
+  function deadlines(j, run) {
+    if (["Done"].includes(j.stage)) return "";
+    const put = (body, btn) => run(() => api("/api/admin/jobs/" + j.id + "/deadline", { method: "PUT", body }), btn);
+    const sIn = el("input", { type: "date", value: j.statutory_date || "", style: "width:auto", "aria-label": "Statutory deadline" }), iIn = el("input", { type: "date", value: j.internal_date || "", style: "width:auto", "aria-label": "Internal deadline" });
+    const save = (type, inp) => el("button", { class: "btn small", type: "button", onclick: ev => put({ type, date: inp.value }, ev.currentTarget) }, "Save");
+    const fromWork = j.statutory_date && !j.statutory_at;
+    return el("div", { class: "jb-dl" + ((j.deadline_missing || []).length ? " miss" : "") },
+      el("div", { class: "jb-dl-row" }, el("b", {}, "Statutory deadline"),
+        j.no_statutory ? el("span", {}, "None applies") : j.suggested_date ? el("span", {}, "Not confirmed. Suggested: ", el("b", { style: "min-width:0" }, date(j.suggested_date)), " (usual Self Assessment date) ",
+          el("button", { class: "btn small gold", type: "button", onclick: ev => put({ type: "statutory", date: j.suggested_date, confirmed: true }, ev.currentTarget) }, "I checked it: confirm")) : "",
+        sIn, save("statutory", sIn),
+        j.no_statutory || j.statutory_date ? "" : el("button", { class: "linkbtn", type: "button", onclick: ev => { if (confirm("No HMRC or Companies House deadline applies to this job?")) put({ type: "statutory", none: true }, ev.currentTarget); } }, "None applies"),
+        el("span", { class: "muted" }, fromWork ? "From the work line" : j.statutory_at ? (j.statutory_by || "").split("@")[0] + " set it " + date(j.statutory_at) : "")),
+      el("div", { class: "jb-dl-row" }, el("b", {}, "Internal deadline"), iIn, save("internal", iIn), el("span", { class: "muted" }, "Our own target. The client does not see it.")));
   }
 
   function card(j) {
@@ -175,6 +193,8 @@
       el("span", { class: "jb-sum-prog" }, mini, el("small", {}, j.stage)),
       el("span", { class: "jb-sum-tags" }, j.assignee ? el("span", { class: "jb-due jb-person" }, j.assignee) : "",
         j.promise_date && j.stage !== "Done" ? el("span", { class: "jb-due " + (j.promise_left < 0 ? "jb-late" : j.promise_left <= 3 ? "jb-soon" : "jb-ok"), title: "Promised to client" }, j.promise_left < 0 ? "Promise late" : "Promised " + date(j.promise_date)) : "",
+        (j.deadline_missing || []).length ? el("span", { class: "jb-due jb-miss", title: "Missing: " + j.deadline_missing.join(" and ") + " deadline" }, "No " + j.deadline_missing.join(" / ") + " date") : "",
+        j.internal_date && !["Done", "Submitted"].includes(j.stage) ? el("span", { class: "jb-due " + (j.internal_left < 0 ? "jb-late" : j.internal_left <= 3 ? "jb-soon" : "jb-ok"), title: "Our internal date" }, j.internal_left < 0 ? "Internal date passed" : "Internal " + date(j.internal_date)) : "",
         dueTxt(j) && j.stage !== "Done" ? el("span", { class: "jb-due " + dueCls(j), title: "Statutory deadline" }, dueTxt(j)) : ""),
       el("span", { class: "jb-chev" }, isOpen ? "▴" : "▾"),
       el("span", { class: "jb-sum-next" }, el("b", {}, "Next: "), nextShort, j.docs_reminded_n && j.stage === "Waiting for documents" ? el("span", { class: "muted" }, " · reminded " + date(j.docs_reminded_at)) : ""));
@@ -186,6 +206,7 @@
       bar,
       el("div", { class: "jb-next" + (j.stage === "Done" ? " ok" : "") }, el("b", {}, "Next: "), j.next),
       promise,
+      deadlines(j, run),
       el("div", { class: "jb-who" }, el("b", {}, "Done by: "), who),
       el("details", { class: "jb-steps-box", open: openSteps.has(j.id), ontoggle: ev => { if (ev.target.open) openSteps.add(j.id); else openSteps.delete(j.id); } },
         el("summary", {}, "Steps for this job (" + (j.steps || []).filter(t => t.done).length + " of " + (j.steps || []).length + ")"), el("div", { class: "jb-ck" }, stepsBox)),

@@ -4,8 +4,19 @@
 //   clientTracker  the "where is my work" steps shown to one client in their portal
 //   todoList       what a client has just done that needs a person: paid, uploaded ID, approved or answered a draft (staff only)
 // Nothing here emails anyone.
-import { nowIso, gbp } from "./portal.js";
+import { nowIso, gbp, ensureDocExtras } from "./portal.js";
 import { listJobs } from "./jobs.js";
+import { ensureQuoteTables } from "./autoflow.js";
+import { ensureMonthlySchema } from "./monthly.js";
+import { ensureChSchema } from "./companies-house.js";
+
+// These lists read tables that other parts of the portal create on first use: on a brand new database, make them first.
+let tablesReady = false;
+async function ensureTables(env) {
+  if (tablesReady) return;
+  for (const f of [ensureQuoteTables, ensureMonthlySchema, ensureChSchema, ensureDocExtras]) try { await f(env); } catch (e) { console.log("tracking tables", e && e.message); }
+  tablesReady = true;
+}
 
 const DAY = 864e5;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -15,11 +26,16 @@ const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
 const dayText = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 // ---------- 1. client health ----------
+async function dated(env, items) {
+  const { ensureDeadlines, withDeadlines, rulesOf } = await import("./deadlines.js");
+  await ensureDeadlines(env);
+  return withDeadlines(items, (await env.DB.prepare("SELECT * FROM job_meta").all()).results, rulesOf({}));
+}
 export async function clientHealth(env) {
   const q = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results; } catch (e) { console.log("health", e && e.message); return []; } };
   const [clients, jobs, invoices, lines, chats, plans] = await Promise.all([
     q("SELECT id, stage, active, created_at FROM clients"),
-    listJobs(env).then(r => r.items),
+    listJobs(env).then(r => dated(env, r.items)),
     q("SELECT client_id, number, amount_pence, created_at, client_says_paid_at FROM invoices WHERE status = 'unpaid'"),
     q("SELECT client_id, service, due_date, status FROM services WHERE due_date IS NOT NULL AND status NOT IN ('Submitted','Completed')"),
     // clients whose message is the last one in the chat: they are waiting for us
@@ -32,9 +48,9 @@ export async function clientHealth(env) {
     const red = [], amber = [];
     const my = jobs.filter(j => j.client_id === c.id && j.stage !== "Done");
     const missing = my.some(j => j.docs_missing.length);
-    // Self Assessment jobs without a date of their own count with 31 January
-    const auto = my.filter(j => j.due_auto && j.stage !== "Submitted").map(j => ({ service: j.service, due_date: j.due_date }));
-    for (const s of lines.filter(x => x.client_id === c.id).concat(auto)) {
+    // dates confirmed on the job itself (a suggested date does not count)
+    const own = my.filter(j => j.statutory_date && !j.work.some(w => w.due_date) && j.stage !== "Submitted").map(j => ({ service: j.service, due_date: j.statutory_date }));
+    for (const s of lines.filter(x => x.client_id === c.id).concat(own)) {
       const n = left(s.due_date);
       if (n < 0) red.push(`${s.service}: deadline passed ${plural(-n, "day")} ago`);
       else if (n <= 7) red.push(`${s.service}: due ${n === 0 ? "today" : "in " + plural(n, "day")}`);
@@ -114,7 +130,7 @@ export async function ensureRenewals(env) {
   try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS renewals_off (client_id INTEGER NOT NULL, kind TEXT NOT NULL, period TEXT NOT NULL, by_email TEXT, at TEXT, PRIMARY KEY (client_id, kind, period))").run(); } catch (e) {}
 }
 export async function renewals(env, jobsIn) {
-  await ensureRenewals(env);
+  await ensureRenewals(env); await ensureTables(env);
   const q = async sql => { try { return (await env.DB.prepare(sql).all()).results; } catch (e) { console.log("renewals", e && e.message); return []; } };
   const jobs = jobsIn || (await listJobs(env)).items;
   const [off, quotes, lines, plans, clients, register] = await Promise.all([
@@ -181,7 +197,7 @@ export async function skipRenewal(env, clientId, kind, period, by) {
 
 // ---------- 3. what one client sees ----------
 export async function clientTracker(env, clientId) {
-  const { items } = await listJobs(env, { clientId });
+  const items = await dated(env, (await listJobs(env, { clientId })).items); // only dates a person has set or confirmed
   const cut = new Date(Date.now() - 30 * DAY).toISOString();
   return items.filter(j => j.stage !== "Done" || String(j.done_at) >= cut).slice(0, 8).map(j => {
     const filing = !!yearlyKind(j.service) || /\b(vat returns?|cis returns?|ct600|capital gains|confirmation statement|tax for non-residents)\b/i.test(j.service);
@@ -219,7 +235,7 @@ export async function ensureTodo(env) {
   try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN id_checked_at TEXT").run(); } catch (e) { /* already there */ }
 }
 export async function todoList(env) {
-  await ensureTodo(env);
+  await ensureTodo(env); await ensureTables(env);
   const q = async sql => { try { return (await env.DB.prepare(sql).all()).results; } catch (e) { console.log("todo", e && e.message); return []; } };
   const who = "c.id AS client_id, c.client_no, c.name";
   const [seen, says, paid, ids, drafts, letters] = await Promise.all([

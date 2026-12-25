@@ -4,6 +4,7 @@
 import { json, bad, ensureSchema, nowIso, audit, rateLimit, clientIp } from "../_shared/portal.js";
 import { verifyGoogleIdToken } from "../_shared/google-id.js";
 import { BACKUP_OWNER, getState, setState, dbPart, fileList, filePart, saveReport } from "../_shared/backup.js";
+import { maybeSyncAlert } from "../_shared/sync.js";
 
 const bin = (body, headers = {}) => new Response(body, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers } });
 export async function onRequestPost({ request, env }) {
@@ -26,6 +27,7 @@ export async function onRequestPost({ request, env }) {
     if (st.aud !== String(claims.aud)) return bad("Not allowed.", 403);
     let b; try { b = await request.json(); } catch { return bad("Bad JSON."); }
     const pub = JSON.parse(st.pub);
+    if (b.op === "start") await maybeSyncAlert(env); // this script runs every hour: a second pair of eyes on the mailbox sync
     if (b.op === "start") return json({ keyId: st.key_id, keyFile: { v: 1, about: "NextGen backup key. Useless without the backup password.", keyId: st.key_id, made: st.set_at, ...JSON.parse(st.wrapped) }, at: nowIso() });
     if (b.op === "db") { const r = await dbPart(env, pub, String(b.cursor || "")); return bin(r.body, { "x-next": r.next }); }
     if (b.op === "list") return json(await fileList(env, String(b.cursor || "")));

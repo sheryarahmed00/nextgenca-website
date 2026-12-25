@@ -6,6 +6,7 @@
 //   document reading        AI suggests what an uploaded file is; staff decide. ID documents are never read.
 // Nothing here emails anyone.
 import { nowIso, cleanText, cleanDate, files, getSettings } from "./portal.js";
+import { ensureReferralSchema } from "./referrals.js";
 import { listJobs, ensureJobMeta } from "./jobs.js";
 import { yearlyKind } from "./tracking.js";
 import { aiReady, aiRun } from "./ai.js";
@@ -130,6 +131,7 @@ export async function setMtdIncome(env, clientId, year, value, by) {
 
 // ---------- money report ----------
 export async function moneyReport(env) {
+  await ensureReferralSchema(env).catch(() => {});
   const paid = await rows(env, `SELECT i.client_id, i.amount_pence, i.description, i.paid_at, i.created_at, e.service AS e_service, lower(c.email) AS email, c.referred_by, c.name
     FROM invoices i JOIN clients c ON c.id = i.client_id LEFT JOIN engagements e ON e.id = i.engagement_id WHERE i.status = 'paid' ORDER BY i.paid_at DESC LIMIT 5000`);
   const enq = new Map((await rows(env, "SELECT lower(email) AS email, query FROM enquiries")).map(e => [e.email, String(e.query || "")]));

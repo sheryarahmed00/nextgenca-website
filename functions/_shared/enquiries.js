@@ -192,17 +192,7 @@ export async function maybeNagWaiting(env, { force } = {}) {
       if (e.nag_for === w.at && e.nag_sent_at && now - Date.parse(e.nag_sent_at) < NAG_HOURS * 3600000 - 5 * 60000) continue;
       due.push({ e, w, hours: Math.floor(age / 3600000) });
     }
-    // a mailbox that stopped reporting in for 2 hours: tell the team once a day, so the sync gets fixed
-    for (const n of Object.keys(seen)) {
-      if (!seen[n] || now - seen[n] < 2 * 3600000) continue;
-      const k = "mailbox_stale_warned_" + n, today = nowS.slice(0, 10);
-      const w = await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(k).first();
-      if (w && w.v === today) continue;
-      await env.DB.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, today).run();
-      const to = String(env.NOTIFY_EMAIL || "").trim();
-      if (to) await sendEmail(env, to, `${n}'s inbox has not synced with the portal since ${new Date(seen[n]).toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}`,
-        `The portal has not heard from ${n}'s mailbox (${MAILBOXES[n]}@nextgenca.co.uk) for over 2 hours, so new emails and replies from that inbox are not showing in Enquiries & Calls.\n\n"Reply needed" reminders are paused until it syncs again, so you don't get reminders for clients who were already answered.\n\nTo fix: open script.google.com in ${n}'s Google account, open the NextGen sync script and check its trigger (every 15 minutes) and the Executions list for errors.`, { noCc: true });
-    }
+    // (a mailbox that stops syncing is reported by sync.js, once per stop)
     if (!due.length) return 0;
     due.sort((a, b) => b.hours - a.hours);
     const how = h => h < 48 ? h + " hours" : Math.floor(h / 24) + " days";

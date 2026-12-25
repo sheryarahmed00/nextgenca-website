@@ -135,7 +135,7 @@ export async function listJobs(env, opts = {}) {
     else if (draft) stage = "Draft with client";
     else if (missing.length) stage = "Waiting for documents";
     else stage = "Working on it";
-    // Self Assessment with no date set: the usual 31 January. Only shown here; the client's email reminders follow dates set by staff.
+    // Self Assessment with no date set: the usual 31 January is only a suggestion (due_auto) until a person confirms it. See deadlines.js.
     const service = i.e_service || i.description.split(" · ")[0].split(" — ")[0], setDue = work.map(s => s.due_date).filter(Boolean).sort()[0] || null;
     const autoDue = !setDue && yearlyKind(service) === "sa" ? saDeadline(i.e_period, ...work.map(s => s.period), i.description) : null;
     const due = setDue || autoDue;
@@ -184,7 +184,7 @@ export async function listJobs(env, opts = {}) {
       draft: draft ? { title: draft.title, sent: draft.created_at, approved_at: draft.approved_at, changes: !!draft.change_requested } : null,
       tasks: myTasks.map(t => ({ id: t.id, label: t.label, done_at: t.done_at, done_by: t.done_by })), tasks_open: openTasks.length,
       work: work.map(s => ({ id: s.id, service: s.service, period: s.period, status: s.status, due_date: s.due_date, due_label: s.due_label, completed_date: s.completed_date })),
-      due_date: due, due_auto: !!autoDue, days_left: due ? -days(due + "T23:59:59Z") : null, done_at: doneAt,
+      due_date: due, due_auto: !!autoDue, days_left: setDue ? -days(due + "T23:59:59Z") : null, done_at: doneAt,
       stage, step: JOB_STAGES.indexOf(stage), next,
     };
   });

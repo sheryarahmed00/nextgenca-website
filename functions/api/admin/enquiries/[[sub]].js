@@ -2,6 +2,7 @@
 //   GET  /api/admin/enquiries?q=&status=     list
 //   PUT  /api/admin/enquiries/:id            { status, notes }
 import { json, bad, ensureSchema, sameOrigin, getSession, audit, nowIso } from "../../../_shared/portal.js";
+import { syncStatus, askSync, maybeSyncAlert } from "../../../_shared/sync.js";
 import { ensureEnquirySchema, enqText, enqBody, enqDate, ENQ_STATUSES, MAILBOXES, linkPortalToEnquiries, waitingSince, latestClientAt } from "../../../_shared/enquiries.js";
 
 export async function onRequest({ request, env, params }) {
@@ -28,7 +29,15 @@ export async function onRequest({ request, env, params }) {
         ORDER BY MAX(COALESCE(form_at,''), COALESCE(call_booked_at,''), COALESCE(sheryar_last_at,''), COALESCE(fiza_last_at,'')) DESC LIMIT 300`)
         .bind(...args).all();
       const last = await env.DB.prepare("SELECT MAX(synced_at) AS t FROM enquiries").first();
-      return json({ items: r.results, statuses: ENQ_STATUSES, lastSync: last && last.t });
+      return json({ items: r.results, statuses: ENQ_STATUSES, lastSync: last && last.t, sync: await syncStatus(env) });
+    }
+
+    // Gmail sync: how each mailbox is doing, and "Sync now" (the script picks it up within about a minute)
+    if (sub.length === 1 && sub[0] === "sync" && m === "GET") { await maybeSyncAlert(env); return json({ sync: await syncStatus(env) }); }
+    if (sub.length === 1 && sub[0] === "sync" && m === "POST") {
+      for (const name of Object.keys(MAILBOXES)) await askSync(env, name, s.email);
+      await audit(env, request, s.email, "mail_sync_asked");
+      return json({ sync: await syncStatus(env) });
     }
 
     if (sub.length === 2 && /^\d+$/.test(sub[0]) && sub[1] === "messages" && m === "GET") {

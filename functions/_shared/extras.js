@@ -19,10 +19,11 @@ export async function ensureFeedback(env) {
   fbReady = true;
 }
 // For the client's portal: finished work (last 90 days) not rated yet, and what they already rated.
+// one rating covers all work finished before it, and nobody is asked twice within two weeks
 export async function feedbackFor(env, clientId) {
   await ensureFeedback(env);
   const since = new Date(Date.now() - 90 * 864e5).toISOString();
-  const ask = (await env.DB.prepare("SELECT s.id, s.service, s.period FROM services s WHERE s.client_id = ? AND s.status = 'Completed' AND COALESCE(s.updated_at, s.created_at) >= ? AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.service_id = s.id) ORDER BY s.id DESC LIMIT 3").bind(clientId, since).all()).results;
+  const ask = (await env.DB.prepare("SELECT s.id, s.service, s.period FROM services s WHERE s.client_id = ? AND s.status = 'Completed' AND COALESCE(s.updated_at, s.created_at) >= ? AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.service_id = s.id) AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.client_id = s.client_id AND (f.created_at >= COALESCE(s.updated_at, s.created_at) OR f.created_at >= ?)) ORDER BY s.id DESC LIMIT 1").bind(clientId, since, new Date(Date.now() - 14 * 864e5).toISOString()).all()).results;
   const st = await getSettings(env);
   return { ask, review_url: st.google_review_url || DEFAULT_REVIEW_URL };
 }

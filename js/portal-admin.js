@@ -44,6 +44,7 @@
     $("whoEmail").textContent = meta.email;
     meta.orderStatuses.forEach(s => $("orderFilter").append(el("option", { value: s }, s)));
     $("app").classList.remove("hide");
+    document.dispatchEvent(new CustomEvent("admin-meta", { detail: meta }));
     tabs(document);
     // tabs opened are noted for Fiza's login only (the server decides whose)
     if (meta.trackViews) document.addEventListener("click", ev => {

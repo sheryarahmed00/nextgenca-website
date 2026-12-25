@@ -15,7 +15,7 @@ const SENDERS = { "sheryar@nextgenca.co.uk": "Sheryar", "fiza@nextgenca.co.uk": 
 import { ensureEnquirySchema, enqEmail, enqText, enqBody, enqDate, enqLink, MAILBOXES, maybeNagWaiting } from "../_shared/enquiries.js";
 
 import { autoRefund, maybeSendStatements } from "../_shared/partners.js";
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   try {
     const got = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     let b;
@@ -166,6 +166,7 @@ export async function onRequestPost({ request, env }) {
     await maybeRunReminders(env, request);
     try { const { maybeRunChatEmails } = await import("../_shared/chat.js"); await maybeRunChatEmails(env, request); } catch (e) { console.log("chat emails failed", e && e.message); }
     await autoRefund(env); await maybeSendStatements(env); // partner portal housekeeping
+    if (waitUntil) waitUntil(import("../_shared/finance.js").then(f => f.financeHourly(env, request)).catch(() => {})); // reads Stripe and Wise once an hour, after this answer
     await maybeNagWaiting(env, { force: env.DEV_MODE === "1" && b.nag_force === true });
     return json({ ok: true, saved, outbox, cancel_calls, sync_now });
   } catch (e) {

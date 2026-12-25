@@ -20,6 +20,8 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
 import { makeZip } from "../../_shared/zip.js";
 import { maybeSyncAlert } from "../../_shared/sync.js";
+import { financeApi, finRole } from "../../_shared/finance.js";
+import { keepInvoice, matchedPence } from "../../_shared/ledger.js";
 import { checkIdFile, idNeedsApproval, approveId, HOLD_MSG } from "../../_shared/kyc.js";
 import { ensureDeadlines, withDeadlines, rulesOf, cleanRules, setDeadline } from "../../_shared/deadlines.js";
 import { backupStatus, saveKey, setState } from "../../_shared/backup.js";
@@ -32,7 +34,7 @@ import { syncReferrals, ensureReferralSchema, linkReferral, referralPercent } fr
 import { ensurePartnerSchema, caseRef, PARTNER_SERVICES, CASE_STATUSES, partnerChecklist } from "../../_shared/partners.js";
 // ---- What Fiza looks at (only her login; nobody else's views are recorded). Repeats within the gap are not written again.
 const VIEW_TABS = { tHome: "Home", tClients: "Clients", tSignups: "To do", tJobs: "Jobs", tRenew: "Renewals", tReports: "Reports", tChats: "Chat", tQuotes: "Quotes", tOrders: "Orders",
-  tEnquiries: "Enquiries & Calls", tPartners: "Partners", tAssoc: "Outsourcing", tLetters: "Letters", tContacts: "Contacts", tAudit: "Activity log", tSettings: "Settings" };
+  tEnquiries: "Enquiries & Calls", tPartners: "Partners", tAssoc: "Outsourcing", tLetters: "Letters", tContacts: "Contacts", tFinance: "Finance", tAudit: "Activity log", tSettings: "Settings" };
 const FIZA_EMAIL = "fiza@nextgenca.co.uk";
 // her email, plus the login name and email if her staff login uses another address
 async function fizaActors(env) {
@@ -72,7 +74,7 @@ export async function onRequest(context) {
     let x;
 
     if (route === "meta" && m === "GET") await noteView(env, request, s, "portal_opened", "", 0);
-    if (route === "meta" && m === "GET") return json({ trackViews: await isFiza(env, s.email), services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, reminderDays: REMINDER_DAYS, email: s.email });
+    if (route === "meta" && m === "GET") return json({ finance: finRole(env, s.email, await isFiza(env, s.email)), trackViews: await isFiza(env, s.email), services: SERVICES, serviceStatuses: SERVICE_STATUSES, orderStatuses: ORDER_STATUSES, checklists: DEFAULT_CHECKLIST, docTypes: FIRM_DOC_TYPES, reminderDays: REMINDER_DAYS, email: s.email });
     // steps of a job and the person doing it
     if ((x = route.match(/^jobs\/(\d+)\/step$/)) && m === "PUT") {
       const b = await body(request), inv = await env.DB.prepare("SELECT i.id, i.description, e.service FROM invoices i LEFT JOIN engagements e ON e.id = i.engagement_id WHERE i.id = ?").bind(Number(x[1])).first();
@@ -176,6 +178,7 @@ export async function onRequest(context) {
     if (route === "digest/send" && m === "POST") { const r = await sendDigest(env); return r.sent ? json({ ok: true, sent: r.sent }) : bad("No phone has notifications switched on. Turn them on in the Chat tab first."); }
     if (route === "automation/run" && m === "POST") return json({ ok: true, quotes: await autoQuoteFollowUps(env, request) });
     // Nightly encrypted backup: only Sheryar sets its password (made in his browser; the portal gets the public key and the locked private key)
+    if (route === "finance" || route.startsWith("finance/")) return await financeApi(env, request, s, route.slice(8), await isFiza(env, s.email));
     if (route === "backup" && m === "GET") return json({ ...(await backupStatus(env)), owner: !(await isFiza(env, s.email)) });
     if (route === "backup" && (m === "PUT" || m === "POST")) {
       if (await isFiza(env, s.email)) return bad("Only Sheryar can change the backup.", 403);
@@ -673,8 +676,10 @@ async function deleteRecordedPayment(env, request, s, id) {
   const inv = await env.DB.prepare("SELECT * FROM invoices WHERE id = ?").bind(id).first();
   if (!inv) return bad("Not found.", 404);
   if (inv.engagement_id || !/recorded by staff/.test(inv.paid_method || "")) return bad("Only a payment you recorded by hand can be deleted. Cancel this invoice instead.");
+  if (await matchedPence(env, id)) return bad("This payment is matched in Finance. Reverse the match there first.");
   // the work line saved with it (same client, same moment, same fee)
   const amt = gbp(inv.amount_pence);
+  if (!(await keepInvoice(env, inv, "recorded payment removed", s.email))) return bad("The payment was not removed, because its history could not be saved. Please try again.", 500);
   await env.DB.prepare("DELETE FROM invoices WHERE id = ?").bind(id).run();
   let lines = 0;
   if (new URL(request.url).searchParams.get("work") === "1") {
@@ -1226,6 +1231,7 @@ async function updateInvoice(env, request, s, id) {
   const status = cleanText(b.status, 20);
   if (!["paid", "unpaid", "cancelled"].includes(status)) return bad("Bad status.");
   const method = status === "paid" ? (cleanText(b.method, 40) || "Bank transfer") : null;
+  if (inv.status === "paid" || inv.paid_at) await keepInvoice(env, inv, "set to " + status, s.email); // the old payment details stay on record
   await env.DB.prepare("UPDATE invoices SET status = ?, paid_at = ?, paid_method = ? WHERE id = ?").bind(status, status === "paid" ? nowIso() : null, method, id).run();
   if (status !== "unpaid") await (await import("../../_shared/pay-sessions.js")).closeAll(env, id, null); // no card page may stay open for a settled invoice
   await audit(env, request, s.email, "invoice_" + status, `${inv.number} ${gbp(inv.amount_pence)} ${method || ""}`);
@@ -1451,6 +1457,7 @@ async function deleteClient(env, request, s, id) {
   if (!c) return bad("Client not found.", 404);
   const b = await body(request);
   if (cleanEmail(b.confirm) !== c.email) return bad("Type the client's email exactly to confirm.");
+  for (const i of (await env.DB.prepare("SELECT * FROM invoices WHERE client_id = ?").bind(id).all()).results) if (!(await keepInvoice(env, i, "client deleted", s.email))) return bad("The client was not deleted, because the payment history could not be saved. Please try again.", 500);
   const docs = await env.DB.prepare("SELECT r2_key FROM documents WHERE client_id = ?").bind(id).all();
   const store = files(env);
   for (const d of docs.results) { try { await store.del(d.r2_key); } catch (e) {} }

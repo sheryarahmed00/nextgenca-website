@@ -73,7 +73,8 @@ export async function markInvoicePaid(env, request, invoiceId, method, actor, re
   if (!inv) return { ok: false, reason: "not found" };
   if (inv.status === "paid") return { ok: true, already: true };
   if (inv.status === "cancelled") return { ok: false, reason: "cancelled" };
-  await env.DB.prepare("UPDATE invoices SET status = 'paid', paid_at = ?, paid_method = ? WHERE id = ? AND status = 'unpaid'").bind(nowIso(), method, invoiceId).run();
+  const up = await env.DB.prepare("UPDATE invoices SET status = 'paid', paid_at = ?, paid_method = ? WHERE id = ? AND status = 'unpaid'").bind(nowIso(), method, invoiceId).run();
+  if (!up.meta.changes) return { ok: true, already: true }; // someone else was first: one receipt only
   await audit(env, request, actor, "invoice_paid", `${inv.number} ${gbp(inv.amount_pence)} ${method}${ref ? " " + ref : ""}`);
   await (await import("./pay-sessions.js")).closeAll(env, invoiceId, null);
   try { const { autoChecklistOnPaid } = await import("./extras.js"); await autoChecklistOnPaid(env, inv); } catch (e) { console.log("auto checklist on payment", e && e.message); }

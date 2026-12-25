@@ -73,23 +73,24 @@
   const dueTxt = j => j.days_left == null ? null : j.days_left < 0 ? Math.abs(j.days_left) + " days overdue" : j.days_left === 0 ? "due today" : j.days_left + " days left";
   const dueCls = j => j.days_left == null ? "" : j.days_left < 0 ? "jb-late" : j.days_left <= 14 ? "jb-soon" : "jb-ok";
 
+  let doneFrom = ""; // set when Home opens "completed in the last 7 days"
   const lastAt = j => j.last_activity ? j.last_activity.at : j.paid_at;
   const df = window.P.dateFilter($("jobsDate"), () => show());
   function show() {
     const miss = j => (j.deadline_missing || []).length > 0;
     const tabs = [["active", "All open", data.items.filter(j => j.stage !== "Done").length]].concat(data.items.some(miss) || tab === "nodate" ? [["nodate", "⚠ Missing deadline", data.items.filter(miss).length]] : []).concat(data.stages.map(s => [s, s, data.counts[s] || 0]));
-    $("jobsTabs").replaceChildren(...tabs.map(([k, l, n]) => el("button", { type: "button", class: "btn small" + (k === tab ? "" : " line"), style: "margin:0 6px 6px 0", onclick: () => { tab = k; show(); } }, l + " (" + n + ")")));
+    $("jobsTabs").replaceChildren(...tabs.map(([k, l, n]) => el("button", { type: "button", class: "btn small" + (k === tab ? "" : " line"), style: "margin:0 6px 6px 0", onclick: () => { tab = k; doneFrom = ""; show(); } }, l + " (" + n + ")")));
     const q = $("jobsSearch").value.trim().toLowerCase();
     // whose work: everyone, one person, or jobs nobody has taken yet
     const openJobs = data.items.filter(j => j.stage !== "Done");
     $("jobsPeople").replaceChildren(...[["", "Everyone"], ...(data.people || []).map(p => [p, p]), ["-", "Not given to anyone"]].map(([k, l]) => el("button", { type: "button", class: "hl-tab" + (person === k ? " on" : ""), "aria-pressed": person === k ? "true" : "false", onclick: () => { person = k; show(); } },
       l + " " + openJobs.filter(j => !k || (k === "-" ? !j.assignee : j.assignee === k)).length)));
-    let rows = data.items.filter(j => (!person || (person === "-" ? !j.assignee : j.assignee === person)) && (tab === "active" ? j.stage !== "Done" : tab === "nodate" ? miss(j) : j.stage === tab) && df.ok(lastAt(j)) &&
+    let rows = data.items.filter(j => (!person || (person === "-" ? !j.assignee : j.assignee === person)) && (tab === "active" ? j.stage !== "Done" : tab === "nodate" ? miss(j) : j.stage === tab) && (!doneFrom || String(j.done_at || "") >= doneFrom) && df.ok(lastAt(j)) &&
       (!q || ["#" + j.client_no, j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
     const key = { recent: j => -Date.parse(lastAt(j)) || 0, name: j => String(j.client || "").toLowerCase(), promise: j => j.promise_date || "9999", due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
     rows = rows.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
     const total = rows.reduce((t, j) => t + j.amount_pence, 0);
-    $("jobsSum").textContent = rows.length + " job" + (rows.length === 1 ? "" : "s") + " · £" + (total / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + " paid";
+    $("jobsSum").textContent = rows.length + " job" + (rows.length === 1 ? "" : "s") + " · £" + (total / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + " paid" + (doneFrom ? " · completed in the last 7 days" : "");
     $("jobsBox").replaceChildren(...(rows.length ? rows.map(card) : [el("p", { class: "muted" }, tab === "active" ? "No open jobs. Every paid order is finished." : "Nothing here.")]));
   }
 
@@ -244,7 +245,7 @@
   }
 
   // opened from Home with a filter already chosen
-  document.addEventListener("admin-show", ev => { const d = ev.detail; if (d.tab !== "tJobs") return; tab = d.view || "active"; df.set(d.date || ""); $("jobsSearch").value = ""; person = ""; if (loaded) show(); });
+  document.addEventListener("admin-show", ev => { const d = ev.detail; if (d.tab !== "tJobs") return; tab = d.view || "active"; doneFrom = d.doneDays ? new Date(Date.now() - d.doneDays * 864e5).toISOString().slice(0, 10) : ""; df.set(d.date || ""); $("jobsSearch").value = ""; person = ""; if (loaded) show(); });
   let t;
   $("jobsSearch").addEventListener("input", () => { clearTimeout(t); t = setTimeout(show, 200); });
   $("jobsSort").addEventListener("change", e => { sort = e.target.value; show(); });

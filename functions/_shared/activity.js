@@ -194,7 +194,7 @@ const LISTS = {
 };
 export async function homeList(env, what) {
   await ensureActivity(env);
-  if (what === "kyc") return { title: "ID checks", items: (await kycList(env)).map(k => ({ client_id: k.client_id, name: k.name, client_no: k.client_no, at: k.at, title: k.state, state: k.state, sub: k.how + " · " + k.sub, pane: "overview" })) };
+  if (what === "kyc") return { title: "ID checks", items: (await kycList(env)).map(k => ({ client_id: k.client_id, name: k.name, client_no: k.client_no, at: k.at, title: k.state, state: k.state, review: !!k.review, sub: k.how + " · " + k.sub, pane: "overview" })) };
   if (what === "activity") return { title: "Recent activity", items: (await events(env)).slice(0, 400).map(e => ({ client_id: e.client_id, name: e.name, client_no: e.client_no, at: e.at, title: e.text, sub: [e.by, e.service].filter(Boolean).join(" · "), kind: e.kind })) };
   const l = LISTS[what]; if (!l) return null;
   const rows = (await env.DB.prepare(l[1] + " ORDER BY at DESC LIMIT 500").all()).results;

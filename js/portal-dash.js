@@ -22,11 +22,11 @@
   }
   function drawList() {
     const d = listData, states = [...new Set(d.items.map(x => x.state).filter(Boolean))], inDate = d.items.filter(x => df.ok(x.at));
-    const rows = inDate.filter(x => !listState || (listState === "new" ? x.fresh : x.state === listState)), sum = rows.reduce((t, x) => t + (x.amount || 0), 0);
-    const chips = states.length ? [["", "All"], ...states.map(s => [s, s])] : d.items.some(x => "fresh" in x) ? [["", "All"], ["new", "New"]] : [];
+    const rows = inDate.filter(x => !listState || (listState === "new" ? x.fresh : listState === "review" ? x.review : x.state === listState)), sum = rows.reduce((t, x) => t + (x.amount || 0), 0);
+    const chips = states.length ? [["", "All"], ["review", "To approve"], ...states.map(s => [s, s])] : d.items.some(x => "fresh" in x) ? [["", "All"], ["new", "New"]] : [];
     $("homeList").replaceChildren(
       el("div", { class: "hm-top" }, el("h2", {}, d.title), el("span", { class: "row", style: "gap:8px;flex-wrap:wrap" }, df.node, el("button", { class: "btn small line", type: "button", onclick: () => $("homeList").classList.add("hide") }, "Close"))),
-      chips.length ? el("div", { class: "hl-tabs" }, chips.map(([k, l]) => el("button", { type: "button", class: "hl-tab" + (listState === k ? " on" : ""), onclick: () => { listState = k; drawList(); } }, l + " " + (k === "new" ? inDate.filter(x => x.fresh).length : k ? inDate.filter(x => x.state === k).length : inDate.length)))) : "",
+      chips.length ? el("div", { class: "hl-tabs" }, chips.map(([k, l]) => el("button", { type: "button", class: "hl-tab" + (listState === k ? " on" : ""), onclick: () => { listState = k; drawList(); } }, l + " " + (k === "new" ? inDate.filter(x => x.fresh).length : k === "review" ? inDate.filter(x => x.review).length : k ? inDate.filter(x => x.state === k).length : inDate.length)))) : "",
       el("p", { class: "muted" }, plural(rows.length, "record") + (sum ? " · " + gbp(sum) : "")),
       rows.length ? el("div", { class: "hm-rows" }, rows.slice(0, 200).map(x => line(x, x.title, x.sub, x.amount ? gbp(x.amount) : "", x.fresh ? "New" : ""))) : el("p", { class: "muted" }, "Nothing in these dates."),
       rows.length > 200 ? el("p", { class: "muted" }, "Showing the latest 200. Choose dates to see older ones.") : "");
@@ -48,12 +48,12 @@
     $("homeNow").replaceChildren(
       fig(f.messages.n, "Unread messages", f.messages.c ? "from " + plural(f.messages.c, "client") : "", () => tab("tChats"), f.messages.n),
       fig(f.docs.n, "New documents", f.docs.c ? "from " + plural(f.docs.c, "client") : "", () => openList("docs", "", f.docs.n ? "new" : ""), f.docs.n),
-      fig(f.kyc, "ID checks to approve", "", () => openList("kyc", "", ""), f.kyc),
+      fig(f.kyc, "ID checks to approve", "", () => openList("kyc", "", f.kyc ? "review" : ""), f.kyc),
       fig(f.approvals, "Drafts with clients", "waiting for approval", () => openList("approvals")),
       fig(f.unpaid.n, "Unpaid invoices", m(f.unpaid), () => openList("unpaid")),
       fig(f.pending.n, "Open quotes", m(f.pending), () => go("tQuotes", { date: "", view: "waiting" })),
       fig(f.active, "Active jobs", "", () => go("tJobs", { date: "", view: "active" })),
-      fig(f.done, "Jobs completed", "last 7 days", () => go("tJobs", { date: "", view: "Done" })));
+      fig(f.done, "Jobs completed", "last 7 days", () => go("tJobs", { date: "", view: "Done", doneDays: 7 })));
     const act = { card: "See invoices", unpaid: "See invoices", order: "See orders", system: "Open" };
     const need = d.need.map(x => el("div", { class: "td-item" }, el("span", { class: "td-txt" }, el("b", {}, x.title), el("small", {}, x.sub + (x.at ? " · " + when(x.at) : ""))),
       el("span", { class: "td-act" }, el("button", { class: "btn small line", type: "button", onclick: () => /^t[A-Z]/.test(x.go) ? tab(x.go) : openList(x.go) }, act[x.type] || "Open"))));

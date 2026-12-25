@@ -218,6 +218,11 @@
         <p class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="autoSave">Save</button><button class="btn line" type="button" id="digestNow">Send today's summary now</button></p>
         <div class="m" role="status" id="autoMsg"></div>
       </div>
+      <div class="card" id="backupCard">
+        <h2>Backup</h2>
+        <p class="muted" style="margin-top:-6px">Every night the whole portal (clients, invoices, messages and all files) is copied, encrypted, to Sheryar's Google Drive. No computer needs to be on.</p>
+        <div id="backupBox"><p class="muted">Loading…</p></div>
+      </div>
       <div class="card">
         <h2>Payment details</h2>
         <p class="muted">Clients pay by card, Apple Pay or Google Pay. The bank details below are shown to clients only if you tick the box; the partner portal still uses them. Stored in the private database, not on the public website code.</p>
@@ -330,6 +335,7 @@
 <script src="/js/portal-team.js?v=20261205a"></script>
 <script src="/js/portal-extras.js?v=20261223a"></script>
 <script src="/js/vendor/qrcode.js?v=1"></script>
+<script src="/js/portal-backup.js?v=20261225a"></script>
 <script src="/js/portal-letters.js?v=2"></script>
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261203a"></script>

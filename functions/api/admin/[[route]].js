@@ -18,6 +18,7 @@ import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, e
 
 import { ensurePushSchema, vapid, pushToStaff } from "../../_shared/push.js";
 import { makeZip } from "../../_shared/zip.js";
+import { backupStatus, saveKey, setState } from "../../_shared/backup.js";
 import { aiReady, suggestReply } from "../../_shared/ai.js";
 import { rateLimit } from "../../_shared/portal.js";
 import { daily, buildDigest, sendDigest, searchAll, ensureFeedback, autoChecklistOnPaid } from "../../_shared/extras.js";
@@ -170,6 +171,15 @@ export async function onRequest(context) {
     if (route === "digest" && m === "GET") return json(await buildDigest(env));
     if (route === "digest/send" && m === "POST") { const r = await sendDigest(env); return r.sent ? json({ ok: true, sent: r.sent }) : bad("No phone has notifications switched on. Turn them on in the Chat tab first."); }
     if (route === "automation/run" && m === "POST") return json({ ok: true, quotes: await autoQuoteFollowUps(env, request) });
+    // Nightly encrypted backup: only Sheryar sets its password (made in his browser; the portal gets the public key and the locked private key)
+    if (route === "backup" && m === "GET") return json({ ...(await backupStatus(env)), owner: !(await isFiza(env, s.email)) });
+    if (route === "backup" && (m === "PUT" || m === "POST")) {
+      if (await isFiza(env, s.email)) return bad("Only Sheryar can change the backup.", 403);
+      if (m === "PUT") { const err = await saveKey(env, await body(request)); if (err) return bad(err); }
+      else { await env.DB.prepare("DELETE FROM backup_state WHERE k = 'aud'").run(); await setState(env, "pin_until", Date.now() + 24 * 36e5); }
+      await audit(env, request, s.email, m === "PUT" ? "backup_password_set" : "backup_reconnect");
+      return json(await backupStatus(env));
+    }
     if (route === "settings" && m === "GET") return json(await getSettings(env));
     if (route === "settings" && m === "PUT") return await saveSettings(env, request, s);
     if ((x = route.match(/^clients\/(\d+)\/approve$/)) && m === "POST") return await approve(env, request, s, Number(x[1]));

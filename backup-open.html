@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; form-action 'none'; base-uri 'none'">
+<title>Open a NextGen backup</title>
+<style>body{font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;background:#f2f4f7;color:#101828;margin:0;padding:24px 14px}main{max-width:640px;margin:auto;background:#fff;border-radius:14px;border-top:4px solid #b8923f;padding:22px}h1{font-size:24px;margin:0 0 6px;color:#0f2547}label{display:block;font-weight:700;margin:18px 0 6px}input{width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #d0d5dd;border-radius:8px;background:#fff}button{font:inherit;font-weight:700;background:#0f2547;color:#fff;border:0;border-radius:8px;padding:12px 20px;margin-top:20px;cursor:pointer}button:disabled{opacity:.5}.m{color:#475467}#msg{margin-top:16px;font-weight:600;white-space:pre-wrap}</style></head>
+<body><main><h1>Open a NextGen backup</h1>
+<p class="m">Everything happens on this computer. Nothing is sent anywhere, and this page works without the internet once saved.</p>
+<label for="key">1. The key file (backup-key.json)</label><input id="key" type="file" accept=".json">
+<label for="pw">2. The backup password</label><input id="pw" type="password" autocomplete="off">
+<label for="f">3. The backup files (.ngb): a Database file, files from the Files folder, or both. For many files, choose up to about 500 MB at a time.</label><input id="f" type="file" multiple accept=".ngb">
+<button id="go" type="button">Open and save as a ZIP</button><div id="msg" role="status"></div></main>
+<script>
+const $ = i => document.getElementById(i), say = t => { $("msg").textContent = t; };
+const un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function openKey(k, pw) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw.normalize("NFKC")), "PBKDF2", false, ["deriveKey"]);
+  const aes = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: un64(k.salt), iterations: k.rounds }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  let raw; try { raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: un64(k.iv) }, aes, un64(k.ct)); } catch (e) { throw new Error("That password does not open this key file."); }
+  return crypto.subtle.importKey("pkcs8", raw, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["decrypt"]);
+}
+async function records(buf, key) {
+  const out = [], dv = new DataView(buf); let o = 0;
+  while (o < buf.byteLength) {
+    if (new TextDecoder().decode(new Uint8Array(buf, o, 4)) !== "NGB1") throw new Error("not a NextGen backup file");
+    const rest = dv.getUint32(o + 4), wl = dv.getUint16(o + 8), at = o + 10;
+    if (o + 8 + rest > buf.byteLength) throw new Error("the file is cut short");
+    let raw; try { raw = await crypto.subtle.decrypt({ name: "RSA-OAEP" }, key, new Uint8Array(buf, at, wl)); } catch (e) { throw new Error("made with a different backup password"); }
+    const aes = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+    const p = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(buf, at + wl, 12) }, aes, new Uint8Array(buf, at + wl + 12, rest - 14 - wl)));
+    const ml = new DataView(p.buffer).getUint32(0);
+    out.push({ meta: JSON.parse(new TextDecoder().decode(p.subarray(4, 4 + ml))), data: p.subarray(4 + ml) });
+    o += 8 + rest;
+  }
+  return out;
+}
+const T = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc = b => { let c = ~0; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+function zip(list) {
+  const E = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const e of list) {
+    const n = E.encode(e.name), c = crc(e.data), s = e.data.length, h = new DataView(new ArrayBuffer(30)), d = new DataView(new ArrayBuffer(46));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(12, 0x21, true); h.setUint32(14, c, true); h.setUint32(18, s, true); h.setUint32(22, s, true); h.setUint16(26, n.length, true);
+    d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint16(8, 0x800, true); d.setUint16(14, 0x21, true); d.setUint32(16, c, true); d.setUint32(20, s, true); d.setUint32(24, s, true); d.setUint16(28, n.length, true); d.setUint32(42, off, true);
+    parts.push(h.buffer, n, e.data); cen.push(d.buffer, n); off += 30 + n.length + s;
+  }
+  const cs = cen.reduce((a, x) => a + x.byteLength, 0), z = new DataView(new ArrayBuffer(22));
+  z.setUint32(0, 0x06054b50, true); z.setUint16(8, list.length, true); z.setUint16(10, list.length, true); z.setUint32(12, cs, true); z.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, z.buffer], { type: "application/zip" });
+}
+const clean = s => String(s || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").trim().slice(0, 90) || "file";
+// a cell that starts with = + - @ could run as a formula in Excel, so it gets a leading apostrophe
+const cell = v => { let s = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function csv(rows) { const c = [...new Set(rows.flatMap(r => Object.keys(r)))].filter(x => x !== "_rowid"); return "\ufeff" + [c.join(","), ...rows.map(r => c.map(k => cell(r[k])).join(","))].join("\r\n"); }
+$("go").onclick = async () => {
+  try {
+    if (!$("key").files[0] || !$("pw").value || !$("f").files.length) return say("Please fill in all three steps.");
+    $("go").disabled = true; say("Checking the password…");
+    let k; try { k = JSON.parse(await $("key").files[0].text()); } catch (e) { throw new Error("That is not the key file."); }
+    const key = await openKey(k, $("pw").value), out = [], used = {}, bad = [], E = new TextEncoder(); let n = 0, files = 0;
+    const add = (name, data) => { let x = name, i = 2; const m = name.match(/^(.*?)(\.[^./]+)?$/); while (used[x.toLowerCase()]) x = m[1] + " (" + i++ + ")" + (m[2] || ""); used[x.toLowerCase()] = 1; out.push({ name: x, data }); };
+    for (const f of $("f").files) {
+      say("Opening " + (++n) + " of " + $("f").files.length + "…");
+      try {
+        const tables = {}; let schema = null, db = false;
+        for (const r of await records(await f.arrayBuffer(), key)) {
+          if (r.meta.type === "file") { files++; const t = r.meta.title ? clean(r.meta.title) + " - " : ""; add("Files/" + clean(r.meta.who) + "/" + t + clean(r.meta.name), r.data); continue; }
+          db = true; if (r.meta.schema) schema = r.meta.schema;
+          const j = JSON.parse(await new Response(new Blob([r.data]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+          for (const t in j) (tables[t] = tables[t] || []).push(...j[t]);
+        }
+        if (db) { const d = clean(f.name.replace(/\.ngb$/, "")); add(d + "/all data.json", E.encode(JSON.stringify({ schema, tables }))); for (const t in tables) add(d + "/" + t + ".csv", E.encode(csv(tables[t]))); }
+      } catch (e) { bad.push(f.name + ": " + e.message); }
+    }
+    if (out.length) { const a = document.createElement("a"); a.href = URL.createObjectURL(zip(out)); a.download = "NextGen backup opened.zip"; document.body.append(a); a.click(); a.remove(); }
+    say((out.length ? "Done. " + files + " client files" + (out.length > files ? " and the database" : "") + " saved in one ZIP.\nDelete it when you have finished: it is not encrypted." : "Nothing could be opened.") + (bad.length ? "\n\nNot opened:\n" + bad.join("\n") : ""));
+  } catch (e) { say(e.message); } finally { $("go").disabled = false; }
+};
+</script></body></html>

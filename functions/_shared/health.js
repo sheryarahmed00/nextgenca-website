@@ -5,6 +5,7 @@ import { nowIso, sendEmail, files } from "./portal.js";
 import { stripePing } from "./stripe.js";
 import { diditOn, diditPing } from "./autoflow.js";
 import { MAILBOXES } from "./enquiries.js";
+import { backupHealth } from "./backup.js";
 
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + " did not answer in " + ms / 1000 + "s")), ms))]);
 
@@ -124,6 +125,9 @@ export async function runHealth(env, request) {
     await env.DB.prepare("DELETE FROM enquiries WHERE email = ?").bind(em).run();
     return r ? true : { ok: false, detail: "enquiries table not writable" };
   });
+
+  // Nightly backup to Google Drive (see backup.js)
+  await check("Backup", () => backupHealth(env));
 
   // 11. Things that went wrong for real clients in the last 24 hours
   await check("Client errors (24h)", async () => {

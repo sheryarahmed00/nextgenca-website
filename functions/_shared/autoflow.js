@@ -65,6 +65,7 @@ export async function sendAgreementAndInvoice(env, request, c, { service, period
   await addWorkForAgreement(env, c.id, service, period, items.length, pence);
   await audit(env, request, actor, idChecked ? "kyc_approved_and_agreement_sent" : "agreement_sent", `client#${c.id} ${service} ${gbp(pence)} ${number}${prepaid ? " (already paid)" : ""}`);
   if (signed && signed.text) {
+    const st = await getSettings(env);
     await sendEmail(env, c.email, prepaid ? "Your NextGen portal is ready" : "Your NextGen invoice is ready",
       `Dear ${c.name},\n\n${idChecked ? "Thank you, your ID has been checked. " : ""}Thank you for signing the engagement letter for ${service}. ${prepaid ? "We have already received your payment, so you can upload your documents in your client portal now." : "Your invoice " + number + " (" + gbp(pence) + ") is ready in your client portal. You can pay by " + (bankOn(env, st) ? "bank transfer (0 charges), " : "") + "card, Apple Pay or Google Pay, then upload your documents."}\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nA copy of the signed letter is in the portal under Agreements.\n\nKind regards,\nNextGen Chartered Accountant`);
   } else

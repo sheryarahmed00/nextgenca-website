@@ -7,6 +7,8 @@ import { ensureLedger, book, match, reverse, linkPayout, unlinkPayout, addFact, 
 import { syncStripe, stripeReadiness, STRIPE_ACCOUNTS } from "./fin-stripe.js";
 import { syncWise, wiseReadiness, importStatement } from "./fin-wise.js";
 
+import { expensesApi } from "./expenses.js";
+
 const OWNER = "sheryar@nextgenca.co.uk";
 export function finRole(env, email, isFiza) {
   const e = String(email || "").toLowerCase();
@@ -80,6 +82,7 @@ export async function financeApi(env, request, s, sub, isFiza) {
   if (!role) return bad("Your login does not have access to Finance.", 403);
   const owner = () => role === "owner", no = () => bad("Only the owner can do this.", 403);
   await ensureLedger(env);
+  if (sub === "expenses" || sub.startsWith("expenses/")) return await expensesApi(env, request, s, role, sub);
   const B = async () => { try { return await request.json(); } catch (e) { return {}; } };
 
   if (sub === "" && m === "GET") {

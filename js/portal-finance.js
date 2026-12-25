@@ -149,5 +149,5 @@
     try { const r = await fetch("/api/admin/finance/export", { method: "POST", headers: { "x-portal": "1", "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ ids: pick().map(x => x.id) }) }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The file could not be made."); const u = URL.createObjectURL(await r.blob()), a = el("a", { href: u, download: "NextGen transactions.csv" }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); } catch (e) { msg($("finMsg"), e.message); }
     b.disabled = false;
   });
-  document.querySelector('[data-tab="tFinance"]').addEventListener("click", () => load());
+  document.addEventListener("fin-payments", () => load());
 })();

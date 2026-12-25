@@ -383,6 +383,7 @@ export async function onRequest(context) {
       r.deadline_rules = rulesOf(await getSettings(env));
       r.items = withDeadlines(r.items, (await env.DB.prepare("SELECT * FROM job_meta").all()).results, r.deadline_rules);
       try { r.items = await decorateJobs(env, r.items); } catch (e) { console.log("job activity failed", e && e.message); }
+      try { r.finance = finRole(env, s.email, await isFiza(env, s.email)); if (r.finance) { const { jobCosts } = await import("../../_shared/expenses.js"); const c = await jobCosts(env); r.items.forEach(j => { j.costs = c.get(j.id) || 0; }); } } catch (e) { console.log("job costs failed", e && e.message); }
       return json(r);
     }
     // Home page: today's figures, what needs a person, and what happened last

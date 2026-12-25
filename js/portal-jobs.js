@@ -111,6 +111,14 @@
       el("div", { class: "jb-dl-row" }, el("b", {}, "Internal deadline"), iIn, save("internal", iIn), el("span", { class: "muted" }, "Our own target. The client does not see it.")));
   }
 
+  // the money side of a job; kept between redraws so that a half-typed cost is not lost
+  const costBoxes = new Map();
+  function costBox(j) {
+    if (costBoxes.has(j.id)) { const b = costBoxes.get(j.id); b.setCosts(j.costs || 0); return b; }
+    const sum = el("summary", {}), name = c => { sum.textContent = "Costs of this job: " + window.P.gbp(c) + " · left from " + j.amount + ": " + window.P.gbp(j.amount_pence - c); }; name(j.costs || 0);
+    const box = el("details", { class: "jb-steps-box", ontoggle: async ev => { if (ev.target.open && box.childNodes.length === 1) box.append(await window.P.jobCosts(j.id, load)); } }, sum); box.setCosts = name;
+    costBoxes.set(j.id, box); return box;
+  }
   function card(j) {
     const step = j.stage === "Done" ? STEPS.length - 1 : j.step + 1; // Paid is always done
     const bar = el("ol", { class: "jb-steps" }, STEPS.map((s, i) => el("li", { class: i < step ? "done" : i === step ? "now" : "" }, el("span", {}, i < step ? "✓" : String(i + 1)), s)));
@@ -194,7 +202,7 @@
         el("span", { class: "muted" }, j.service + (j.period ? " · " + j.period : "") + " · " + j.amount + " · paid " + date(j.paid_at) + ((j.tasks || []).length ? " · tasks " + (j.tasks.length - j.tasks_open) + "/" + j.tasks.length + " done" : ""))),
       el("span", { class: "jb-sum-prog" }, mini, el("small", {}, j.stage)),
       el("span", { class: "jb-sum-tags" }, j.unread ? el("span", { class: "jb-due jb-new" }, j.unread + " new message" + (j.unread > 1 ? "s" : "")) : "", j.new_docs ? el("span", { class: "jb-due jb-new" }, j.new_docs + " new document" + (j.new_docs > 1 ? "s" : "")) : "",
-        el("span", { class: "jb-due jb-person" }, j.assignee || "Not given to anyone"),
+        el("span", { class: "jb-due jb-person" }, j.assignee || "Not given to anyone"), data.finance && j.costs ? el("span", { class: "jb-due" }, "Costs " + window.P.gbp(j.costs) + " · left " + window.P.gbp(j.amount_pence - j.costs)) : "",
         j.promise_date && j.stage !== "Done" ? el("span", { class: "jb-due " + (j.promise_left < 0 ? "jb-late" : j.promise_left <= 3 ? "jb-soon" : "jb-ok"), title: "Promised to client" }, j.promise_left < 0 ? "Promise late" : "Promised " + date(j.promise_date)) : "",
         (j.deadline_missing || []).length ? el("span", { class: "jb-due jb-miss", title: "Missing: " + j.deadline_missing.join(" and ") + " deadline" }, "No " + j.deadline_missing.join(" / ") + " date") : "",
         j.internal_date && !["Done", "Submitted"].includes(j.stage) ? el("span", { class: "jb-due " + (j.internal_left < 0 ? "jb-late" : j.internal_left <= 3 ? "jb-soon" : "jb-ok"), title: "Our internal date" }, j.internal_left < 0 ? "Internal date passed" : "Internal " + date(j.internal_date)) : "",
@@ -212,6 +220,7 @@
       promise,
       deadlines(j, run),
       el("div", { class: "jb-who" }, el("b", {}, "Done by: "), who),
+      data.finance ? costBox(j) : "",
       el("details", { class: "jb-steps-box", open: openSteps.has(j.id), ontoggle: ev => { if (ev.target.open) openSteps.add(j.id); else openSteps.delete(j.id); } },
         el("summary", {}, "Steps for this job (" + (j.steps || []).filter(t => t.done).length + " of " + (j.steps || []).length + ")"), el("div", { class: "jb-ck" }, stepsBox)),
       el("div", { class: "jb-grid" },

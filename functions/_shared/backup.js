@@ -73,6 +73,7 @@ const NAMES = [
   "SELECT d.filename AS f, d.title AS t, 'Partner ' || d.partner_id AS w FROM partner_case_docs d WHERE d.storage_key = ?",
   "SELECT d.filename AS f, d.kind AS t, 'Partner ' || d.partner_id AS w FROM partner_docs d WHERE d.storage_key = ?",
   "SELECT d.filename AS f, d.kind AS t, 'Associate ' || d.associate_id AS w FROM associate_docs d WHERE d.storage_key = ?",
+  "SELECT receipt_name AS f, supplier AS t, 'Expenses' AS w FROM expenses WHERE receipt_key = ?",
   "SELECT d.filename AS f, d.title AS t, 'Associate job ' || d.job_id AS w FROM associate_job_files d WHERE d.storage_key = ?",
 ];
 export async function filePart(env, pub, k) {

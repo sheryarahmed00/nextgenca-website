@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/portal.css?v=20261225d">
+<link rel="stylesheet" href="/css/portal.css?v=20261225e">
 <link rel="stylesheet" href="/css/associate.css?v=20261201a">
 <link rel="stylesheet" href="/css/partner.css?v=20261130c">
 <link rel="stylesheet" href="/css/enquiries.css?v=20261204b">
@@ -130,12 +130,18 @@
     </div>
 
     <div class="tab hide" id="tFinance">
+      <div class="hl-tabs fin-tabs" id="finSwitch"><button type="button" class="hl-tab" data-fin="finPL">Profit and loss</button><button type="button" class="hl-tab" data-fin="finExp">Expenses</button><button type="button" class="hl-tab" data-fin="finPay">Payments</button></div>
+      <div id="finMain" role="status"></div>
+      <div id="finPL" class="hide"></div>
+      <div id="finExp" class="hide"></div>
+      <div id="finPay" class="hide">
       <div id="finTop"></div>
       <div class="card hm-card"><div class="hm-top"><h2>Finance &amp; reconciliation</h2><button class="btn small line" type="button" id="finRefresh">Refresh</button></div><div id="finFigs"><p class="muted">Loading…</p></div></div>
       <div class="card" id="finListCard"><div class="hm-top"><h2 id="finTitle">All transactions</h2><button class="btn small line hide" type="button" id="finExport">Download CSV</button></div>
         <div class="fin-filters"><input id="finSearch" placeholder="Search name, invoice, reference, amount" aria-label="Search transactions"><span id="finDate"></span><select id="finClient" aria-label="Client"></select><select id="finMethod" aria-label="Payment method"></select></div>
         <div id="finMsg" role="status"></div><div id="finList"></div></div>
       <div class="hm-two"><div class="card"><h2>Synchronisation</h2><div id="finSync"></div></div><div class="card"><h2>Ledger against invoices</h2><div id="finCompare"></div></div></div>
+      </div>
     </div>
 
     <div class="tab hide" id="tOrders">
@@ -368,7 +374,8 @@
 <script src="/js/portal-common.js?v=20261224a"></script>
 <script src="/js/portal-dates.js?v=20261225a"></script>
 <script src="/js/portal-admin.js?v=20261225b"></script>
-<script src="/js/portal-finance.js?v=20261225a"></script>
+<script src="/js/portal-expenses.js?v=20261225a"></script>
+<script src="/js/portal-finance.js?v=20261225b"></script>
 <script src="/js/portal-dash.js?v=20261225b"></script>
 <script src="/js/portal-today.js?v=20261223a"></script>
 <script src="/js/passkey-ui.js?v=1"></script>
@@ -381,7 +388,7 @@
 <script src="/js/portal-contacts.js?v=20261202a"></script>
 <script src="/js/portal-chase.js?v=20261225b"></script>
 <script src="/js/portal-practice.js?v=20261223a"></script>
-<script src="/js/portal-jobs.js?v=20261225d"></script>
+<script src="/js/portal-jobs.js?v=20261225e"></script>
 <script src="/js/portal-chats.js?v=20261225a"></script>
 <script src="/js/portal-admin-push.js?v=20261203a"></script>
 <script src="/js/portal-enquiries.js?v=20261225c"></script>

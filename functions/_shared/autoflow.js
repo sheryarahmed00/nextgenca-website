@@ -7,7 +7,7 @@
 //   DIDIT_WORKFLOW_ID     text, the KYC workflow ID from Didit console
 import { startWorkWithDeadline } from "./reminders.js";
 import {
-  nowIso, gbp, sendEmail, audit, getSettings, renderLetter, sha256, nextInvoiceNumber, nextNumber, DEFAULT_LETTER, files, randomToken,
+  nowIso, gbp, sendEmail, audit, getSettings, bankOn, renderLetter, sha256, nextInvoiceNumber, nextNumber, DEFAULT_LETTER, files, randomToken,
 } from "./portal.js";
 
 // Creates the engagement letter, the invoice and the document checklist, then emails the client.
@@ -66,7 +66,7 @@ export async function sendAgreementAndInvoice(env, request, c, { service, period
   await audit(env, request, actor, idChecked ? "kyc_approved_and_agreement_sent" : "agreement_sent", `client#${c.id} ${service} ${gbp(pence)} ${number}${prepaid ? " (already paid)" : ""}`);
   if (signed && signed.text) {
     await sendEmail(env, c.email, prepaid ? "Your NextGen portal is ready" : "Your NextGen invoice is ready",
-      `Dear ${c.name},\n\n${idChecked ? "Thank you, your ID has been checked. " : ""}Thank you for signing the engagement letter for ${service}. ${prepaid ? "We have already received your payment, so you can upload your documents in your client portal now." : "Your invoice " + number + " (" + gbp(pence) + ") is ready in your client portal. You can pay by card, Apple Pay or Google Pay, then upload your documents."}\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nA copy of the signed letter is in the portal under Agreements.\n\nKind regards,\nNextGen Chartered Accountant`);
+      `Dear ${c.name},\n\n${idChecked ? "Thank you, your ID has been checked. " : ""}Thank you for signing the engagement letter for ${service}. ${prepaid ? "We have already received your payment, so you can upload your documents in your client portal now." : "Your invoice " + number + " (" + gbp(pence) + ") is ready in your client portal. You can pay by " + (bankOn(env, st) ? "bank transfer (0 charges), " : "") + "card, Apple Pay or Google Pay, then upload your documents."}\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nA copy of the signed letter is in the portal under Agreements.\n\nKind regards,\nNextGen Chartered Accountant`);
   } else
   await sendEmail(env, c.email, prepaid ? "Your NextGen agreement is ready to sign" : "Your NextGen agreement and invoice are ready",
     `Dear ${c.name},\n\n${idChecked ? "Thank you, your ID has been checked. " : ""}Your agreement${prepaid ? "" : " and invoice"} for ${service} (${gbp(pence)}) ${prepaid ? "is" : "are"} ready in your client portal.${prepaid ? " We have already received your payment, thank you (receipt: invoice " + number + ", paid)." : ""}\n\n1. Read and sign the agreement\n${prepaid ? "" : "2. Pay the invoice (" + number + ")\n"}${prepaid ? "2" : "3"}. Upload the documents on your checklist\n\nIt takes about 2 minutes on your phone: ${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);

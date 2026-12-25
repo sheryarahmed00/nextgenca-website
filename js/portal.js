@@ -322,10 +322,10 @@
     } else if (bank.pay_link) tiles.push(tile(["applepay", "googlepay", "visa"], "Card, Apple Pay or Google Pay", "Opens our payment page", { href: bank.pay_link, target: "_blank", rel: "noopener" }));
     if (bank.stripe_dd) tiles.push(tile("dd", "Direct Debit", df ? "Fee " + gbp(df) + " added · total " + gbp(inv.amount_pence + df) : "Pay from your bank account", { onclick: go("dd") }));
     else if (bank.dd_link) tiles.push(tile("dd", "Direct Debit", "Pay from your bank account", { href: bank.dd_link, target: "_blank", rel: "noopener" }));
-    if (bank.account_number) tiles.push(tile("bank", "Bank transfer", bank.biz_card_rate ? "No fee · cheapest way to pay" : "Use the details below", { onclick: () => { const d = document.getElementById("bankDetails" + inv.id); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); } }));
+    if (bank.account_number) tiles.push(tile("bank", "Bank transfer", "0 charges · you pay exactly " + gbp(inv.amount_pence), { onclick: () => { const d = document.getElementById("bankDetails" + inv.id); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); } }));
     if (tiles.length) opts.push(el("div", { class: "paytiles" }, tiles), payMsg);
     if (bank.account_number) {
-      opts.push(el("p", { class: "muted", style: "margin:8px 0 0" }, "Or pay by bank transfer:"));
+      opts.push(el("p", { class: "muted", style: "margin:8px 0 0" }, "Or pay by bank transfer (0 charges):"));
       opts.push(el("div", { class: "bank", id: "bankDetails" + inv.id },
         bank.account_name ? copyRow("Name", bank.account_name) : null,
         copyRow("Sort code", bank.sort_code), copyRow("Account", bank.account_number),

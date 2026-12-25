@@ -10,7 +10,7 @@ import { ensureDueSchema, runReminders, daysLeft, REMINDER_DAYS } from "../../_s
 import {
   json, bad, ensureSchema, sameOrigin, cleanEmail, cleanText, cleanDate, getSession, audit,
   checkUpload, sniffOk, downloadResponse, nowIso, sendEmail, storeUpload,
-  getSettings, renderLetter, sha256, nextInvoiceNumber, parsePence, gbp,
+  getSettings, bankOn, renderLetter, sha256, nextInvoiceNumber, parsePence, gbp,
   SERVICES, SERVICE_STATUSES, ORDER_STATUSES, DEFAULT_CHECKLIST, smartChecklist, addChecklist, DEFAULT_LETTER, files, randomToken, hmac, FIRM_DOC_TYPES, ensureDocExtras, nextCertRef,
   isAdminEmail, ensureClientNumbers } from "../../_shared/portal.js";
 import { splitYears, backfillKyc, activateFromInvite, sendAgreementAndInvoice, ensureKycTable, ensureQuoteTables, quoteEvent, nextQuoteNumber, expireQuotes, acceptedQuoteFor, closeQuote, invoiceFromQuote } from "../../_shared/autoflow.js";
@@ -1212,7 +1212,7 @@ async function sendQuoteEmail(env, q, token) {
     ? ["Quote and engagement letter: read both on the same page, then accept and sign in one go", idStep]
     : ["Form: confirm your details and accept the quote", idStep, "Engagement letter: read and sign it online"];
   if (q.no_kyc) steps.splice(1, 1);
-  if (!q.prepaid) steps.push("Payment: pay securely by card, Apple Pay or Google Pay");
+  if (!q.prepaid) steps.push("Payment: pay securely by card, Apple Pay or Google Pay" + (bankOn(env, await getSettings(env)) ? ", or by bank transfer with 0 charges" : ""));
   await sendEmail(env, q.email, `Your quote from NextGen Chartered Accountant (${q.number})`,
     `Dear ${q.name},\n\nThank you for speaking with us. Here is your quote:\n\nService: ${q.service}${q.period ? " (" + q.period + ")" : ""}\nFee: ${gbp(q.fee_pence)} (NextGen is not VAT registered, so no VAT is added)${q.prepaid ? "\nPayment: already received, thank you" : ""}\n${q.scope ? "\nWhat is included:\n" + q.scope + "\n" : ""}\nValid until: ${until}\n${q.with_letter ? "\nYour engagement letter comes with this quote: you can read the terms on the same page before you accept, and sign both at once.\n" : ""}\nTo get started, open this link:\n${site}/portal?quote=${token}\n\nIt takes a few minutes on your phone, in ${["", "one", "two", "three", "four"][steps.length]} steps:\n${list(steps)}\n\nAfter that you can upload your documents securely in the portal.\n\n${sign}`);
 }

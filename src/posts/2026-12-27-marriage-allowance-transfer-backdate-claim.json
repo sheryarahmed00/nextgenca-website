@@ -1,0 +1,39 @@
+{
+  "slug": "marriage-allowance-transfer-1260-backdate-claim-self-assessment",
+  "date": "2026-12-27",
+  "sort": "2026-12-27",
+  "label": "Guide · December 2026",
+  "title": "Marriage Allowance: transfer £1,260 of your Personal Allowance and backdate your claim",
+  "summary": "If one of you earns less than the Personal Allowance and the other is a basic rate taxpayer, Marriage Allowance can cut the couple's tax by up to £252 a year, and claims can be backdated to 6 April 2022. Here is who qualifies, how to apply, how it works with Self Assessment and when you must cancel it.",
+  "tags": [
+    "Marriage Allowance",
+    "Personal Allowance",
+    "Self Assessment",
+    "Income Tax",
+    "Tax relief"
+  ],
+  "body": "<p>Marriage Allowance is one of the simplest tax reliefs available. With Self Assessment returns due by 31 January 2027, now is a good time to check whether you qualify and whether you missed out in earlier years.</p><h2>What Marriage Allowance is</h2><p>GOV.UK explains that Marriage Allowance lets you transfer £1,260 of your Personal Allowance to your husband, wife or civil partner. This reduces their tax by up to £252 in the tax year (6 April to 5 April the next year).</p><p>GOV.UK gives this example: the lower earner has an income of £11,500 and their partner earns £20,000. After claiming, the lower earner's Personal Allowance becomes £11,310, the partner's taxable income is reduced by £1,260, and the couple saves £214 in tax.</p><h2>Who can claim</h2><p>To benefit as a couple, GOV.UK says:</p><ul><li>you must be <b>married or in a civil partnership</b>. You cannot claim if you live together but are not married or in a civil partnership</li><li>the <b>lower earner</b> must normally have an income below their Personal Allowance, usually £12,570, or not pay Income Tax</li><li>the <b>higher earner</b> must pay Income Tax at the basic rate, which usually means an income between £12,571 and £50,270 before Marriage Allowance</li><li>in <b>Scotland</b>, the higher earner must pay the starter, basic or intermediate rate, which usually means an income between £12,571 and £43,662</li></ul><p>A pension or living abroad does not stop you claiming if you get a Personal Allowance. If either of you was born before 6 April 1935, GOV.UK says you might benefit more from Married Couple's Allowance instead. You cannot get both at the same time.</p><p>If you have other income such as dividends, savings interest or job benefits, GOV.UK suggests checking with HMRC's benefit calculator or the Income Tax helpline first.</p><h2>Backdating to 6 April 2022</h2><p>According to GOV.UK, you can backdate your claim to 6 April 2022 (the 2022 to 2023 tax year) for any years you were eligible.</p><p>Backdated claims are made by post using form MATCF. HMRC says any other postal claims will not be accepted. The postal address is on page 3 of the form. If your partner has died since 5 April 2022, you can still claim by phoning the Income Tax helpline.</p><h2>How to apply</h2><ul><li><b>Online:</b> the quickest way if you are not backdating and you are not registered for Self Assessment. If you both only have wages, the lower earner claims.</li><li><b>By post:</b> on form MATCF, which you must use if you want to backdate.</li><li><b>Through Self Assessment:</b> if you are registered for Self Assessment, the person transferring the allowance fills in the Marriage Allowance section of their return. The person receiving it leaves that section blank. If you both file returns, the person transferring should file at least 3 days before their partner.</li></ul><p>HMRC applies the transfer through tax codes (this can take up to 2 months) or when the return is sent. A tax code ending in <b>M</b> means you are receiving the allowance and one ending in <b>N</b> means you are transferring it. If your code already ends in N or M, you do not need to complete the section on your return.</p><h2>It renews automatically, so cancel when things change</h2><p>The allowance transfers automatically every year until you cancel it. You must cancel if you divorce, dissolve your civil partnership or legally separate, or if your income changes so you are no longer eligible. Leaving the Self Assessment section blank does not cancel it.</p><p>You can cancel online or by calling HMRC's Marriage Allowance enquiries line on 0300 200 3300 (Monday to Friday, 8am to 6pm). If you cancel because your income has changed, the allowance runs until 5 April. If you cancel because the relationship has ended, the change may be backdated to 6 April, which can leave one of you with tax to pay.</p><h2>What to do now</h2><p>Check both incomes for each year since 2022 to 2023. If you file a Self Assessment return, make sure the Marriage Allowance section is right before 31 January 2027. If dividends, rental income or a change in circumstances are involved, we can check the figures and make the claim for you.</p>",
+  "sources": [
+    {
+      "title": "Marriage Allowance: how it works (GOV.UK)",
+      "url": "https://www.gov.uk/marriage-allowance"
+    },
+    {
+      "title": "Marriage Allowance: how to apply (GOV.UK)",
+      "url": "https://www.gov.uk/marriage-allowance/how-to-apply"
+    },
+    {
+      "title": "Marriage Allowance: if your circumstances change (GOV.UK)",
+      "url": "https://www.gov.uk/marriage-allowance/if-your-circumstances-change"
+    },
+    {
+      "title": "Apply for Marriage Allowance by post (GOV.UK)",
+      "url": "https://www.gov.uk/guidance/apply-for-marriage-allowance-by-post"
+    }
+  ],
+  "related": [
+    "self-assessment-tax-return",
+    "director-salary-and-dividends",
+    "hmrc-letters-and-penalties"
+  ]
+}

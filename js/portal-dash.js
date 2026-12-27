@@ -28,13 +28,23 @@
       el("div", { class: "hm-top" }, el("h2", {}, d.title), el("span", { class: "row", style: "gap:8px;flex-wrap:wrap" }, df.node, el("button", { class: "btn small line", type: "button", onclick: () => $("homeList").classList.add("hide") }, "Close"))),
       chips.length ? el("div", { class: "hl-tabs" }, chips.map(([k, l]) => el("button", { type: "button", class: "hl-tab" + (listState === k ? " on" : ""), onclick: () => { listState = k; drawList(); } }, l + " " + (k === "new" ? inDate.filter(x => x.fresh).length : k === "review" ? inDate.filter(x => x.review).length : k ? inDate.filter(x => x.state === k).length : inDate.length)))) : "",
       el("p", { class: "muted" }, plural(rows.length, "record") + (sum ? " · " + gbp(sum) : "")),
-      rows.length ? el("div", { class: "hm-rows" }, rows.slice(0, 200).map(x => (x.review ? P_ID : line)(x, x.title, x.sub, x.amount ? gbp(x.amount) : "", x.fresh ? "New" : ""))) : el("p", { class: "muted" }, "Nothing in these dates."),
+      rows.length && d.title === "Recent activity" ? grouped(rows.slice(0, 200)) : rows.length ? el("div", { class: "hm-rows" }, rows.slice(0, 200).map(x => (x.review ? P_ID : line)(x, x.title, x.sub, x.amount ? gbp(x.amount) : "", x.fresh ? "New" : ""))) : el("p", { class: "muted" }, "Nothing in these dates."),
       rows.length > 200 ? el("p", { class: "muted" }, "Showing the latest 200. Choose dates to see older ones.") : "");
   }
   // one line: who, what, when. The whole line opens the client.
   const line = (x, what, sub, right, flag) => el("button", { type: "button", class: "hm-row", disabled: !x.client_id, onclick: () => client(x.client_id, x.pane) },
     el("span", { class: "hm-main" }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.name || "No name", flag ? el("span", { class: "hm-new" }, flag) : null), el("span", {}, what), sub ? el("small", { class: "muted" }, sub) : null),
     el("span", { class: "hm-when" }, right ? el("b", {}, right) : null, el("small", {}, when(x.at))));
+
+  // everything one client did, under their name once. Newest client first; three lines, the rest on a press.
+  const grouped = items => {
+    const G = new Map(); for (const x of items) { const k = x.client_id ? "c" + x.client_id : "n" + (x.name || ""); if (!G.has(k)) G.set(k, []); G.get(k).push(x); }
+    return el("div", { class: "hm-rows" }, [...G.values()].map(r => {
+      const x = r[0], one = y => el("li", {}, el("span", {}, y.title, y.sub ? el("small", { class: "muted" }, " " + y.sub) : null), el("small", { class: "hm-t" }, when(y.at))), ul = el("ul", { class: "hm-acts" }, r.slice(0, 3).map(one));
+      return el("div", { class: "hm-group" }, el("button", { type: "button", class: "hm-row", disabled: !x.client_id, onclick: () => client(x.client_id, x.pane) }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.name || "No name"), r.length > 1 ? el("small", { class: "muted" }, plural(r.length, "update")) : null), ul,
+        r.length > 3 ? el("button", { type: "button", class: "linkbtn hm-more", onclick: ev => { ul.append(...r.slice(3).map(one)); ev.currentTarget.remove(); } }, "Show " + (r.length - 3) + " more") : null);
+    }));
+  };
 
   // an ID waiting for a person: the row opens the photos with Approve and Reject right under it
   const P_ID = (x, what, sub) => {
@@ -50,10 +60,11 @@
     const f = d.figures, m = x => x.p ? gbp(x.p) : "";
     const fig = (n, label, sub, fn, hot) => el("button", { type: "button", class: "hm-fig" + (hot ? " hot" : ""), onclick: fn }, el("b", {}, String(n)), el("span", {}, label), el("small", {}, sub || "\u00a0"));
     $("homeToday").replaceChildren(
-      fig(f.enquiries, "New enquiries", "", () => go("tEnquiries", { date: "today" })),
+      fig(f.enquiries.n, "New enquiries", f.enquiries.from.map(([s, n]) => s + " " + n).join(" · "), () => go("tCrm", { view: "today_new" })),
       fig(f.quotes.n, "Quotes sent", m(f.quotes), () => go("tQuotes", { date: "today", view: "all" })),
       fig(f.accepted.n, "Quotes accepted", m(f.accepted), () => openList("accepted", "today")),
       fig(f.payments.n, "Payments received", m(f.payments), () => openList("payments", "today")));
+    $("homeAdd").onclick = () => go("tCrm", { add: true });
     $("homeNow").replaceChildren(
       fig(f.messages.n, "Unread messages", f.messages.c ? "from " + plural(f.messages.c, "client") : "", () => tab("tChats"), f.messages.n),
       fig(f.docs.n, "New documents", f.docs.c ? "from " + plural(f.docs.c, "client") : "", () => openList("docs", "", f.docs.n ? "new" : ""), f.docs.n),
@@ -69,7 +80,7 @@
     const todo = d.todo.slice(0, 6).map(x => el("div", { class: "td-item" }, el("span", { class: "td-txt" }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.name), el("span", { class: "td-what" }, x.title), el("small", {}, x.sub + " · " + when(x.at))),
       el("span", { class: "td-act" }, el("button", { class: "btn small line", type: "button", onclick: () => ["id", "id_review"].includes(x.type) ? document.dispatchEvent(new CustomEvent("check-id", { detail: x.client_id })) : tab("tSignups") }, ["id", "id_review"].includes(x.type) ? "Check ID" : "Deal with it"))));
     $("homeNeed").replaceChildren(...(need.length + todo.length ? [el("div", { class: "td-list" }, need, todo), d.todo.length > 6 ? el("button", { class: "linkbtn", type: "button", onclick: () => tab("tSignups") }, "See all " + d.todo.length + " in To do") : ""] : [el("p", { class: "td-clear" }, "Nothing waiting. All clear.")]));
-    $("homeRecent").replaceChildren(...(d.recent.length ? [el("div", { class: "hm-rows" }, d.recent.map(e => line(e, e.text, [e.by, e.service].filter(Boolean).join(" · ")))), el("button", { class: "linkbtn", type: "button", onclick: () => openList("activity") }, "See more activity")] : [el("p", { class: "muted" }, "Nothing yet.")]));
+    $("homeRecent").replaceChildren(...(d.recent.length ? [grouped(d.recent.map(e => ({ ...e, title: e.text, sub: [e.by, e.service].filter(Boolean).join(" · ") }))), el("button", { class: "linkbtn", type: "button", onclick: () => openList("activity") }, "See more activity")] : [el("p", { class: "muted" }, "Nothing yet.")]));
   }
   async function load() {
     try { draw(await api("/api/admin/home")); loaded = true; } catch (e) { $("homeToday").replaceChildren(el("p", { class: "msg err" }, e.message)); }

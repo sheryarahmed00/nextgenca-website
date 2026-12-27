@@ -202,6 +202,11 @@ export async function homeList(env, what) {
   const rows = (await env.DB.prepare(l[1] + " ORDER BY at DESC LIMIT 500").all()).results;
   return { title: l[0], items: rows.map(x => ({ client_id: x.client_id, name: x.name, client_no: x.client_no, at: x.at, ...l[2](x) })) };
 }
+// the clients with the latest activity, each with their own last few lines (the page puts them under one name)
+export const whose = e => (e.client_id ? "c" + e.client_id : "n" + (e.name || ""));
+function byClient(ev, clients, lines) {
+  const n = new Map(); return ev.filter(e => { const k = whose(e); if (!n.has(k)) { if (n.size >= clients) return false; n.set(k, 0); } n.set(k, n.get(k) + 1); return n.get(k) <= lines; });
+}
 export async function home(env, jobs) {
   await ensureActivity(env);
   const one = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).first()) || {}; } catch (e) { console.log("home", e && e.message); return {}; } };
@@ -221,6 +226,14 @@ export async function home(env, jobs) {
     env.DB.prepare("SELECT a.at, a.detail FROM audit a WHERE a.action = 'card_refused' AND a.at >= ? ORDER BY a.id DESC LIMIT 20").bind(week).all().then(r => r.results).catch(() => []),
     todoList(env), events(env), kycList(env),
   ]);
+  // new enquiries from everywhere (website, both mailboxes, WhatsApp and the rest): the same records the CRM opens. A form that arrived a moment ago is counted before the CRM has it.
+  let newEnq = { n: enq.n || 0, from: enq.n ? [["Website", enq.n]] : [] };
+  try {
+    const rows = (await env.DB.prepare("SELECT source, COUNT(*) AS n FROM crm_leads WHERE created_at >= ? AND created_at < ? AND merged_into IS NULL AND test = 0 AND stage != 'Spam / Irrelevant' GROUP BY source").bind(day, next).all()).results;
+    const just = (await one("SELECT COUNT(*) AS n FROM enquiries e WHERE form_at >= ? AND form_at < ? AND COALESCE(status,'') != 'Not a lead' AND NOT EXISTS (SELECT 1 FROM crm_leads l WHERE l.email = e.email)", day, next)).n || 0;
+    const by = {}; for (const r of rows) { const k = /Gmail$/.test(r.source) ? "Email" : r.source; by[k] = (by[k] || 0) + r.n; } if (just) by.Website = (by.Website || 0) + just;
+    newEnq = { n: Object.values(by).reduce((t, v) => t + v, 0), from: Object.entries(by).sort((a, b) => b[1] - a[1]) };
+  } catch (e) { /* the CRM has not been opened yet: website forms only */ }
   const idTodo = todo.items.filter(x => ["id", "id_review"].includes(x.type)).length;
   const open = jobs.filter(j => j.stage !== "Done"), done = jobs.filter(j => j.stage === "Done" && s0(j.done_at) >= week.slice(0, 10));
   // things that need a person, beyond the To do list itself
@@ -235,10 +248,10 @@ export async function home(env, jobs) {
   return {
     now: nowIso(),
     figures: {
-      enquiries: enq.n || 0, quotes: { n: qs.n || 0, p: qs.p || 0 }, accepted: { n: qa.n || 0, p: qa.p || 0 }, payments: { n: pay.n || 0, p: pay.p || 0 },
+      enquiries: newEnq, quotes: { n: qs.n || 0, p: qs.p || 0 }, accepted: { n: qa.n || 0, p: qa.p || 0 }, payments: { n: pay.n || 0, p: pay.p || 0 },
       unpaid: { n: due.n || 0, p: due.p || 0 }, pending: { n: pend.n || 0, p: pend.p || 0 }, messages: { n: msg.n || 0, c: msg.c || 0 }, docs: { n: docs.n || 0, c: docs.c || 0 },
       kyc: Math.max(idTodo, kyc.filter(k => k.review).length), approvals: appr.n || 0, active: open.length, done: done.length,
     },
-    todo: todo.items, need, recent: ev.slice(0, 12).map(({ at, kind, side, by, text, client_id, name, client_no, service }) => ({ at, kind, side, by, text, client_id, name, client_no, service })),
+    todo: todo.items, need, recent: byClient(ev, 8, 15).map(({ at, kind, side, by, text, client_id, name, client_no, service }) => ({ at, kind, side, by, text, client_id, name, client_no, service })),
   };
 }

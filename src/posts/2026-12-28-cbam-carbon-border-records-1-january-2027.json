@@ -1,0 +1,39 @@
+{
+  "slug": "carbon-border-adjustment-mechanism-cbam-records-from-1-january-2027",
+  "date": "2026-12-28",
+  "sort": "2026-12-16",
+  "label": "HMRC update · 16 December 2026",
+  "title": "Importing steel, aluminium, cement, fertiliser or hydrogen? Keep CBAM records from 1 January 2027",
+  "summary": "The UK Carbon Border Adjustment Mechanism starts on 1 January 2027. From that date, businesses importing goods in five sectors must keep records of what they import, even before registration opens on 1 January 2028. Here is who it affects, what to record and the £50,000 threshold.",
+  "tags": [
+    "CBAM",
+    "Imports",
+    "Record keeping",
+    "Small business",
+    "HMRC"
+  ],
+  "body": "<p>HMRC's December Agent Update (issue 150, published 16 December 2026) reminds businesses that the UK Carbon Border Adjustment Mechanism, or CBAM, starts on <b>1 January 2027</b>. HMRC updated its record keeping guidance on 15 December 2026. The record keeping duty starts a year before anyone has to register.</p><h2>What CBAM is</h2><p>CBAM is a charge on certain imported goods, linked to the carbon emissions involved in making them. HMRC's policy summary says it applies to goods imported into the UK on or after 1 January 2027, across the whole UK including Northern Ireland. It covers five sectors:</p><ul><li>aluminium</li><li>cement</li><li>fertiliser</li><li>hydrogen</li><li>iron and steel</li></ul><p>Only the specific commodity codes listed by HMRC are in scope, and some scrap codes in the aluminium and iron and steel sectors are excluded. So the first step is to check the commodity codes on your import declarations against HMRC's list of goods in scope.</p><h2>Who is affected</h2><p>The person liable is the importer, meaning the person in whose name the customs declaration is made. HMRC says non-business importers are not liable and goods of UK origin are not in scope.</p><p>Registration is based on a threshold of <b>£50,000</b> of CBAM goods imported, or expected to be imported, over 12 months. HMRC says registration opens on <b>1 January 2028</b>. If you become liable before then, you must keep records of all the CBAM goods you import so you can register later.</p><h2>Records must be kept from 1 January 2027, even if you are not liable</h2><p>This is the point many small importers could miss. HMRC's guidance says that from 1 January 2027 you must keep records of the CBAM goods you import even if you are not liable. For each good, HMRC lists:</p><ul><li>the 8-digit commodity code and a description</li><li>the tax point date, which is usually when the good is imported and becomes liable to import duty, or when it enters the UK if no duty applies</li><li>its value</li><li>its weight, as net mass in kilograms excluding packaging</li><li>proof of origin</li><li>evidence for any exemption you rely on</li></ul><p>To register in 2028 you will also need 12-month weight estimates for each sector, with evidence of how you worked them out. Keeping clean records from the first import of 2027 will make that much easier.</p><h2>Goods from the EU, EEA and Switzerland</h2><p>HMRC says goods originating in the EU, EEA or Switzerland are exempt from 1 January 2027. The exemption depends on where the goods were made, not the country they were shipped from. It will be legislated later and apply retrospectively, so HMRC says you should keep records in the meantime. These goods do not count towards the £50,000 registration threshold.</p><p>Other exemptions HMRC mentions include goods for private use, returned goods relief where goods are reimported unaltered within 3 years, and temporary admission with full duty relief. Keep evidence for each one.</p><h2>How long to keep records, and the penalty</h2><p>HMRC's guidance says CBAM records must be kept for 6 years from the later of the date they were created or the end of the accounting period. There is a <b>fixed penalty of £500</b> for not keeping CBAM records, and separate penalties can apply if you do not provide information when HMRC asks. HMRC may also charge a penalty for failing to register on time.</p><h2>What to do now</h2><ul><li>Look at your recent import declarations and check whether any commodity codes are in HMRC's list of CBAM goods.</li><li>If they are, set up a simple log for 2027 imports with the details above, and ask suppliers for origin evidence and emissions data.</li><li>Estimate your yearly value of CBAM goods to see whether you are likely to pass £50,000.</li><li>Ask your customs agent or freight forwarder how they will show CBAM goods on your declarations.</li></ul><p>If you import goods in these sectors and would like help setting up your records or working out whether you will need to register, we can help.</p>",
+  "sources": [
+    {
+      "title": "Keeping records for Carbon Border Adjustment Mechanism (CBAM) (HMRC, updated 15 December 2026)",
+      "url": "https://www.gov.uk/guidance/keeping-records-for-carbon-border-adjustment-mechanism-cbam"
+    },
+    {
+      "title": "Check if you'll need to register for Carbon Border Adjustment Mechanism (CBAM) (HMRC)",
+      "url": "https://www.gov.uk/government/collections/check-if-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam"
+    },
+    {
+      "title": "Carbon Border Adjustment Mechanism (CBAM): policy summary (HMRC, updated 17 December 2026)",
+      "url": "https://www.gov.uk/government/publications/carbon-border-adjustment-mechanism-cbam-policy-summary/carbon-border-adjustment-mechanism-cbam-policy-summary"
+    },
+    {
+      "title": "Issue 150 of Agent Update (HMRC, 16 December 2026)",
+      "url": "https://www.gov.uk/government/publications/agent-update-issue-150/issue-150-of-agent-update"
+    }
+  ],
+  "related": [
+    "bookkeeping-and-vat",
+    "small-business-accounting",
+    "hmrc-registrations"
+  ]
+}

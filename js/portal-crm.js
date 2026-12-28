@@ -43,7 +43,7 @@
   const fig = (k, money) => { const v = D.views[k]; return el("button", { type: "button", "data-fig": k, class: "hm-fig" + (["unanswered", "waiting", "overdue", "due", "dups", "again", "later", "silent_quotes"].includes(k) && v.n ? " hot" : ""), onclick: () => (k === "calls" ? (tab = "calls", draw()) : show(k)) }, el("b", {}, money ? gbp(v.p) : String(v.n)), el("span", {}, FIG[k]), el("small", {}, money ? pl(v.n, "client") : v.p && k !== "calls" ? gbp(v.p) : "\u00a0")); };
   const S = {
     over(b) {
-      b.append(el("div", { class: "card" }, el("div", { class: "hm-top" }, el("h2", {}, "Today"), btn("+ Add an enquiry", () => { tab = "add"; draw(); }, "gold")), el("div", { class: "hm-figs" }, ["today_new", "unanswered", "due", "calls", "quoted", "converted"].map(k => fig(k)), fig("revenue", 1))),
+      b.append(el("div", { class: "card" }, el("div", { class: "hm-top" }, el("h2", {}, "Today"), el("span", { class: "row", style: "gap:8px;flex-wrap:wrap" }, btn("Update from WhatsApp", () => { tab = "wa"; draw(); }, "gold"), btn("+ Add an enquiry", () => { tab = "add"; draw(); }))), el("div", { class: "hm-figs" }, ["today_new", "unanswered", "due", "calls", "quoted", "converted"].map(k => fig(k)), fig("revenue", 1))),
         el("div", { class: "card" }, el("h2", {}, "Pipeline"), el("div", { class: "hm-figs" }, fig("active"), el("button", { type: "button", "data-fig": "value", class: "hm-fig", onclick: () => show("active") }, el("b", {}, gbp(D.views.active.p)), el("span", {}, "Possible business"), el("small", {}, "active opportunities")), ["open_quotes", "waiting", "onboarding", "payment", "overdue", "lost"].map(k => fig(k)))),
         el("div", { class: "card" }, el("h2", {}, "To look at"), ["silent_quotes", "later", "again", "dups"].some(k => D.views[k].n) ? el("div", { class: "hm-figs" }, ["silent_quotes", "later", "again", "dups"].filter(k => D.views[k].n).map(k => fig(k))) : el("p", { class: "muted" }, "Nothing special."), D.old ? el("p", {}, D.old + " older records are not in the CRM yet. ", btn("Look at them", () => { tab = "old"; draw(); })) : null),
         el("div", { class: "card" }, el("h2", {}, "Every stage"), el("div", { class: "crm-bars" }, D.stages.map(s => { const m = Math.max(1, ...D.stages.map(x => x.n)); return el("button", { type: "button", onclick: () => { show(""); F.stage.value = s.stage; draw(); } }, el("span", {}, s.stage), el("i", { "aria-hidden": "true" }, el("i", { style: "width:" + Math.round((s.n / m) * 100) + "%" })), el("b", {}, String(s.n)), el("small", {}, gbp(s.p))); }))));
@@ -75,6 +75,7 @@
     old(b) { const box = el("div", {}, el("p", { class: "muted" }, "Loading…")); b.append(el("div", { class: "card", id: "crmOld" }, el("h2", {}, "Older records"), el("p", { class: "muted" }, "These are from before the CRM. Each has a suggested stage. Nothing is added until you press a button, and adding them sends nothing and starts no old reminders."), box)); api("/api/admin/crm/history").then(r => { H = r.items; old(box); }).catch(e => msg(box, e.message)); },
     add(b) { b.append(addForm()); },
     rules(b) { b.append(rulesForm()); },
+    wa(b) { window.P.crmWhatsApp(b, C); },
   };
   const enq = email => { document.querySelector('[data-tab="tEnquiries"]').click(); const q = $("enqSearch"); q.value = email; q.dispatchEvent(new Event("input")); };
   async function step(ev, l, body) { const k = ev.currentTarget; k.disabled = true; try { await api("/api/admin/crm/followups/" + l.next.id, { method: "PUT", body }); await load(); } catch (e) { alert(e.message); k.disabled = false; } }
@@ -119,14 +120,14 @@
     if (openId && R) window.P.crmRecord(b, R, C); else { R = null; S[tab](b); } root.replaceChildren(b); const n = D.views.waiting.n + D.leads.filter(l => !l.test && !l.wait && l.next && T(l.next.due_at) <= Date.now()).length; $("crmCount").textContent = n ? "(" + n + ")" : "";
   }
   // opened from Home: straight to today's enquiries, or to the short form for a new one
-  let want = null; const go2 = () => { const w = want; want = null; openId = 0; if (w.view) return show(w.view); tab = "add"; draw(); };
+  let want = null; const go2 = () => { const w = want; want = null; openId = 0; if (w.view) return show(w.view); tab = w.add === "wa" ? "wa" : "add"; draw(); };
   async function load(quiet) { if (!D) $("crmTabs").replaceChildren(); try { D = await api("/api/admin/crm"); if (!F.stage) filters(); if (openId) R = await api("/api/admin/crm/leads/" + openId); if (want) go2(); else if (!quiet) draw(); } catch (e) { if (!D) msg($("crmMain"), e.message); else if (!quiet) alert(e.message); } }
   async function open(id, stage) { openId = id; R = null; $("crmMain").replaceChildren(el("p", { class: "muted" }, "Loading…")); try { R = await api("/api/admin/crm/leads/" + id); R.want = stage; draw(); $("tCrm").scrollIntoView({ block: "start" }); } catch (e) { openId = 0; alert(e.message); draw(); } }
-  const C = { btn, sel, field, input, area, localIn, iso, gbp, wait, name, first, tag, state, callRow, enq, T, pl, get D() { return D; }, reload: () => load(), open, back: () => { openId = 0; load(); } };
+  const C = { btn, sel, field, input, area, localIn, iso, gbp, wait, name, first, tag, state, callRow, enq, T, pl, get D() { return D; }, reload: () => load(), open, back: () => { openId = 0; load(); }, load, go: t => { tab = t; view = ""; openId = 0; draw(); } };
   // the number on the tab, once somebody is logged in
   const first1 = setInterval(() => { if ($("app").classList.contains("hide")) return; clearInterval(first1); setTimeout(() => { if (!D) load(); }, 1200); }, 500);
   document.querySelector('[data-tab="tCrm"]').addEventListener("click", () => load());
   // a refresh never wipes what somebody is typing
-  document.addEventListener("admin-refresh", () => { const a = document.activeElement; if (!D || $("tCrm").classList.contains("hide") || openId || ["add", "rules"].includes(tab) || (a && $("tCrm").contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; load(); });
+  document.addEventListener("admin-refresh", () => { const a = document.activeElement; if (!D || $("tCrm").classList.contains("hide") || openId || ["add", "rules", "wa"].includes(tab) || (a && $("tCrm").contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; load(); });
   document.addEventListener("admin-show", e => { if (e.detail.tab !== "tCrm") return; if (e.detail.lead) return open(e.detail.lead); if (e.detail.view || e.detail.add) { want = e.detail; if (D) go2(); } });
 })();

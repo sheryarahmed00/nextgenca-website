@@ -21,6 +21,20 @@ export async function aiRun(env, system, user) {
   throw last || new Error("The AI gave no answer.");
 }
 
+// Reading a picture. Only models that can see.
+const SEE = ["@cf/google/gemma-4-26b-a4b-it", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
+export async function aiSee(env, system, user, image) {
+  if (env.AI_TEST_URL) { const r = await fetch(env.AI_TEST_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ system, user, image }) }); return (await r.json()).response; }
+  let last; const messages = [{ role: "system", content: system }, { role: "user", content: [{ type: "text", text: user }, { type: "image_url", image_url: { url: image } }] }];
+  for (const model of SEE) for (const extra of [{ chat_template_kwargs: { enable_thinking: false } }, {}]) {
+    try {
+      const r = await env.AI.run(model, { messages, max_tokens: 1800, temperature: 0, ...extra }), text = typeof r === "string" ? r : r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || "";
+      if (String(text).trim()) return String(text); last = new Error(model + ": empty answer");
+    } catch (e) { last = new Error(model + ": " + (e && e.message || e)); console.log("ai picture failed", last.message); }
+  }
+  throw last || new Error("The AI gave no answer.");
+}
+
 // A client must never get a price from the AI: any sentence with an amount is taken out of the draft.
 function stripPrices(text) {
   const out = text.split(/\n/).map(line => line.split(/(?<=[.!?])\s+/).filter(sn => !/£\s?\d|\b\d+\s?(gbp|pounds)\b/i.test(sn)).join(" ")).join("\n").replace(/\n{3,}/g, "\n\n").trim();

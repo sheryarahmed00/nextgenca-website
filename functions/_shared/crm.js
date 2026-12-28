@@ -1,7 +1,7 @@
 // CRM: one record per piece of possible business (not per person), on top of what the portal already has.
 // Emails, website forms, calls, quotes, invoices and clients stay where they are; this file reads them and works out where each
 // opportunity stands. Nothing here writes to a client: follow-ups are drafts, and only a staff member sends them.
-import { nowIso, cleanText, ensureDocExtras } from "./portal.js";
+import { nowIso, cleanText, ensureDocExtras, ensureClientNumbers } from "./portal.js";
 import { ensureEnquirySchema, needsReply, isAutomatic, waitingSince } from "./enquiries.js";
 import { ensureQuoteTables, expireQuotes } from "./autoflow.js";
 import { ensureChat } from "./chat.js";
@@ -22,7 +22,7 @@ let ready = false;
 export async function ensureCrm(env) {
   if (ready) return;
   if (await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE name = 'crm_lead_del'").first()) { ready = true; return; }
-  await ensureEnquirySchema(env); await ensureQuoteTables(env); await ensureChat(env); await ensureDocExtras(env);
+  await ensureEnquirySchema(env); await ensureQuoteTables(env); await ensureChat(env); await ensureDocExtras(env); await ensureClientNumbers(env);
   const T = s => env.DB.prepare("CREATE TABLE IF NOT EXISTS " + s), X = s => env.DB.prepare("CREATE INDEX IF NOT EXISTS " + s);
   await env.DB.batch([
     T(`crm_leads (id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL UNIQUE, email TEXT, phone TEXT, name TEXT, company TEXT, source TEXT NOT NULL, service TEXT, about TEXT, assigned TEXT, value_pence INTEGER, tz TEXT,

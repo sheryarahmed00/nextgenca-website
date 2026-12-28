@@ -41,7 +41,7 @@
     const G = new Map(); for (const x of items) { const k = x.client_id ? "c" + x.client_id : "n" + (x.name || ""); if (!G.has(k)) G.set(k, []); G.get(k).push(x); }
     return el("div", { class: "hm-rows" }, [...G.values()].map(r => {
       const x = r[0], one = y => el("li", {}, el("span", {}, y.title, y.sub ? el("small", { class: "muted" }, " " + y.sub) : null), el("small", { class: "hm-t" }, when(y.at))), ul = el("ul", { class: "hm-acts" }, r.slice(0, 3).map(one));
-      return el("div", { class: "hm-group" }, el("button", { type: "button", class: "hm-row", disabled: !x.client_id, onclick: () => client(x.client_id, x.pane) }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.name || "No name"), r.length > 1 ? el("small", { class: "muted" }, plural(r.length, "update")) : null), ul,
+      return el("div", { class: "hm-group" }, el("button", { type: "button", class: "hm-row", disabled: !x.client_id, onclick: () => client(x.client_id, x.pane) }, el("b", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.name || "No name"), r.length > 1 ? el("small", { class: "muted" }, (r.length >= 15 ? "15+ updates" : plural(r.length, "update"))) : null), ul,
         r.length > 3 ? el("button", { type: "button", class: "linkbtn hm-more", onclick: ev => { ul.append(...r.slice(3).map(one)); ev.currentTarget.remove(); } }, "Show " + (r.length - 3) + " more") : null);
     }));
   };
@@ -64,7 +64,7 @@
       fig(f.quotes.n, "Quotes sent", m(f.quotes), () => go("tQuotes", { date: "today", view: "all" })),
       fig(f.accepted.n, "Quotes accepted", m(f.accepted), () => openList("accepted", "today")),
       fig(f.payments.n, "Payments received", m(f.payments), () => openList("payments", "today")));
-    $("homeAdd").onclick = () => go("tCrm", { add: true });
+    $("homeAdd").onclick = () => go("tCrm", { add: true }); $("homeWa").onclick = () => go("tCrm", { add: "wa" });
     $("homeNow").replaceChildren(
       fig(f.messages.n, "Unread messages", f.messages.c ? "from " + plural(f.messages.c, "client") : "", () => tab("tChats"), f.messages.n),
       fig(f.docs.n, "New documents", f.docs.c ? "from " + plural(f.docs.c, "client") : "", () => openList("docs", "", f.docs.n ? "new" : ""), f.docs.n),

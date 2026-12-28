@@ -3,6 +3,7 @@ import { json, bad, audit, nowIso, cleanText, cleanEmail, parsePence, SERVICES }
 import { MAILBOXES, enqBody, isAutomatic } from "./enquiries.js";
 import { crm, ensureCrm, addLeads, leadFrom, event, standing, alerts, rules, phoneKey, coKey, isTest, SOURCES, STAGES, CLOSED, PEOPLE, LOST_WHY, KINDS, RULES, WON, HOLD, LOST, SPAM, PAY, ONBOARD, ACCEPTED, QUOTED, NEW, BOOKED } from "./crm.js";
 import { ukDate, ukDayStart, nextOpen, isWorkDay } from "./crm-time.js";
+import { waApi } from "./crm-wa.js";
 import { draft, aiDraft } from "./crm-draft.js";
 
 const T = v => Date.parse(v || "") || 0, n1 = v => Number(v) || 0, who = e => (/^fiza|^info@/i.test(e) ? "Fiza" : /^sheryar/i.test(e) ? "Sheryar" : e), when = v => new Date(v).toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -107,6 +108,7 @@ export async function crmApi(env, request, s, sub, owner) {
     const v = { on: b.on !== false, alert: N(b.alert, 5, 1440, R.alert), steps, pay: N(b.pay, 1, 2160, R.pay), from: N(b.from, 0, 22, R.from), to: N(b.to, 1, 24, R.to), days, bank: b.bank !== false, closed: (Array.isArray(b.closed) ? b.closed : R.closed).filter(z => /^\d{4}-\d\d-\d\d$/.test(z)).slice(0, 60), push: b.push !== false }; if (v.to <= v.from) return bad("The closing time must be after the opening time.");
     await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('crm_rules', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(v)).run(); await audit(env, request, me, "crm_rules", JSON.stringify(v)); return json({ ok: true, rules: v });
   }
+  if (/^whatsapp(\/(add|hide))?$/.test(sub) && m === "POST") return await waApi(env, request, me, sub, await body());
   // ---- one record
   if (sub === "leads" && m === "POST") {
     const b = await body(), email = b.email ? cleanEmail(b.email) : ""; if (b.email && !email) return bad("Please check the email address."); const name = cleanText(b.name, 120), phone = cleanText(b.phone, 40), company = cleanText(b.company, 150); if (!name && !company) return bad("Write a name or a company."); if (!email && !phoneKey(phone) && !b.force) return bad("Add an email or a phone number, so we can find them again.");

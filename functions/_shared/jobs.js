@@ -38,6 +38,15 @@ export function scopeTasks(scope) {
     .filter(x => x && x.length <= 150 && !NOT_A_TASK.some(r => r.test(x)))
     .filter(x => { const k = x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); if (seen.has(k)) return false; seen.add(k); return true; });
 }
+// Work was marked Completed, but items of the order are not ticked: the job would stay open. Returns them so that staff are asked, or null.
+export async function unticked(env, serviceId) {
+  try {
+    const sv = await env.DB.prepare("SELECT invoice_id FROM services WHERE id = ?").bind(serviceId).first(); if (!sv || !sv.invoice_id) return null;
+    if (await env.DB.prepare("SELECT 1 FROM services WHERE invoice_id = ? AND status != 'Completed'").bind(sv.invoice_id).first()) return null;
+    const t = (await env.DB.prepare("SELECT label FROM job_tasks WHERE invoice_id = ? AND done_at IS NULL ORDER BY sort, id").bind(sv.invoice_id).all()).results;
+    return t.length ? { job: sv.invoice_id, items: t.map(x => x.label) } : null;
+  } catch (e) { return null; }
+}
 export const JOB_STAGES = ["Waiting for documents", "Working on it", "Draft with client", "Approved – to file", "Submitted", "Done"];
 
 let ready = false;

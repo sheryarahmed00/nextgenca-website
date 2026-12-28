@@ -157,7 +157,7 @@
     f.addEventListener("submit", async ev => {
       ev.preventDefault(); busy(f, true); const fd = Object.fromEntries(new FormData(f));
       try {
-        await api(s ? "/api/admin/services/" + s.id : "/api/admin/clients/" + c.id + "/services", { method: s ? "PUT" : "POST", body: fd });
+        await window.P.closeJob(await api(s ? "/api/admin/services/" + s.id : "/api/admin/clients/" + c.id + "/services", { method: s ? "PUT" : "POST", body: fd }));
         openClient(c.id); loadClients();
       } catch (e) { msg(f.querySelector(".m"), e.message); busy(f, false); }
     });

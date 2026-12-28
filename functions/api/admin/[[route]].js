@@ -1,6 +1,6 @@
 // NextGen staff API: /api/admin/*  (only emails listed in ADMIN_EMAILS can use it)
 import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice, remindPayment } from "../../_shared/invoice-doc.js";
-import { listJobs, ensureJobMeta, ensureJobTasks } from "../../_shared/jobs.js";
+import { listJobs, ensureJobMeta, ensureJobTasks, unticked } from "../../_shared/jobs.js";
 import { decorateJobs, lastByClient, home, homeList, docsSeen } from "../../_shared/activity.js";
 import { addSteps, setStep, setAssignee, stepsFor, PEOPLE, billsFor, addBill, BILL_KINDS, mtdList, setMtdIncome, moneyReport, readDoc, docReads } from "../../_shared/practice.js";
 import { clientHealth, renewals, skipRenewal, todoList, todoSeen } from "../../_shared/tracking.js";
@@ -521,7 +521,7 @@ export async function onRequest(context) {
       if (done && await idNeedsApproval(env, sv.client_id)) return bad(HOLD_MSG, 409);
       await env.DB.prepare("UPDATE services SET status = ?, completed_date = CASE WHEN ? THEN COALESCE(completed_date, ?) ELSE completed_date END, updated_at = ? WHERE id = ?").bind(st, done ? 1 : 0, nowIso().slice(0, 10), nowIso(), sv.id).run();
       await audit(env, request, s.email, "service_updated", `#${sv.id} client#${sv.client_id} ${sv.service} ${sv.status} -> ${st}`);
-      return json({ ok: true });
+      return json({ ok: true, left: st === "Completed" ? await unticked(env, sv.id) : null });
     }
     if (route === "contacts" && m === "GET") return await listContacts(env, request);
     if (route === "contacts" && m === "POST") return await saveContact(env, request, s, null);
@@ -967,7 +967,7 @@ async function saveService(env, request, s, clientId, serviceId) {
     id = r.meta.last_row_id;
   }
   await audit(env, request, s.email, serviceId ? "service_updated" : "service_added", `#${id} client#${clientId} ${service} ${status}`);
-  return json({ ok: true, id });
+  return json({ ok: true, id, left: status === "Completed" && (!existing || existing.status !== "Completed") ? await unticked(env, id) : null });
 }
 
 async function deleteService(env, request, s, id) {

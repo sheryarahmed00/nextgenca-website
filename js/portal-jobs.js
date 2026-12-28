@@ -1,5 +1,12 @@
 // Admin: Jobs tab – every paid client order as one card: what was paid for, what to deliver,
 // documents in / missing, draft, progress steps, deadline and the next thing to do.
+// Work marked Completed while items of the order are not ticked: ask once, so that a finished job does not stay in the open list,
+// and an item that is really still to do is not lost.
+window.P.closeJob = async r => {
+  const l = r && r.left; if (!l) return r;
+  if (confirm("The work is marked Completed, but " + (l.items.length === 1 ? "1 item of this order is" : l.items.length + " items of this order are") + " not ticked:\n\n" + l.items.slice(0, 8).map(x => "• " + x).join("\n") + (l.items.length > 8 ? "\n…" : "") + "\n\nIs everything finished?\n\nOK: tick them all and close the job.\nCancel: the job stays open until they are done.")) await window.P.api("/api/admin/jobs/" + l.job + "/complete", { method: "POST", body: {} });
+  return r;
+};
 (function () {
   const { api, el, date, pill, when } = window.P;
   const $ = id => document.getElementById(id);
@@ -168,7 +175,7 @@
       el("span", {}, el("b", {}, w.service), w.period ? " · " + w.period : "", w.due_date ? el("span", { class: "muted" }, " · due " + date(w.due_date)) : ""),
       el("select", { "aria-label": "Status of " + w.service, onchange: async ev => {
         const sel = ev.target; sel.disabled = true;
-        try { await api("/api/admin/services/" + w.id + "/status", { method: "PUT", body: { status: sel.value } }); await load(); }
+        try { await window.P.closeJob(await api("/api/admin/services/" + w.id + "/status", { method: "PUT", body: { status: sel.value } })); await load(); }
         catch (e) { alert(e.message); sel.disabled = false; }
       } }, STATUSES.map(s => el("option", { value: s, selected: s === w.status }, s))))) : [el("p", { class: "muted" }, "No work line yet.")];
     const phone = (j.phone || "").replace(/[^\d+]/g, "").replace(/^0/, "+44");

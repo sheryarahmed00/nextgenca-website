@@ -32,7 +32,7 @@ export function readLines(raw) {
     const p = line.replace(/^\s*(?:[-*•]\s+(?=[^|\s])|\d{1,2}[.)]\s+)/, "").split("|").map(x => x.trim()); if (p.length < 5 || /^name$/i.test(p[0]) || /^:?-{2,}/.test(p[0])) continue;
     const dash = v => (/^[-–—]?$/.test(v) ? "" : v), num = v => { const n = dash(v).replace(/[^\d+ ]/g, "").trim(); return phoneKey(n) ? n : ""; };
     let name = dash(p[0]).replace(/^~\s*/, "").slice(0, 120), phone = num(p[1]); if (!phone && /^[+\d][\d\s()-]{8,}$/.test(name)) { phone = num(name); name = ""; } if (!name && !phone) continue;
-    const text = p.slice(4).join(" | ").replace(/^(you:|✓+)\s*/i, "").slice(0, 600); out.push({ name, phone, when: dash(p[2]).slice(0, 20), us: /^us$/i.test(p[3]) || /^you:/i.test(p.slice(4).join("|").trim()), text: dash(text) });
+    const text = p.slice(4).join(" | ").replace(/^(you:|[✓✔]+)\s*/i, "").slice(0, 600); out.push({ name, phone, when: dash(p[2]).slice(0, 20), us: /^us$/i.test(p[3]) || /^you:/i.test(p.slice(4).join("|").trim()), text: dash(text) });
   }
   return out;
 }

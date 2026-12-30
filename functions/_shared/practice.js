@@ -10,6 +10,7 @@ import { ensureReferralSchema } from "./referrals.js";
 import { listJobs, ensureJobMeta } from "./jobs.js";
 import { yearlyKind } from "./tracking.js";
 import { aiReady, aiRun } from "./ai.js";
+import { addParts, GROUPS } from "./revenue.js";
 
 const rows = async (env, sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results; } catch (e) { console.log("practice", e && e.message); return []; } };
 
@@ -132,7 +133,7 @@ export async function setMtdIncome(env, clientId, year, value, by) {
 // ---------- money report ----------
 export async function moneyReport(env) {
   await ensureReferralSchema(env).catch(() => {});
-  const paid = await rows(env, `SELECT i.client_id, i.amount_pence, i.description, i.paid_at, i.created_at, e.service AS e_service, lower(c.email) AS email, c.referred_by, c.name
+  const paid = await rows(env, `SELECT i.id, i.number, i.client_id, i.amount_pence, i.description, i.paid_at, i.created_at, e.service AS e_service, e.scope, lower(c.email) AS email, c.referred_by, c.name, c.client_no
     FROM invoices i JOIN clients c ON c.id = i.client_id LEFT JOIN engagements e ON e.id = i.engagement_id WHERE i.status = 'paid' ORDER BY i.paid_at DESC LIMIT 5000`);
   const enq = new Map((await rows(env, "SELECT lower(email) AS email, query FROM enquiries")).map(e => [e.email, String(e.query || "")]));
   const viaPartner = new Set((await rows(env, "SELECT lower(applicant_email) AS email FROM partner_cases")).map(p => p.email));
@@ -152,10 +153,15 @@ export async function moneyReport(env) {
   for (let i = 11; i >= 0; i--) months.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7));
   const byMonth = new Map(group(paid, p => at(p).slice(0, 7)).map(x => [x.name, x]));
   const year = paid.filter(p => at(p).slice(0, 7) >= months[0]);
+  // by service: from what each order says was done, not from its title (revenue.js)
+  await addParts(env, year);
+  const parts = year.flatMap(p => p.parts.map((l, n) => ({ ...l, line: n, invoice_id: p.id, number: p.number, client_id: p.client_id, client_no: p.client_no, client: p.name, title: p.e_service || "", at: at(p), checked: p.checked })));
+  const services = GROUPS.map(g => { const l = parts.filter(x => x.group === g).sort((a, b) => b.pence - a.pence); return { name: g, pence: l.reduce((t, x) => t + x.pence, 0), n: new Set(l.map(x => x.invoice_id)).size, clients: new Set(l.map(x => x.client_id)).size, items: l }; }).filter(x => x.n).sort((a, b) => b.pence - a.pence);
+  const top = group(year, p => p.client_id).slice(0, 10).map(x => { const l = parts.filter(p => p.client_id === x.name), by = new Map(); for (const p of l) by.set(p.group, (by.get(p.group) || 0) + p.pence); return { ...x, id: x.name, name: l[0].client, client_no: l[0].client_no, services: [...by].map(([name, pence]) => ({ name, pence })).sort((a, b) => b.pence - a.pence) }; });
   return {
     months: months.map(m => ({ month: m, pence: (byMonth.get(m) || {}).pence || 0, n: (byMonth.get(m) || {}).n || 0 })),
-    services: group(year, p => (p.e_service || String(p.description).split(" · ")[0].split(" — ")[0]).slice(0, 80)),
-    sources: group(year, source), clients: group(year, p => p.name).slice(0, 5), total: year.reduce((t, p) => t + p.amount_pence, 0),
+    services, groups: GROUPS,
+    sources: group(year, source), clients: top, total: year.reduce((t, p) => t + p.amount_pence, 0),
   };
 }
 

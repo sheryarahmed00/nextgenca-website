@@ -2,6 +2,7 @@
 import { invoiceData, invoicePageResponse, sendInvoiceEmail, autoSendPaidInvoice, remindPayment } from "../../_shared/invoice-doc.js";
 import { listJobs, ensureJobMeta, ensureJobTasks, unticked } from "../../_shared/jobs.js";
 import { decorateJobs, lastByClient, home, homeList, docsSeen } from "../../_shared/activity.js";
+import { setParts } from "../../_shared/revenue.js";
 import { addSteps, setStep, setAssignee, stepsFor, PEOPLE, billsFor, addBill, BILL_KINDS, mtdList, setMtdIncome, moneyReport, readDoc, docReads } from "../../_shared/practice.js";
 import { clientHealth, renewals, skipRenewal, todoList, todoSeen } from "../../_shared/tracking.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
@@ -103,6 +104,11 @@ export async function onRequest(context) {
     }
     if ((x = route.match(/^tax-bills\/(\d+)$/)) && m === "DELETE") { await env.DB.prepare("DELETE FROM tax_bills WHERE id = ?").bind(Number(x[1])).run(); await audit(env, request, s.email, "tax_bill_removed", "#" + x[1]); return json({ ok: true }); }
     // reports: money in, and who must join Making Tax Digital
+    if ((x = route.match(/^reports\/service\/(\d+)$/)) && m === "PUT") {
+      const r = await setParts(env, Number(x[1]), await body(request), s.email); if (r.error) return bad(r.error);
+      await audit(env, request, s.email, "revenue_split", `${r.number} ${r.lines.map(l => l.group + " " + gbp(l.pence)).join(", ")}`.slice(0, 400));
+      return json({ ok: true });
+    }
     if (route === "reports" && m === "GET") return json({ money: await moneyReport(env), mtd: await mtdList(env) });
     if (route === "mtd" && m === "PUT") {
       const b = await body(request), cid = Number(b.client_id);

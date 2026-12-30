@@ -508,6 +508,9 @@ html[data-theme="dark"] .wt-you .wt-tag{background:#4a3a10;color:#f6dc9a}html[da
 .doc-hint{margin-top:6px;font-size:.85rem;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .hmrc-box{scroll-margin-top:150px}.hmrc-box summary{cursor:pointer;font-weight:700;color:var(--navy);font-size:1.05rem}
 .jb-steps-box .cx-item{display:flex;align-items:center;gap:10px;margin:0}
+.rp-serv{margin-top:20px}.rp-serv details{border-bottom:1px solid var(--line,#e3e6ec)}.rp-serv summary{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px 0;cursor:pointer;list-style:none}.rp-serv summary::-webkit-details-marker{display:none}
+.rp-serv summary em{grid-column:1/-1;height:5px;border-radius:3px;background:var(--gold)}
+.rp-part{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:10px 0 10px 12px;border-top:1px dashed var(--line,#e3e6ec)}.rp-part small{display:block}.rp-part select{grid-column:1/-1;width:auto;max-width:100%;justify-self:start;font-size:.85rem;padding:6px 8px}
 @media (max-width:600px){.rp-bars{gap:4px}.rp-bar{flex:1 1 0;min-width:0;font-size:.7rem}}
 
 /* header on phones: a long email address is shortened, "Log out" always stays on the screen */

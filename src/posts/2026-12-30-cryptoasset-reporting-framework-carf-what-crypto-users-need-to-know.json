@@ -1,0 +1,39 @@
+{
+  "slug": "cryptoasset-reporting-framework-carf-what-crypto-users-need-to-know",
+  "date": "2026-12-30",
+  "sort": "2026-12-29",
+  "label": "HMRC update · 29 December 2026",
+  "title": "Crypto reporting to HMRC: what the Cryptoasset Reporting Framework means for you and your company",
+  "summary": "Crypto exchanges and other providers have been collecting customers' tax details since 1 January 2026. On 29 December 2026 HMRC confirmed providers register from 5 January 2027 and send their first reports by 31 May 2027. Here is what individuals, companies and trusts holding crypto should know.",
+  "tags": [
+    "Cryptoassets",
+    "CARF",
+    "Capital Gains Tax",
+    "Self Assessment",
+    "HMRC"
+  ],
+  "body": "<p>On 29 December 2026 HMRC published a new page on the <b>Cryptoasset Reporting Framework (CARF)</b>, with a screening equality impact assessment setting out what happens next. In short, crypto exchanges and other cryptoasset service providers will soon start sending HMRC details of their customers and their transactions. If you, your company or your trust buys, sells or swaps cryptoassets, it is worth understanding what is being shared.</p><h2>What CARF is</h2><p>HMRC describes CARF as a ministerial commitment announced in the 2024 Spring Budget. Under it, HMRC <b>will receive information on UK taxpayers' cryptoasset activity in a single standardised format</b>. The rules apply to Reporting Cryptoasset Service Providers (RCASPs), meaning exchanges and similar businesses that provide crypto services.</p><h2>The key dates</h2><ul><li><b>1 January 2026:</b> according to HMRC's cryptoassets manual, cryptoasset exchanges and other service providers have been required to collect and record certain customer details from this date.</li><li><b>5 January 2027:</b> providers must register and subscribe with HMRC to confirm that they will report.</li><li><b>31 May 2027:</b> providers must submit their data to HMRC, and then by <b>31 May each year</b> to avoid a penalty. Reports go through a new online service on GOV.UK.</li></ul><h2>What you will be asked for as an individual</h2><p>GOV.UK's guidance for providers lists the details they collect from individual users:</p><ul><li>name, date of birth and home address</li><li>country of residence</li><li>for UK residents, your <b>National Insurance number or Unique Taxpayer Reference</b></li><li>for non-UK residents, your tax identification number and the country that issued it (if no number can be issued, you do not need to provide one)</li></ul><p>Providers must verify what you give them through due diligence. HMRC's manual says that failing to give the required information to the provider <b>may result in a penalty</b>, and the provider may also refuse to provide further services to you. If your exchange has asked you to confirm your details or tax residence, it is sensible to respond rather than ignore it.</p><h2>Companies, partnerships, trusts and charities</h2><p>CARF does not only cover individuals. GOV.UK says entity users include <b>companies, partnerships, trusts and charities</b>. For these, providers collect:</p><ul><li>the legal business name and main business address</li><li>for UK companies, the company registration number</li><li>for non-UK entities, the tax identification number and country of issue</li><li>for some entities, details of the controlling persons behind them</li></ul><p>So if your limited company holds crypto on an exchange, expect to be asked for the company number and, in some cases, information about the people who control it.</p><h2>What transaction data is reported</h2><p>For users in the UK and other CARF countries, providers record each transaction's value, the type of cryptoasset, the type of transaction and the number of units. Once reporting starts, HMRC will have a standardised view of this activity alongside what is declared on tax returns.</p><h2>What this means in practice</h2><ul><li><b>Check your past returns.</b> If you have sold, swapped or spent crypto and not reported it where required, it is better to review this now than wait for HMRC to compare your return with provider data.</li><li><b>Keep your own records.</b> Provider data will not do your tax calculation for you. Keep a record of what you bought, when, for how much, and what you received when you disposed of it.</li><li><b>Company holdings.</b> Make sure crypto held by a company is properly recorded in the company's books and accounts.</li><li><b>Respond to provider requests.</b> Giving your National Insurance number or UTR to a genuine exchange is now a normal CARF requirement. As always, be careful with unexpected messages and check they come from your provider.</li></ul><h2>How we can help</h2><p>If you have crypto gains or losses to report on your 2025 to 2026 return before 31 January 2027, or you are unsure whether earlier years were reported correctly, we can review your records, work out the figures and file or correct your returns.</p>",
+  "sources": [
+    {
+      "title": "Cryptoassets Reporting Framework (CARF) (HMRC, 29 December 2026)",
+      "url": "https://www.gov.uk/government/publications/cryptoassets-reporting-framework-carf"
+    },
+    {
+      "title": "Cryptoassets Reporting Framework (CARF) — Screening Equality Impact Assessment (HMRC, 29 December 2026)",
+      "url": "https://www.gov.uk/government/publications/cryptoassets-reporting-framework-carf/cryptoassets-reporting-framework-carf-screening-equality-impact-assessment"
+    },
+    {
+      "title": "Collecting cryptoasset user and transaction data (GOV.UK)",
+      "url": "https://www.gov.uk/guidance/collecting-cryptoasset-user-and-transaction-data"
+    },
+    {
+      "title": "CRYPTO10410 - Introduction to cryptoassets: Cryptoasset Reporting Framework (HMRC internal manual)",
+      "url": "https://www.gov.uk/hmrc-internal-manuals/cryptoassets-manual/crypto10410"
+    }
+  ],
+  "related": [
+    "capital-gains-tax",
+    "self-assessment-tax-return",
+    "limited-company-accounts"
+  ]
+}

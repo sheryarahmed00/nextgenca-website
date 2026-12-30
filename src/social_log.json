@@ -304,5 +304,14 @@
     "link": "https://nextgenca.co.uk/insights/winter-fuel-payment-income-over-35000-tax-return",
     "facebook": true,
     "instagram": true
+  },
+  {
+    "date": "2026-12-30",
+    "slug": "cryptoasset-reporting-framework-carf-what-crypto-users-need-to-know",
+    "link": "https://nextgenca.co.uk/insights/cryptoasset-reporting-framework-carf-what-crypto-users-need-to-know",
+    "facebook": false,
+    "instagram": false,
+    "linkedin": true,
+    "linkedin_scheduled": "2026-12-31 12:30 Europe/London"
   }
 ]

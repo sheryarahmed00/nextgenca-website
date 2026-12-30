@@ -87,6 +87,8 @@ export async function listJobs(env, opts = {}) {
   const eBy = new Map(enqs.map(x => [String(x.email).toLowerCase(), x]));
   await ensureJobMeta(env);
   const meta = new Map((await q("SELECT * FROM job_meta")).map(m => [m.invoice_id, m]));
+  // ongoing monthly clients: the same mark as "Order is: Monthly" on the Orders tab (kept by agreement, or by invoice when there is none)
+  const monthly = new Set((await q("SELECT src, src_id FROM order_track WHERE state = 'Monthly' AND src IN ('eng','inv')")).map(t => t.src + ":" + t.src_id));
   await ensureJobTasks(env);
   let tasks = await qin(`SELECT * FROM job_tasks WHERE invoice_id IN (@) ORDER BY sort, id`, invs.map(i => i.id));
 
@@ -195,10 +197,10 @@ export async function listJobs(env, opts = {}) {
       tasks: myTasks.map(t => ({ id: t.id, label: t.label, done_at: t.done_at, done_by: t.done_by })), tasks_open: openTasks.length,
       work: work.map(s => ({ id: s.id, service: s.service, period: s.period, status: s.status, due_date: s.due_date, due_label: s.due_label, completed_date: s.completed_date })),
       due_date: due, due_auto: !!autoDue, days_left: setDue ? -days(due + "T23:59:59Z") : null, done_at: doneAt,
-      stage, step: JOB_STAGES.indexOf(stage), next,
+      stage, step: JOB_STAGES.indexOf(stage), next, monthly: monthly.has(i.engagement_id ? "eng:" + i.engagement_id : "inv:" + i.id),
     };
   });
-  const counts = Object.fromEntries(JOB_STAGES.map(s => [s, items.filter(x => x.stage === s).length]));
+  const counts = Object.fromEntries(JOB_STAGES.map(s => [s, items.filter(x => x.stage === s && (!x.monthly || s === "Done")).length]));
   return { items, stages: JOB_STAGES, counts, pipeline: only ? null : await pipeline(env, items) };
 }
 
@@ -217,14 +219,14 @@ async function pipeline(env, jobs) {
       SUM(CASE WHEN status IN ('expired','declined') THEN 1 ELSE 0 END) AS lost
     FROM quotes WHERE COALESCE(kind,'quote') != 'invite' AND status NOT IN ('withdrawn','replaced')`, month, month);
   const paidM = jobs.filter(j => String(j.paid_at).slice(0, 7) === month);
-  const open = jobs.filter(j => j.stage !== "Done");
+  const undone = jobs.filter(j => j.stage !== "Done"), open = undone.filter(j => !j.monthly); // overdue and due soon still count monthly clients
   return {
     month,
     enquiries: { all: enq.all_n || 0, month: enq.m_n || 0, new: enq.open_n || 0, calls: enq.calls || 0, month_calls: enq.m_calls || 0 },
     quotes: { all: qt.sent || 0, month: qt.m_sent || 0, waiting: qt.waiting || 0, viewed: qt.viewed || 0, accepted: qt.accepted || 0, month_accepted: qt.m_accepted || 0, lost: qt.lost || 0 },
     paid: { all: jobs.length, month: paidM.length, money_all: jobs.reduce((t, j) => t + j.amount_pence, 0), money_month: paidM.reduce((t, j) => t + j.amount_pence, 0) },
-    open: { all: open.length, late: open.filter(j => j.days_left != null && j.days_left < 0).length, soon: open.filter(j => j.days_left != null && j.days_left >= 0 && j.days_left <= 14).length },
-    done: { all: jobs.length - open.length, month: jobs.filter(j => j.stage === "Done" && String(j.done_at || "").slice(0, 7) === month).length },
+    open: { all: open.length, monthly: jobs.filter(j => j.monthly).length, late: undone.filter(j => j.days_left != null && j.days_left < 0).length, soon: undone.filter(j => j.days_left != null && j.days_left >= 0 && j.days_left <= 14).length },
+    done: { all: jobs.length - undone.length, month: jobs.filter(j => j.stage === "Done" && String(j.done_at || "").slice(0, 7) === month).length },
   };
 }
 

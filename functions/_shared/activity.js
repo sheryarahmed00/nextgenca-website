@@ -45,6 +45,8 @@ const EVENTS = {
   service_added: ["job", "staff", () => "Work added"],
   job_completed: ["job", "staff", () => "Job completed"],
   job_reopened: ["job", "staff", () => "Job opened again"],
+  job_to_monthly: ["job", "staff", () => "Moved to monthly clients"],
+  job_to_active: ["job", "staff", () => "Moved back to active jobs"],
   job_assigned: ["job", "staff", d => "Given to " + s0(d).replace(/^\S+\s*/, "")],
   job_step: ["job", "staff", d => "Step " + cut(s0(d).replace(/^\S+\s*/, ""), 80)],
   job_task_added: ["job", "staff", d => "Task added: " + after(d, ": ")],
@@ -250,7 +252,7 @@ export async function home(env, jobs) {
     figures: {
       enquiries: newEnq, quotes: { n: qs.n || 0, p: qs.p || 0 }, accepted: { n: qa.n || 0, p: qa.p || 0 }, payments: { n: pay.n || 0, p: pay.p || 0 },
       unpaid: { n: due.n || 0, p: due.p || 0 }, pending: { n: pend.n || 0, p: pend.p || 0 }, messages: { n: msg.n || 0, c: msg.c || 0 }, docs: { n: docs.n || 0, c: docs.c || 0 },
-      kyc: Math.max(idTodo, kyc.filter(k => k.review).length), approvals: appr.n || 0, active: open.length, done: done.length,
+      kyc: Math.max(idTodo, kyc.filter(k => k.review).length), approvals: appr.n || 0, active: open.filter(j => !j.monthly).length, monthly: jobs.filter(j => j.monthly).length, done: done.length,
     },
     todo: todo.items, need, recent: byClient(ev, 8, 15).map(({ at, kind, side, by, text, client_id, name, client_no, service }) => ({ at, kind, side, by, text, client_id, name, client_no, service })),
   };

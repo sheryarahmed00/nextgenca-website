@@ -419,6 +419,17 @@ export async function onRequest(context) {
       return json({ ok: true });
     }
     // finish a whole job in one go (all its work lines Completed), or open it again
+    // an ongoing monthly client: the job leaves the active list and sits under Monthly clients (and back)
+    if ((x = route.match(/^jobs\/(\d+)\/monthly$/)) && m === "PUT") {
+      const inv = await env.DB.prepare("SELECT id, number, client_id, engagement_id FROM invoices WHERE id = ? AND status = 'paid'").bind(Number(x[1])).first();
+      if (!inv) return bad("Job not found.", 404);
+      const on = !!(await body(request)).on, key = inv.engagement_id ? ["eng", inv.engagement_id] : ["inv", inv.id];
+      await ensureOrderTrack(env);
+      if (on) await env.DB.prepare("INSERT INTO order_track (src, src_id, state, updated_at, updated_by) VALUES (?, ?, 'Monthly', ?, ?) ON CONFLICT(src, src_id) DO UPDATE SET state = 'Monthly', updated_at = excluded.updated_at, updated_by = excluded.updated_by").bind(...key, nowIso(), s.email).run();
+      else await env.DB.prepare("DELETE FROM order_track WHERE src = ? AND src_id = ? AND state = 'Monthly'").bind(...key).run();
+      await audit(env, request, s.email, on ? "job_to_monthly" : "job_to_active", `${inv.number} client#${inv.client_id}`);
+      return json({ ok: true });
+    }
     if ((x = route.match(/^jobs\/(\d+)\/(complete|reopen)$/)) && m === "POST") {
       const inv = await env.DB.prepare("SELECT i.*, e.service AS e_service, e.period AS e_period FROM invoices i LEFT JOIN engagements e ON e.id = i.engagement_id WHERE i.id = ?").bind(Number(x[1])).first();
       if (!inv) return bad("Job not found.", 404);

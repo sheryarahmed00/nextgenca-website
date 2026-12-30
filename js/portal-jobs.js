@@ -35,7 +35,7 @@ window.P.closeJob = async r => {
         box(quotes, "Quotes sent", p.quotes.waiting ? p.quotes.waiting + " waiting for reply" + (p.quotes.viewed ? " (" + p.quotes.viewed + " opened)" : "") : "none waiting", () => goTab("tQuotes"), p.quotes.waiting ? "warn" : ""), arrow(),
         box(acc, "Accepted", conv(quotes, acc) + " of quotes" + (p.quotes.lost && !m ? " · " + p.quotes.lost + " lost" : ""), () => goTab("tQuotes")), arrow(),
         box(paid, "Paid orders", money(m ? p.paid.money_month : p.paid.money_all) + " received", () => { tab = "active"; show(); }, "good"), arrow(),
-        box(p.open.all, "In progress", (p.open.late ? p.open.late + " overdue" : "none overdue") + (p.open.soon ? " · " + p.open.soon + " due in 14 days" : ""), () => { tab = "active"; show(); }, p.open.late ? "bad" : ""), arrow(),
+        box(p.open.all, "In progress", (p.open.late ? p.open.late + " overdue" : "none overdue") + (p.open.soon ? " · " + p.open.soon + " due in 14 days" : "") + (p.open.monthly ? " · " + p.open.monthly + " monthly" : ""), () => { tab = "active"; show(); }, p.open.late ? "bad" : ""), arrow(),
         box(m ? p.done.month : p.done.all, "Done", "", () => { tab = "Done"; show(); }, "good")));
   }
 
@@ -74,31 +74,33 @@ window.P.closeJob = async r => {
     $("jobsBox").replaceChildren(el("p", { class: "muted" }, "Loading…"));
     try { data = await api("/api/admin/jobs"); loaded = true; pipe(); nextYear(); show(); }
     catch (e) { $("jobsBox").replaceChildren(el("p", { class: "msg err" }, e.message)); }
-    const n = data.items.filter(j => j.stage !== "Done").length, b = $("jobsCount");
+    const n = data.items.filter(isActive).length, b = $("jobsCount");
     if (b) b.textContent = n ? "(" + n + ")" : "";
   }
   const dueTxt = j => j.days_left == null ? null : j.days_left < 0 ? Math.abs(j.days_left) + " days overdue" : j.days_left === 0 ? "due today" : j.days_left + " days left";
   const dueCls = j => j.days_left == null ? "" : j.days_left < 0 ? "jb-late" : j.days_left <= 14 ? "jb-soon" : "jb-ok";
 
+  const isActive = j => j.stage !== "Done" && !j.monthly; // monthly clients have their own tab
   let doneFrom = ""; // set when Home opens "completed in the last 7 days"
   const lastAt = j => j.last_activity ? j.last_activity.at : j.paid_at;
   const df = window.P.dateFilter($("jobsDate"), () => show());
   function show() {
+    const inStage = (j, s) => j.stage === s && (!j.monthly || s === "Done"); // finished work of a monthly client is still finished work
     const miss = j => (j.deadline_missing || []).length > 0;
-    const tabs = [["active", "All open", data.items.filter(j => j.stage !== "Done").length]].concat(data.items.some(miss) || tab === "nodate" ? [["nodate", "⚠ Missing deadline", data.items.filter(miss).length]] : []).concat(data.stages.map(s => [s, s, data.counts[s] || 0]));
+    const tabs = [["active", "All open", data.items.filter(isActive).length], ["monthly", "Monthly clients", data.items.filter(j => j.monthly).length]].concat(data.items.some(miss) || tab === "nodate" ? [["nodate", "⚠ Missing deadline", data.items.filter(miss).length]] : []).concat(data.stages.map(s => [s, s, data.items.filter(j => inStage(j, s)).length]));
     $("jobsTabs").replaceChildren(...tabs.map(([k, l, n]) => el("button", { type: "button", class: "btn small" + (k === tab ? "" : " line"), style: "margin:0 6px 6px 0", onclick: () => { tab = k; doneFrom = ""; show(); } }, l + " (" + n + ")")));
     const q = $("jobsSearch").value.trim().toLowerCase();
     // whose work: everyone, one person, or jobs nobody has taken yet
-    const openJobs = data.items.filter(j => j.stage !== "Done");
+    const openJobs = data.items.filter(tab === "monthly" ? j => j.monthly : isActive);
     $("jobsPeople").replaceChildren(...[["", "Everyone"], ...(data.people || []).map(p => [p, p]), ["-", "Not given to anyone"]].map(([k, l]) => el("button", { type: "button", class: "hl-tab" + (person === k ? " on" : ""), "aria-pressed": person === k ? "true" : "false", onclick: () => { person = k; show(); } },
       l + " " + openJobs.filter(j => !k || (k === "-" ? !j.assignee : j.assignee === k)).length)));
-    let rows = data.items.filter(j => (!person || (person === "-" ? !j.assignee : j.assignee === person)) && (tab === "active" ? j.stage !== "Done" : tab === "nodate" ? miss(j) : j.stage === tab) && (!doneFrom || String(j.done_at || "") >= doneFrom) && df.ok(lastAt(j)) &&
+    let rows = data.items.filter(j => (!person || (person === "-" ? !j.assignee : j.assignee === person)) && (tab === "active" ? isActive(j) : tab === "monthly" ? j.monthly : tab === "nodate" ? miss(j) : inStage(j, tab)) && (!doneFrom || String(j.done_at || "") >= doneFrom) && df.ok(lastAt(j)) &&
       (!q || ["#" + j.client_no, j.client, j.company, j.email, j.service, j.invoice, j.period].join(" ").toLowerCase().includes(q)));
     const key = { recent: j => -Date.parse(lastAt(j)) || 0, name: j => String(j.client || "").toLowerCase(), promise: j => j.promise_date || "9999", due: j => j.due_date || "9999", new: j => -Date.parse(j.paid_at), old: j => Date.parse(j.paid_at) }[sort];
     rows = rows.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
     const total = rows.reduce((t, j) => t + j.amount_pence, 0);
     $("jobsSum").textContent = rows.length + " job" + (rows.length === 1 ? "" : "s") + " · £" + (total / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + " paid" + (doneFrom ? " · completed in the last 7 days" : "");
-    $("jobsBox").replaceChildren(...(rows.length ? rows.map(card) : [el("p", { class: "muted" }, tab === "active" ? "No open jobs. Every paid order is finished." : "Nothing here.")]));
+    $("jobsBox").replaceChildren(...(rows.length ? rows.map(card) : [el("p", { class: "muted" }, tab === "active" ? "No open jobs. Every paid order is finished." : tab === "monthly" ? "No monthly clients yet. Open a job and press \"Move to monthly clients\"." : "Nothing here.")]));
   }
 
   // Statutory (HMRC, Companies House) and internal dates are kept apart. A suggested date counts only after someone confirms it.
@@ -209,7 +211,7 @@ window.P.closeJob = async r => {
         el("span", { class: "muted" }, j.service + (j.period ? " · " + j.period : "") + " · " + j.amount + " · paid " + date(j.paid_at) + ((j.tasks || []).length ? " · tasks " + (j.tasks.length - j.tasks_open) + "/" + j.tasks.length + " done" : ""))),
       el("span", { class: "jb-sum-prog" }, mini, el("small", {}, j.stage)),
       el("span", { class: "jb-sum-tags" }, j.unread ? el("span", { class: "jb-due jb-new" }, j.unread + " new message" + (j.unread > 1 ? "s" : "")) : "", j.new_docs ? el("span", { class: "jb-due jb-new" }, j.new_docs + " new document" + (j.new_docs > 1 ? "s" : "")) : "",
-        el("span", { class: "jb-due jb-person" }, j.assignee || "Not given to anyone"), data.finance && j.costs ? el("span", { class: "jb-due" }, "Costs " + window.P.gbp(j.costs) + " · left " + window.P.gbp(j.amount_pence - j.costs)) : "",
+        j.monthly ? el("span", { class: "jb-due jb-ok" }, "Monthly client") : "", el("span", { class: "jb-due jb-person" }, j.assignee || "Not given to anyone"), data.finance && j.costs ? el("span", { class: "jb-due" }, "Costs " + window.P.gbp(j.costs) + " · left " + window.P.gbp(j.amount_pence - j.costs)) : "",
         j.promise_date && j.stage !== "Done" ? el("span", { class: "jb-due " + (j.promise_left < 0 ? "jb-late" : j.promise_left <= 3 ? "jb-soon" : "jb-ok"), title: "Promised to client" }, j.promise_left < 0 ? "Promise late" : "Promised " + date(j.promise_date)) : "",
         (j.deadline_missing || []).length ? el("span", { class: "jb-due jb-miss", title: "Missing: " + j.deadline_missing.join(" and ") + " deadline" }, "No " + j.deadline_missing.join(" / ") + " date") : "",
         j.internal_date && !["Done", "Submitted"].includes(j.stage) ? el("span", { class: "jb-due " + (j.internal_left < 0 ? "jb-late" : j.internal_left <= 3 ? "jb-soon" : "jb-ok"), title: "Our internal date" }, j.internal_left < 0 ? "Internal date passed" : "Internal " + date(j.internal_date)) : "",
@@ -249,6 +251,11 @@ window.P.closeJob = async r => {
           if (!confirm("Open job " + j.invoice + " again (work back to In progress)?")) return;
           try { await api("/api/admin/jobs/" + j.id + "/reopen", { method: "POST", body: {} }); await load(); } catch (e) { alert(e.message); }
         } }, "Reopen"),
+        el("button", { class: "btn small line", type: "button", onclick: async ev => {
+          if (!confirm(j.monthly ? "Move " + j.client + " (" + j.service + ") back to active jobs?" : "Move " + j.client + " (" + j.service + ") to Monthly clients?\n\nIt leaves the active jobs. Its work, tasks and deadlines stay as they are, and the client is not told.")) return;
+          const b = ev.currentTarget; b.disabled = true;
+          try { await api("/api/admin/jobs/" + j.id + "/monthly", { method: "PUT", body: { on: !j.monthly } }); await load(); } catch (e) { alert(e.message); b.disabled = false; }
+        } }, j.monthly ? "Move back to active jobs" : "Move to monthly clients"),
         el("button", { class: "btn small", type: "button", onclick: () => window.ngOpenClient && window.ngOpenClient(j.client_id) }, "Open client"),
         el("a", { class: "btn small line", href: "/api/admin/invoices/" + j.id + "/view", target: "_blank", rel: "noopener" }, "Invoice / PDF"),
         el("button", { class: "btn small line", type: "button", onclick: async ev => {

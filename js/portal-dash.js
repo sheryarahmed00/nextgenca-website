@@ -72,7 +72,7 @@
       fig(f.approvals, "Drafts with clients", "waiting for approval", () => openList("approvals")),
       fig(f.unpaid.n, "Unpaid invoices", m(f.unpaid), () => openList("unpaid")),
       fig(f.pending.n, "Open quotes", m(f.pending), () => go("tQuotes", { date: "", view: "waiting" })),
-      fig(f.active, "Active jobs", "", () => go("tJobs", { date: "", view: "active" })),
+      fig(f.active, "Active jobs", f.monthly ? "+ " + plural(f.monthly, "monthly client job") : "", () => go("tJobs", { date: "", view: "active" })),
       fig(f.done, "Jobs completed", "last 7 days", () => go("tJobs", { date: "", view: "Done", doneDays: 7 })));
     const act = { card: "See invoices", unpaid: "See invoices", order: "See orders", system: "Open" };
     const need = d.need.map(x => el("div", { class: "td-item" }, el("span", { class: "td-txt" }, el("b", {}, x.title), el("small", {}, x.sub + (x.at ? " · " + when(x.at) : ""))),

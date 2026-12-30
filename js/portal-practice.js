@@ -13,25 +13,31 @@
     money(r.money); mtd(r.mtd);
   }
   function money(m) {
-    const from = Math.max(0, m.months.findIndex(x => x.pence)), months = m.months.slice(Math.min(from, 6)); // no long run of empty months
-    const max = Math.max(1, ...months.map(x => x.pence));
-    const bars = el("div", { class: "rp-bars" }, months.map(x => {
-      const nm = new Date(x.month + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
-      return el("div", { class: "rp-bar", title: nm + " " + x.month.slice(0, 4) + ": " + gbp(x.pence) + ", " + x.n + " payments" },
-        el("small", {}, x.pence ? short(x.pence) : ""), el("i", { style: "height:" + (x.pence ? Math.max(3, Math.round(130 * x.pence / max)) : 0) + "px" }), el("span", {}, nm));
-    }));
+    const many = (n, w) => n + " " + w + (n === 1 ? "" : "s"), pct = p => { const v = 100 * p / (m.total || 1); return v && v < 1 ? "<1%" : Math.round(v) + "%"; };
+    const bar = (p, max) => el("span", { class: "rt-bar", "aria-hidden": "true" }, el("i", { style: "width:" + Math.max(1, Math.round(100 * p / (max || 1))) + "%" }));
+    const no = n => n ? el("span", { class: "cno" }, "#" + n) : null;
+    const head = (cls, ...c) => el("div", { class: "rt-row rt-head " + cls }, ...c.map((t, i) => el("span", { class: i ? "rt-n" : "" }, t)));
+    // figures at the top
+    const first = m.months.findIndex(x => x.pence), months = first < 0 ? [] : m.months.slice(first), now = m.months[m.months.length - 1], last = m.months[m.months.length - 2], orders = m.months.reduce((t, x) => t + x.n, 0);
+    const mon = (x, y) => new Date(x.month + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "long", year: y ? "numeric" : undefined, timeZone: "UTC" });
+    const kpi = (n, label, sub) => el("div", { class: "rp-kpi" }, el("span", {}, label), el("b", {}, n), el("small", {}, sub));
+    const kpis = el("div", { class: "rp-kpis" }, kpi(short(m.total), "Total received", "last 12 months"), kpi(short(now.pence), mon(now), last && last.pence ? short(last.pence) + " in " + mon(last) : many(now.n, "payment")),
+      kpi(String(orders), "Paid orders", "last 12 months"), kpi(orders ? short(m.total / orders) : "£0", "Average order", "per payment"));
+    const top = Math.max(1, ...months.map(x => x.pence));
+    const byMonth = el("section", {}, el("h3", {}, "By month"), head("rt-4", "Month", "Payments", "", "Received"), ...months.slice().reverse().map(x => el("div", { class: "rt-row rt-4" }, el("span", {}, mon(x, true)), el("span", { class: "rt-n rt-m" }, String(x.n)), bar(x.pence, top), el("b", { class: "rt-n" }, short(x.pence)))));
     // by service: each line opens to the clients and work behind it; the service can be corrected there
     const open = money.open || (money.open = new Set());
     const part = x => { const sel = el("select", { "aria-label": "Service of " + x.number + ", " + x.client, onchange: async () => { sel.disabled = true; try { await api("/api/admin/reports/service/" + x.invoice_id, { method: "PUT", body: { line: x.line, group: sel.value } }); await loadReports(); } catch (e) { alert(e.message); sel.disabled = false; } } }, m.groups.map(g => el("option", { value: g, selected: g === x.group }, g)));
-      return el("div", { class: "rp-part" }, el("div", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, el("b", {}, x.client), el("small", {}, x.label), el("small", { class: "muted" }, x.number + " · " + date(x.at) + (x.title && x.label !== x.title ? " · order: " + x.title : ""))), el("b", {}, gbp(x.pence)), sel); };
-    const services = el("div", { class: "rp-serv" }, el("h3", {}, "By service"), el("p", { class: "muted" }, "Worked out from what each order includes, not from its title. An order with several priced lines is split between services. Open a service to see the clients; change the service there if it is wrong."),
-      ...m.services.map(x => { const d = el("details", { open: open.has(x.name) }, el("summary", {}, el("span", {}, x.name, el("small", { class: "muted" }, " " + x.clients + " client" + (x.clients === 1 ? "" : "s"))), el("b", {}, short(x.pence) + " · " + Math.round(100 * x.pence / (m.total || 1)) + "%"), el("em", { style: "width:" + Math.max(1, Math.round(100 * x.pence / (m.services[0].pence || 1))) + "%" })), ...x.items.map(part)); d.addEventListener("toggle", () => { if (d.open) open.add(x.name); else open.delete(x.name); }); return d; }));
-    const clients = el("div", {}, el("h3", {}, "Top clients"), el("ul", { class: "rp-list" }, m.clients.map(x => el("li", {}, el("span", {}, x.client_no ? el("span", { class: "cno" }, "#" + x.client_no) : null, x.name, el("small", { class: "muted", style: "display:block" }, x.services.map(s => s.name + " " + short(s.pence)).join(" · "))), el("b", {}, short(x.pence))))));
-    const list = (title, rows, unit) => el("div", {}, el("h3", {}, title), rows.length ? el("ul", { class: "rp-list" }, rows.slice(0, 10).map(x => el("li", {},
-      el("span", {}, x.name, el("small", { class: "muted" }, " " + (unit === "clients" ? x.clients + " client" + (x.clients === 1 ? "" : "s") : x.n + " payment" + (x.n === 1 ? "" : "s")))),
-      el("b", {}, short(x.pence)), el("em", { style: "width:" + Math.max(1, Math.round(100 * x.pence / (rows[0].pence || 1))) + "%" })))) : el("p", { class: "muted" }, "Nothing yet."));
-    $("moneyBox").replaceChildren(el("p", {}, el("b", { class: "rp-total" }, gbp(m.total)), " received in the last 12 months"), bars,
-      services, el("div", { class: "rp-cols" }, clients, list("Where clients came from", m.sources, "clients")));
+      return el("div", { class: "rp-part" }, el("div", { class: "rp-who" }, el("b", {}, no(x.client_no), x.client), el("span", {}, x.label), el("small", {}, x.number + " · " + date(x.at))), sel, el("b", { class: "rt-n" }, gbp(x.pence))); };
+    const services = el("section", { class: "rp-serv" }, el("h3", {}, "By service"), head("rt-6", "Service", "Clients", "Orders", "", "Share", "Revenue"),
+      ...m.services.map(x => { const d = el("details", { open: open.has(x.name) }, el("summary", { class: "rt-row rt-6" }, el("span", { class: "rt-name" }, x.name), el("span", { class: "rt-n rt-m" }, String(x.clients)), el("span", { class: "rt-n rt-m" }, String(x.n)), bar(x.pence, m.services[0].pence), el("span", { class: "rt-n rt-share" }, pct(x.pence)), el("b", { class: "rt-n" }, short(x.pence))),
+        el("div", { class: "rp-parts" }, ...x.items.map(part))); d.addEventListener("toggle", () => { if (d.open) open.add(x.name); else open.delete(x.name); }); return d; }),
+      el("div", { class: "rt-row rt-6 rt-total" }, el("span", {}, "Total"), el("span", { class: "rt-m" }), el("span", { class: "rt-m" }), el("span", { class: "rt-bar" }), el("span", { class: "rt-n rt-share" }, "100%"), el("b", { class: "rt-n" }, short(m.total))),
+      el("p", { class: "rp-note" }, "Based on what each order includes, not its title. Open a service to see its clients or to move an order to another service."));
+    const clients = el("section", {}, el("h3", {}, "Top clients"), head("rt-3", "Client", "Services", "Revenue"), ...m.clients.map(x => el("div", { class: "rt-row rt-3" }, el("b", { class: "rp-cl" }, no(x.client_no), x.name),
+      el("span", { class: "rp-tags" }, x.services.map(v => el("span", {}, v.name, x.services.length > 1 ? el("b", {}, " " + short(v.pence)) : ""))), el("b", { class: "rt-n" }, short(x.pence)))));
+    const sources = el("section", {}, el("h3", {}, "Where clients came from"), head("rt-4", "Source", "Clients", "", "Revenue"), ...m.sources.map(x => el("div", { class: "rt-row rt-4" }, el("span", {}, x.name), el("span", { class: "rt-n rt-m" }, String(x.clients)), bar(x.pence, m.sources[0].pence), el("b", { class: "rt-n" }, short(x.pence)))));
+    $("moneyBox").replaceChildren(...(m.total ? [kpis, el("div", { class: "rp-two" }, byMonth, sources), services, clients] : [el("p", { class: "muted" }, "No payments in the last 12 months.")]));
   }
   const MTD = { now: ["Must be on MTD now", "red"], soon: ["Must join", "amber"], ask: ["Income not filled in", "none"], no: ["Below the limit so far", "green"] };
   function mtd(d) {

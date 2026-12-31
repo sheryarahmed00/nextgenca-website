@@ -306,11 +306,11 @@
     "instagram": true
   },
   {
-    "date": "2026-12-30",
+    "date": "2026-12-31",
     "slug": "cryptoasset-reporting-framework-carf-what-crypto-users-need-to-know",
     "link": "https://nextgenca.co.uk/insights/cryptoasset-reporting-framework-carf-what-crypto-users-need-to-know",
-    "facebook": false,
-    "instagram": false,
+    "facebook": true,
+    "instagram": true,
     "linkedin": true,
     "linkedin_scheduled": "2026-12-31 12:30 Europe/London"
   }

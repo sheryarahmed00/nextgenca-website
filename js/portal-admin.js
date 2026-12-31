@@ -488,6 +488,8 @@
     }
     // ----- monthly plan (Stripe subscription)
     function monthlyCard(c) {
+      const months = Array.from({ length: 6 }, (_, i) => { const n = new Date(), t = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + i, 1)); return [t.toISOString().slice(0, 10), t.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })]; });
+      const startSel = (v, on) => el("select", Object.assign({ name: "start", "aria-label": "First payment" }, on ? { onchange: on } : {}), months.map(([k, t], i) => el("option", { value: k, selected: k === (v || months[on ? 0 : 1][0]) }, i ? t : "This month, when they set it up")));
       const m = el("div", { class: "m", role: "status" });
       const act = (pl, a, q) => el("button", { class: "btn small " + (a === "cancel" ? "danger" : "line"), type: "button", onclick: async () => {
         if (!confirm(q)) return;
@@ -496,7 +498,7 @@
       const list = table([
         ["Plan", pl => el("span", {}, el("b", {}, pl.service), pl.note ? el("div", { class: "muted" }, pl.note) : "")],
         ["Monthly", pl => gbp(pl.amount_pence) + (pl.fee_pence ? " + " + gbp(pl.fee_pence) + " fee" : "")],
-        ["Status", pl => el("span", {}, pill(pl.label), pl.method ? el("div", { class: "muted" }, pl.method) : "")],
+        ["Status", pl => el("span", {}, pill(pl.label), pl.method ? el("div", { class: "muted" }, pl.method) : "", pl.status === "pending" ? el("div", {}, el("small", { class: "muted" }, "First payment "), startSel(pl.start_on, async ev => { try { await api("/api/admin/plans/" + pl.id + "/start", { method: "PUT", body: { start: ev.target.value } }); } catch (e) { alert(e.message); } openClient(c.id, "billing"); })) : "")],
         ["Paid", pl => pl.months_paid + " month" + (pl.months_paid === 1 ? "" : "s") + (pl.last_paid_at ? " · last " + date(pl.last_paid_at) : "")],
         ["", pl => pl.status === "cancelled" ? "" : el("span", { class: "row", style: "gap:6px;flex-wrap:nowrap" },
           pl.status === "active" ? act(pl, "pause", "Pause " + pl.service + "? No payments are taken until you resume.") : pl.status === "paused" ? act(pl, "resume", "Resume the monthly payments?") : "",
@@ -507,6 +509,7 @@
         el("div", { class: "grid2" },
           el("div", {}, el("label", {}, "Service *"), el("input", { name: "service", list: "mpSvc", required: true }), el("datalist", { id: "mpSvc" }, svcs.map(x => el("option", { value: x })))),
           el("div", {}, el("label", {}, "Monthly fee (£) *"), el("input", { name: "amount", inputmode: "decimal", placeholder: "e.g. 75" }))),
+        el("label", {}, "First payment"), startSel(),
         el("label", {}, "Note for the client (optional)"), el("input", { name: "note", maxlength: 200, placeholder: "e.g. up to 100 transactions a month" }),
         el("p", { style: "margin-top:10px" }, el("button", { class: "btn gold", type: "submit" }, "Create plan and email the client")), m);
       f.addEventListener("submit", async ev => {
@@ -515,7 +518,7 @@
         catch (e) { msg(m, e.message); busy(f, false); }
       });
       return el("div", { class: "card" }, el("h2", {}, "Monthly plan (Direct Debit)"),
-        el("p", { class: "muted" }, "The client gets an email and a \"Set up monthly payment\" button in their portal. After that Stripe takes the fee every month; each payment shows here as a paid invoice and a new work line." + (d.stripeOn ? "" : " Stripe is not switched on, so the client cannot set it up yet.")),
+        el("p", { class: "muted" }, "The client gets an email and a \"Set up Direct Debit\" button in their portal. After that Stripe takes the fee every month; each payment shows here as a paid invoice and a new work line." + (d.stripeOn ? "" : " Stripe is not switched on, so the client cannot set it up yet.") + (d.stripeOn && !d.ddOn ? " Direct Debit is not switched on in Stripe yet: the client can only use a card." : "")),
         list, el("h3", { style: "margin-top:18px" }, "New monthly plan"), f);
     }
     // ----- Companies House deadlines

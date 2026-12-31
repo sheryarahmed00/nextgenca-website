@@ -6,7 +6,7 @@ import { setParts } from "../../_shared/revenue.js";
 import { addSteps, setStep, setAssignee, stepsFor, PEOPLE, billsFor, addBill, BILL_KINDS, mtdList, setMtdIncome, moneyReport, readDoc, docReads } from "../../_shared/practice.js";
 import { clientHealth, renewals, skipRenewal, todoList, todoSeen } from "../../_shared/tracking.js";
 import { planChase, runChase, ensureChaseSchema } from "../../_shared/chase.js";
-import { createPlan, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
+import { createPlan, setStart, startDate, changePlan, plansFor, SUB_LABEL } from "../../_shared/monthly.js";
 import { linkCompany, refreshCompany, unlinkCompany, companyFor, chSearch, TRACK } from "../../_shared/companies-house.js";
 import { ensureDueSchema, runReminders, daysLeft, REMINDER_DAYS } from "../../_shared/reminders.js";
 import {
@@ -344,9 +344,10 @@ export async function onRequest(context) {
       const b = await body(request), pence = parsePence(b.amount), service = cleanText(b.service, 120);
       if (!service) return bad("Enter the service.");
       if (!pence || pence < 500) return bad("Enter the monthly fee (at least £5).");
-      const r = await createPlan(env, request, s.email, Number(x[1]), { service, pence, note: cleanText(b.note, 200), email: b.email !== false });
+      const r = await createPlan(env, request, s.email, Number(x[1]), { service, pence, note: cleanText(b.note, 200), start: startDate(b.start), email: b.email !== false });
       return r.error ? bad(r.error) : json(r);
     }
+    if ((x = route.match(/^plans\/(\d+)\/start$/)) && m === "PUT") { const r = await setStart(env, request, s.email, Number(x[1]), (await body(request)).start); return r.error ? bad(r.error, r.status || 400) : json(r); }
     if ((x = route.match(/^plans\/(\d+)\/(cancel|pause|resume)$/)) && m === "POST") {
       try { const r = await changePlan(env, request, s.email, Number(x[1]), x[2]); return r.error ? bad(r.error, r.status || 400) : json(r); }
       catch (e) { return bad(e.message); }
@@ -928,7 +929,7 @@ async function getClient(env, id, request) {
   let plans = [], company = null; await ensureChaseSchema(env);
   try { plans = (await plansFor(env, id)).map(p => Object.assign(p, { label: SUB_LABEL[p.status] || p.status })); } catch (e) { console.log("plans", e && e.message); }
   try { company = await companyFor(env, id); } catch (e) { console.log("ch", e && e.message); }
-  return json({ plans, company, chTrack: Object.fromEntries(Object.entries(TRACK).map(([k, v]) => [k, v.service])), chOn: !!env.CH_API_KEY, stripeOn: !!env.STRIPE_SECRET_KEY, chatUnread: chatNew, activity, partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
+  return json({ plans, company, chTrack: Object.fromEntries(Object.entries(TRACK).map(([k, v]) => [k, v.service])), chOn: !!env.CH_API_KEY, stripeOn: !!env.STRIPE_SECRET_KEY, ddOn: !!env.STRIPE_SECRET_KEY && env.STRIPE_BACS === "1", chatUnread: chatNew, activity, partnerCases, caseStatuses: CASE_STATUSES, quote, kyc: kyc.results, client: c.results[0], services: sv.results, documents: d.results, orders: o.results, engagements: en.results, invoices: inv.results, checklist: cl.results });
 }
 
 async function updateClient(env, request, s, id) {

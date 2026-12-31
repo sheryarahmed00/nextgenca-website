@@ -369,12 +369,14 @@
       try { const r = await api("/api/portal/plans/" + p.id + "/checkout", { method: "POST", body: { kind } }); location.href = r.url; }
       catch (e) { msg(m, e.message); b.disabled = false; }
     };
+    const later = p.start_on && p.start_on > new Date().toISOString().slice(0, 10);
     return el("div", { class: "card action" }, el("h2", {}, "Set up your monthly payment"),
       el("p", {}, el("b", {}, p.service), " · " + gbpP(p.amount_pence) + " a month", p.note ? el("span", { class: "muted" }, " · " + p.note) : ""),
+      later ? el("p", {}, "First payment: ", el("b", {}, date(p.start_on)), ". Nothing is taken before then.") : el("p", {}, "The payment for this month is taken when you set it up, then on the 1st of each month."),
       el("p", { class: "muted" }, "Paid automatically each month. You can stop it at any time by telling us. You get a receipt by email every month."),
       el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" },
-        bank.stripe_dd ? el("button", { class: "btn gold", type: "button", onclick: go("dd") }, "Direct Debit" + (p.dd_fee_pence ? " (+" + gbpP(p.dd_fee_pence) + " fee)" : "")) : "",
-        bank.stripe_card ? el("button", { class: bank.stripe_dd ? "btn line" : "btn gold", type: "button", onclick: go("card") }, "Card" + (p.card_fee_pence ? " (+" + gbpP(p.card_fee_pence) + " fee)" : "")) : el("p", { class: "muted" }, "Online payment is not switched on yet; we will contact you.")), m);
+        bank.stripe_dd ? el("button", { class: "btn gold", type: "button", onclick: go("dd") }, "Set up Direct Debit" + (p.dd_fee_pence ? " (+" + gbpP(p.dd_fee_pence) + " fee)" : "")) : "",
+        bank.stripe_card ? el("button", { class: bank.stripe_dd ? "btn line" : "btn gold", type: "button", onclick: go("card") }, "Pay by card" + (p.card_fee_pence ? " (+" + gbpP(p.card_fee_pence) + " fee)" : "")) : el("p", { class: "muted" }, "Online payment is not switched on yet; we will contact you.")), m);
   }
   const gbpP = x => "£" + (x / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // One thing we need from the client: they can type the answer (NI number, phone, dates …) or upload a file / photo.
@@ -592,7 +594,7 @@
     signedUnpaid.forEach(i => cards.push(payCard(i, data.bank || {})));
     data.documents.filter(d => d.needs_approval && !d.approved_at).forEach(d => cards.push(approveCard(d)));
     (data.plans || []).filter(p => p.status === "pending").forEach(p => cards.push(planCard(p, data.bank || {})));
-    if (new URLSearchParams(location.search).get("plan")) { cards.unshift(el("div", { class: "card action" }, el("h2", {}, "Thank you, your monthly payment is set up"), el("p", { class: "muted" }, "Your first payment is taken shortly (Direct Debit takes 3 to 5 working days). Each month's receipt appears under My orders."))); history.replaceState(null, "", "/portal"); }
+    if (new URLSearchParams(location.search).get("plan")) { cards.unshift(el("div", { class: "card action" }, el("h2", {}, "Thank you, your monthly payment is set up"), el("p", { class: "muted" }, "Your first payment is taken on the date agreed (Direct Debit takes 3 to 5 working days to arrive). Each month's receipt appears under My orders."))); history.replaceState(null, "", "/portal"); }
     if (c.stage === "active" && !openEng && !signedUnpaid.length && !submitted) cards.push(checklistCard(data.checklist));
     drawNeed(c.stage === "active" ? data.checklist : []);
     if (submitted && new URLSearchParams(location.search).get("submitted") === null && window.__justSubmitted) cards.push(el("div", { class: "card action" }, el("h2", {}, "Thank you, we have your documents"), el("p", { class: "muted" }, "Your work is now under review. Follow the status below.")));

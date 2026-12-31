@@ -306,7 +306,8 @@ async function dashboard(env, s) {
   for (const i of inv) i.proof = proofTitles.has("Proof of payment " + i.number);
   const paidEng = new Set(inv.filter(i => i.status === "paid" || (i.status === "unpaid" && i.proof)).map(i => i.engagement_id));
   let bank = null;
-  if (inv.some(i => i.status === "unpaid")) {
+  // the ways to pay are also needed when a monthly plan waits to be set up, with every invoice paid
+  if (inv.some(i => i.status === "unpaid") || (await plansFor(env, s.client_id).catch(() => [])).some(p => p.status === "pending")) {
     const st = await getSettings(env);
     const showBank = bankOn(env, st);
     bank = { ...(showBank ? { bank_name: st.bank_name, account_name: st.account_name, sort_code: st.sort_code, account_number: st.account_number } : {}), pay_link: st.pay_link, dd_link: st.dd_link, stripe_card: !!env.STRIPE_SECRET_KEY, stripe_dd: !!env.STRIPE_SECRET_KEY && env.STRIPE_BACS === "1", biz_card_rate: bizCardRate(st) };
@@ -322,7 +323,7 @@ async function dashboard(env, s) {
     bank, serviceList: SERVICES, kycAuto: await kycAutoOn(env), readyAsk: await askFor(env, s, client.results[0]), shortFlow: onboardingV2(await getSettings(env)),
     taxBills: (await billsFor(env, id).catch(() => [])).filter(b => !b.client_paid_at || Date.now() - Date.parse(b.client_paid_at) < 14 * 864e5),
     tracker: await clientTracker(env, id).catch(e => { console.log("tracker failed", e && e.message); return []; }),
-    plans: await (async () => { try { const st = await getSettings(env); return (await plansFor(env, s.client_id)).filter(p => p.status !== "cancelled" || p.months_paid).map(p => ({ id: p.id, service: p.service, amount_pence: p.amount_pence, status: p.status, label: SUB_LABEL[p.status], method: p.method, months_paid: p.months_paid, last_paid_at: p.last_paid_at, note: p.note, dd_fee_pence: ddFee(st, p.amount_pence), card_fee_pence: bizCardFee(st, p.amount_pence) })); } catch (e) { return []; } })(),
+    plans: await (async () => { try { const st = await getSettings(env); return (await plansFor(env, s.client_id)).filter(p => p.status !== "cancelled" || p.months_paid).map(p => ({ id: p.id, service: p.service, amount_pence: p.amount_pence, status: p.status, label: SUB_LABEL[p.status], method: p.method, months_paid: p.months_paid, last_paid_at: p.last_paid_at, note: p.note, start_on: p.start_on || null, dd_fee_pence: ddFee(st, p.amount_pence), card_fee_pence: bizCardFee(st, p.amount_pence) })); } catch (e) { return []; } })(),
   });
 }
 

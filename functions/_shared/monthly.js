@@ -13,21 +13,57 @@ export async function ensureMonthlySchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL, service TEXT NOT NULL, amount_pence INTEGER NOT NULL, note TEXT, status TEXT NOT NULL, method TEXT, fee_pence INTEGER NOT NULL DEFAULT 0, stripe_sub_id TEXT, stripe_customer_id TEXT, created_by TEXT, created_at TEXT NOT NULL, started_at TEXT, cancelled_at TEXT, last_paid_at TEXT, months_paid INTEGER NOT NULL DEFAULT 0)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS subscription_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, sub_id INTEGER NOT NULL, stripe_invoice_id TEXT NOT NULL UNIQUE, invoice_id INTEGER, amount_pence INTEGER NOT NULL, paid_at TEXT NOT NULL)"),
   ]);
+  try { await env.DB.prepare("ALTER TABLE subscriptions ADD COLUMN start_on TEXT").run(); } catch (e) { /* already there */ }
   ready = true;
 }
 // pending = waiting for the client to set up the payment; active; past_due = a payment failed; paused; cancelled
 export const SUB_LABEL = { pending: "Waiting for the client to set up", active: "Active", past_due: "Payment failed", paused: "Paused", cancelled: "Cancelled" };
 
-export async function createPlan(env, request, actor, clientId, { service, pence, note, email = true }) {
+export async function createPlan(env, request, actor, clientId, { service, pence, note, start = null, email = true }) {
   await ensureMonthlySchema(env);
   const c = await env.DB.prepare("SELECT * FROM clients WHERE id = ?").bind(clientId).first();
   if (!c) return { error: "Client not found." };
-  const r = await env.DB.prepare("INSERT INTO subscriptions (client_id, service, amount_pence, note, status, created_by, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)")
-    .bind(clientId, service, pence, note || null, actor, nowIso()).run();
+  const r = await env.DB.prepare("INSERT INTO subscriptions (client_id, service, amount_pence, note, start_on, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)")
+    .bind(clientId, service, pence, note || null, start, actor, nowIso()).run();
   await audit(env, request, actor, "monthly_plan_created", `client#${clientId} sub#${r.meta.last_row_id} ${service} ${gbp(pence)}/month`);
   if (email) await sendEmail(env, c.email, `Set up your monthly payment: ${service}`,
-    `Dear ${c.name},\n\nAs agreed, ${service} is ${gbp(pence)} a month${note ? " (" + note + ")" : ""}.\n\nPlease log in to your client portal and press "Set up monthly payment". It takes about two minutes by Direct Debit, and you can cancel at any time by telling us.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
+    `Dear ${c.name},\n\nAs agreed, ${service} is ${gbp(pence)} a month${note ? " (" + note + ")" : ""}.${start && start > nowIso().slice(0, 10) ? " The first payment is on " + startText(start) + "; nothing is taken before then." : ""}\n\nPlease log in to your client portal and press "Set up Direct Debit". It takes about two minutes, and you can cancel at any time by telling us.\n\n${env.SITE_URL || "https://nextgenca.co.uk"}/portal\n\nKind regards,\nNextGen Chartered Accountant`);
   return { id: r.meta.last_row_id };
+}
+
+const DAY = 864e5, firstOf = (d, add) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + add, 1, 6));
+// Fees are collected on the 1st of each month. When is the first one?
+// - The plan starts on a later 1st (start_on): nothing is taken at set-up, the first payment is on that day.
+// - It starts this month or earlier: this month is taken once at set-up, then the fee renews on the next 1st.
+// Stripe does not allow one-off prices together with an anchor without proration, so that case waits for the 1st with trial_end,
+// which must be at least 48 hours away.
+export function firstPayment(params, sub, fee, kind, now = new Date()) {
+  const start = sub.start_on ? new Date(sub.start_on + "T06:00:00Z") : null, data = { ...params.subscription_data }, lines = params.line_items.slice();
+  if (start && start > now) {
+    if (start - now <= 28 * DAY || start.getTime() === firstOf(now, 1).getTime()) { data.billing_cycle_anchor = Math.floor(start / 1000); data.proration_behavior = "none"; }
+    else data.trial_end = Math.floor(start / 1000);
+    return { line_items: lines, subscription_data: data };
+  }
+  const month = now.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "Europe/London" });
+  lines.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: sub.amount_pence, product_data: { name: `${sub.service}: ${month}`.slice(0, 250) } } });
+  if (fee) lines.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, product_data: { name: (kind === "dd" ? "Direct Debit" : "Card") + ` processing fee: ${month}` } } });
+  data.trial_end = Math.floor(Math.max(firstOf(now, 1), now.getTime() + 49 * 36e5) / 1000);
+  return { line_items: lines, subscription_data: data };
+}
+// The first of a month, this month or up to 11 months ahead; null when it is anything else.
+export function startDate(v, now = new Date()) {
+  if (!/^\d{4}-\d\d-01$/.test(String(v || ""))) return null;
+  for (let i = 0; i < 12; i++) if (firstOf(now, i).toISOString().slice(0, 10) === v) return v;
+  return null;
+}
+export const startText = v => new Date(v + "T06:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });
+export async function setStart(env, request, actor, subId, v) {
+  await ensureMonthlySchema(env);
+  const start = startDate(v); if (!start) return { error: "Choose the month of the first payment." };
+  const r = await env.DB.prepare("UPDATE subscriptions SET start_on = ? WHERE id = ? AND status = 'pending' AND stripe_sub_id IS NULL").bind(start, subId).run();
+  if (!r.meta.changes) return { error: "This plan is already set up.", status: 409 };
+  await audit(env, request, actor, "monthly_plan_start", `sub#${subId} first payment ${start}`);
+  return { ok: true };
 }
 
 // Client pressed "Set up monthly payment": a Stripe Checkout page in subscription mode.
@@ -53,15 +89,7 @@ export async function planCheckout(env, request, s, subId, kind) {
     cancel_url: `${origin}/portal`,
   };
   if (fee) params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, recurring, product_data: { name: kind === "dd" ? "Direct Debit processing fee" : "Card processing fee" } } });
-  // Monthly fees are collected on the 1st of each month. The current month is charged once at set-up
-  // (one-off lines on the first invoice), then the plan renews on the 1st with no part-month proration.
-  const now = new Date();
-  const anchor = Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 6) / 1000);
-  params.subscription_data.billing_cycle_anchor = anchor;
-  params.subscription_data.proration_behavior = "none";
-  const firstMonth = now.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "Europe/London" });
-  params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: sub.amount_pence, product_data: { name: `${sub.service}: ${firstMonth}`.slice(0, 250) } } });
-  if (fee) params.line_items.push({ quantity: 1, price_data: { currency: "gbp", unit_amount: fee, product_data: { name: (kind === "dd" ? "Direct Debit" : "Card") + ` processing fee: ${firstMonth}` } } });
+  Object.assign(params, firstPayment(params, sub, fee, kind));
   const session = await stripePost(env, "checkout/sessions", params);
   await env.DB.prepare("UPDATE subscriptions SET method = ?, fee_pence = ? WHERE id = ?").bind(kind === "dd" ? "Direct Debit" : "Card", fee, sub.id).run();
   return { url: session.url };

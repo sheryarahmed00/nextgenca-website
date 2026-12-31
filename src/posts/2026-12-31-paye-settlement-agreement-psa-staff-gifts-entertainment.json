@@ -1,0 +1,47 @@
+{
+  "slug": "paye-settlement-agreement-psa-staff-gifts-entertainment",
+  "date": "2026-12-31",
+  "sort": "2026-12-09",
+  "label": "HMRC update · 9 December 2026",
+  "title": "PAYE Settlement Agreements: covering staff gifts, entertainment and small benefits in one payment",
+  "summary": "HMRC's December 2026 Employer Bulletin reminds employers to send their 2025 to 2026 PSA calculations now, and to apply by 5 July 2027 for a new PSA or new items for 2026 to 2027. Here is what a PSA covers, what it does not, and the key deadlines.",
+  "tags": [
+    "PAYE",
+    "PSA",
+    "Benefits in kind",
+    "Employers",
+    "HMRC"
+  ],
+  "body": "<p>Christmas is when many employers give staff gifts, vouchers or tickets, or put on entertainment. Some of these are taxable benefits. A <b>PAYE Settlement Agreement (PSA)</b> lets you, the employer, pay the tax and National Insurance on them yourself, in one annual payment, so your staff are not taxed on them.</p><p>In its <b>Employer Bulletin for December 2026</b> (published 9 December 2026), HMRC reminds employers who have not yet sent their <b>2025 to 2026 PSA calculation</b>, or told HMRC that nothing is due, to do so now. It also says that for a new PSA, or new items for 2026 to 2027, you should apply by <b>5 July 2027</b>, listing all items, not just the new ones.</p><h2>What a PSA covers</h2><p>GOV.UK says a PSA lets you make one annual payment to cover the tax and National Insurance due on expenses or benefits that are <b>minor, irregular or impracticable</b>. Items in a PSA do not need to go through payroll or on a P11D, and you do not pay Class 1A National Insurance on them. Instead you pay Class 1B National Insurance as part of the PSA.</p><ul><li><b>Minor</b>, for example: incentive awards such as long-service awards, telephone bills, small gifts and vouchers, staff entertainment such as a ticket to an event, and non-business overnight travel expenses over the daily limit.</li><li><b>Irregular</b> (not paid at regular intervals and with no contractual right to them), for example: relocation expenses over £8,000, the cost of attending overseas conferences, the expenses of a spouse accompanying an employee abroad, and use of a company holiday flat.</li><li><b>Impracticable</b> (hard to value or split between employees), for example: staff entertainment that is not exempt, shared cars and personal care expenses such as hairdressing.</li></ul><p>Trivial benefits do not need to be included in a PSA.</p><h2>What a PSA cannot cover</h2><p>You cannot include wages, high-value benefits such as company cars, or cash payments such as bonuses, round sum allowances and beneficial loans. If you apply after the tax year has started, some items may still need to be reported on a P11D.</p><h2>How to apply</h2><p>You can apply online using your employer PAYE reference, or by post to PAYE Settlement Agreements, HM Revenue and Customs, BX9 2AN. An agent can apply for you. You do not need to renew a PSA every year; it continues until you or HMRC cancel it or it needs changing. You can also change or cancel it online.</p><h2>Key dates</h2><ul><li><b>Apply:</b> by 5 July following the first tax year the PSA covers. For 2026 to 2027, the Employer Bulletin gives <b>5 July 2027</b>.</li><li><b>Tell HMRC the value:</b> every tax year, using form PSA1, <b>even if the value is £0</b>. If you do not, HMRC will work out what you owe and GOV.UK says you will be charged more.</li><li><b>Pay:</b> by <b>22 October</b> after the tax year the PSA applies to, or <b>19 October</b> if you pay by post. You may be fined or charged interest if you pay late.</li></ul><h2>Practical tips for employers</h2><ul><li>Keep a simple record of gifts, vouchers and events through the year, with costs and who received them.</li><li>Check whether an item is exempt or a trivial benefit before putting it in a PSA.</li><li>If you already have a PSA, make sure your 2025 to 2026 calculation has gone in.</li><li>Remember that from 6 April 2027 company cars, vans, fuel and medical benefits must be payrolled, so plan your benefits reporting together.</li></ul><p>If you would like help setting up a PSA, working out the figures or reviewing your staff benefits, our payroll team can help.</p>",
+  "sources": [
+    {
+      "title": "December 2026 issue of the Employer Bulletin (HMRC, GOV.UK, 9 December 2026)",
+      "url": "https://www.gov.uk/government/publications/employer-bulletin-december-2026/december-2026-issue-of-the-employer-bulletin"
+    },
+    {
+      "title": "PAYE Settlement Agreements: Overview (GOV.UK)",
+      "url": "https://www.gov.uk/paye-settlement-agreements"
+    },
+    {
+      "title": "PAYE Settlement Agreements: What's included (GOV.UK)",
+      "url": "https://www.gov.uk/paye-settlement-agreements/whats-included"
+    },
+    {
+      "title": "PAYE Settlement Agreements: How to get a PSA (GOV.UK)",
+      "url": "https://www.gov.uk/paye-settlement-agreements/how-to-get-a-psa"
+    },
+    {
+      "title": "PAYE Settlement Agreements: Deadlines and payment (GOV.UK)",
+      "url": "https://www.gov.uk/paye-settlement-agreements/deadlines-and-payment"
+    },
+    {
+      "title": "PAYE Settlement Agreements: Telling HMRC the value of items (GOV.UK)",
+      "url": "https://www.gov.uk/paye-settlement-agreements/tell-hmrc-what-you-owe"
+    }
+  ],
+  "related": [
+    "payroll",
+    "payslips-p45-p60-p11d",
+    "director-only-payroll"
+  ]
+}
